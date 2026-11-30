@@ -51,9 +51,10 @@ local HAS_CRAFT_WINDOW = addon.isVanilla or addon.isTBC
 --   list     GetFilteredRecipeIDs (Blizzard_Professions.lua:847) + GetRecipeInfo
 --   reagents GetRecipeSchematic -> reagentSlotSchematics
 --   craft    CraftRecipe(recipeID, count) (Blizzard_ProfessionsTransaction.lua:352)
---   open     OpenTradeSkill(skillLineID) (ProfessionsUtil.lua:101), restricted
---            to a hardware event (warcraft.wiki.gg), from the tab's clicks --
---            never CastSpellByName, which Forever blocked (see OpenProfession).
+--   open     OpenTradeSkill(skillLineID) (ProfessionsUtil.lua:101), from the
+--            tab's clicks -- never CastSpellByName, which Forever blocked (see
+--            OpenProfession). The client still blocks some of these calls and
+--            the reason is not known (in game 2026-11-13 to 2026-11-22).
 -- Checked at call time (Compat.lua, HasModernTradeSkillAPI). The classic API
 -- wins wherever it exists, so no classic client ever takes this path.
 -- ---------------------------------------------------------------------------
@@ -257,13 +258,15 @@ function Engine:GetKnownProfessions()
     return out
 end
 
--- Open a profession's window by casting it (the spellbook profession entry is
--- castable and opens the trade-skill / craft window). TRADE_SKILL_SHOW /
--- CRAFT_SHOW then fires and our handler takes over with live data. Casting is
--- a no-op in combat (the window can't open then), so we guard and report it.
+-- Open a profession's window. Classic clients cast the profession spell
+-- (CastSpellByName); WoW Forever calls C_TradeSkillUI.OpenTradeSkill instead
+-- (see OpenProfession). TRADE_SKILL_SHOW / CRAFT_SHOW then fires and our
+-- handler takes over with live data. OpenProfession refuses in combat and says
+-- so.
 --
--- This is only ever called from the Crafting TAB (its profession dropdown / the
--- "Open <profession>" button), i.e. the user explicitly wants the result IN
+-- This is only ever called from the Crafting TAB (the tab click, its
+-- profession dropdown, a Profit-Planner jump, or the classic "Open
+-- <profession>" button), i.e. the user explicitly wants the result IN
 -- TOGPM — so force the next show to open the TOGPM tab regardless of the
 -- default-to-Blizzard setting (otherwise clicking "Open Enchanting" inside the
 -- TOGPM tab would pop the Blizzard window instead). One-shot; consumed by the
@@ -272,14 +275,14 @@ end
 -- WoW Forever: never cast. CastSpellByName from a Crafting tab click raised
 -- ADDON_ACTION_BLOCKED there (in game 2026-09-28). It opens through
 -- C_TradeSkillUI.OpenTradeSkill(skillLineID) instead, which warcraft.wiki.gg
--- marks restricted with the hwevent tag only: addon code may call it during a
--- keyboard or mouse event. The skill line is the profId GetKnownProfessions
--- carries (GetProfessionInfo's 7th return, the same one Forever's own
--- profession book stores as frame.skillLine).
+-- lists as needing a keyboard or mouse event. The skill line is the profId
+-- GetKnownProfessions carries (GetProfessionInfo's 7th return, the same one
+-- Forever's own profession book stores as frame.skillLine).
 --
--- UNEXPLAINED (2026-09-29): a tab click still raised ADDON_ACTION_BLOCKED for
--- OpenTradeSkill() "intermittently" (operator), while other clicks through the
--- same path opened the profession. Every Forever attempt is recorded by
+-- UNEXPLAINED (2026-09-29 to 2026-11-22): the client still refuses some tab
+-- clicks ("UNKNOWN()", reported as a block from inside the OpenTradeSkill call
+-- itself) while other clicks through the same path open the profession, on
+-- the first click after a login too. Every Forever attempt is recorded by
 -- _LogOpenAttempt and paired with any block, for `/togpm opendebug`.
 function Engine:CanOpenFromCode()
     return self:HasTradeSkillAPI() and true or false
@@ -323,6 +326,14 @@ function Engine:_LogOpenAttempt(how, skillLine)
         baseId    = baseInfo and baseInfo.professionID or nil,
         childId   = childInfo and childInfo.professionID or nil,
         session   = self._sessionOpen and true or false,
+        -- Player state, none of it recorded before 2026-11-23: every blocked
+        -- and working open so far logged the same fields, so whatever decides
+        -- a block is not among them. Each read is nil where the client lacks it.
+        mounted   = (_G.IsMounted and _G.IsMounted()) and true or false,
+        casting   = (_G.UnitCastingInfo and _G.UnitCastingInfo("player")) and true or false,
+        channel   = (_G.UnitChannelInfo and _G.UnitChannelInfo("player")) and true or false,
+        taxi      = (_G.UnitOnTaxi and _G.UnitOnTaxi("player")) and true or false,
+        cloaked   = self._cloaked and true or false,
         sameFrame = sameFrame,
         first     = (self._openCount or 0) == 0,
         stack     = _G.debugstack and _G.debugstack(3, 8, 0) or nil,
@@ -335,10 +346,11 @@ end
 
 function Engine:_FormatOpenAttempt(r)
     return ("%.3f %s line=%s base=%s child=%s open=%s first=%s same=%d combat=%s btn=%s down=%s"
-        .. " profUI=%s frame=%s session=%s -> %s%s"):format(
+        .. " profUI=%s frame=%s session=%s mount=%s cast=%s chan=%s taxi=%s cloak=%s -> %s%s"):format(
         r.t, r.how, tostring(r.skillLine), tostring(r.baseId), tostring(r.childId), tostring(r.openNow),
         tostring(r.first), r.sameFrame, tostring(r.combat), tostring(r.button), tostring(r.mouseDown),
         tostring(r.loaded), tostring(r.frameUp), tostring(r.session),
+        tostring(r.mounted), tostring(r.casting), tostring(r.channel), tostring(r.taxi), tostring(r.cloaked),
         tostring(r.result), r.blocked and (" BLOCKED(" .. r.blocked .. ")") or "")
 end
 
@@ -482,13 +494,12 @@ function Engine:OpenProfession(name, how)
     if skillLine then
         local rec = self:_LogOpenAttempt(how, skillLine)
         -- Blizzard loads the profession window BEFORE OpenTradeSkill
-        -- (ProfessionsUtil.lua:84, forever tree). Without it the first open of
-        -- a session loads Blizzard_Professions inside OpenTradeSkill, and that
-        -- is the one difference from Blizzard's caller the 2026-11-19 block
-        -- (UNKNOWN(), from a real tab click, out of combat) is consistent
-        -- with -- Peer Review's H4. With this in place the first tab click
-        -- after a /reload raised no error (operator, in game 2026-11-20).
-        -- rec.loaded above records whether a click was the loading one.
+        -- (ProfessionsUtil.lua:84, forever tree), so we do too. This was
+        -- added as the fix for the UNKNOWN() block (Peer Review's H4) and it
+        -- is NOT that fix: blocks kept coming with the window already loaded
+        -- (profUI=true, in game 2026-11-21 and 2026-11-22). It stays because
+        -- it matches Blizzard's order. rec.loaded records whether it was
+        -- loaded before the click.
         if _G.ProfessionsFrame_LoadUI then
             pcall(_G.ProfessionsFrame_LoadUI)
         elseif C_AddOns and C_AddOns.LoadAddOn then

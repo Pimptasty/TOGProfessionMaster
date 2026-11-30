@@ -6,6 +6,46 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.12.0] (2026-11-30) - Where and Guide for trainer-taught recipes
+
+### New Features
+
+- **[Where] and [Guide] on trainer-only recipes.** The Missing Recipes tab
+  showed "Trainer" for recipes with no pattern (e.g. Nightscape Pants and
+  Boots) but no way to find one (operator, WoW Forever, 2026-11-30: "why does
+  it not say where? or have a guide to one of the vendors, or all of them?").
+  Both buttons were built only on the recipe scroll's item id, and a
+  trainer-taught recipe has none. They now take ProfessionDB's trainer npc ids
+  and ask LibItemDB (ItemDB v1.14.0, MINOR 51, `BuildNpcWhereRows` /
+  `OpenNpcWhereWindow`, feature-detected) for their spawns: [Where] lists every trainer for the
+  recipe, filtered by the window's own-faction toggle, and [Guide] hands
+  Questbook the one on the current map, else the first placed. A recipe with
+  a scroll keeps the scroll's places. The guide message for a trainer drops
+  the "stops when the scroll is in your bags" promise, since there is no
+  scroll. ProfessionDB lists at most 12 trainers per recipe. Location:
+  `GUI/MissingRecipesTab.lua`, `Locale/enUS.lua`.
+
+### Improvements
+
+- **Specs** for the trainer path: offered only when LibItemDB places a
+  trainer, absent on an older LibItemDB, the faction filter, the window's
+  npc list and title, scroll places winning over trainers, and a guide that
+  does not wait for a scroll. `Tests/missingrecipes_spec.lua` now loads
+  `Modules/Price.lua` itself: its four On AH specs failed in a single-file run
+  because only an earlier spec in the whole-suite run had loaded it. Location:
+  `Tests/missingrecipes_spec.lua`.
+- **`/togpm opendebug` records the player's state on each WoW Forever
+  profession open**: mounted, casting, channelling, on a taxi, and the cloak
+  flag. Every blocked and every working open so far logged the same fields, so
+  whatever makes the client refuse `C_TradeSkillUI.OpenTradeSkill` is not
+  among them; these are the next candidates. The comments that called the
+  `ProfessionsFrame_LoadUI` pre-load the fix for that block are corrected: the
+  blocks kept coming with the window already loaded (in game 2026-11-21 and
+  2026-11-22). Location: `Modules/Crafting/CraftingEngine.lua`,
+  `Tests/craftsuppress_spec.lua`.
+
+---
+
 ## [v1.11.3] (2026-11-21) - WoW Forever: a blocked Crafting tab says what to do
 
 ### Bug Fixes

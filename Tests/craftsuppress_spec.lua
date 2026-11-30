@@ -582,6 +582,27 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		assert.is_false(Engine._tabDriven)   -- no show will consume the claim
 	end)
 
+	-- Every blocked and working open logged the same fields until 2026-11-23,
+	-- so the player's state is recorded too: it may be what decides a block.
+	it("records mount, cast, channel, taxi and cloak state on each open", function()
+		local prev = { _G.IsMounted, _G.UnitCastingInfo, _G.UnitChannelInfo, _G.UnitOnTaxi }
+		_G.IsMounted = function() return true end
+		_G.UnitCastingInfo = function() return nil end
+		_G.UnitChannelInfo = function() return "Fishing" end
+		_G.UnitOnTaxi = function() return false end
+		Engine._openLog = {}
+		Engine:OpenProfession("Blacksmithing", "tab")
+		local r = Engine._openLog[1]
+		assert.is_true(r.mounted)
+		assert.is_false(r.casting)
+		assert.is_true(r.channel)
+		assert.is_false(r.taxi)
+		assert.is_false(r.cloaked)
+		local line = Engine:_FormatOpenAttempt(r)
+		assert.truthy(line:find("mount=true cast=false chan=true taxi=false cloak=false", 1, true))
+		_G.IsMounted, _G.UnitCastingInfo, _G.UnitChannelInfo, _G.UnitOnTaxi = prev[1], prev[2], prev[3], prev[4]
+	end)
+
 	it("gives no reason when nothing opened and nothing was blocked", function()
 		_G.C_TradeSkillUI.OpenTradeSkill = function() return false end
 		Engine._openLog = {}

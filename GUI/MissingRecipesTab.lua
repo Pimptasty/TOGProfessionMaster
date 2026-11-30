@@ -1451,15 +1451,45 @@ local function whereRowsFor(idb, itemId, faction)
     return rows
 end
 
+-- The trainer npc ids ProfessionDB lists for a row with NO recipe scroll, in
+-- its order, or nil. Only a scroll-less row asks: a recipe with a scroll keeps
+-- the scroll's places, which already say where to buy or loot it. The list is
+-- ProfessionDB's (capped at 12; `.total` is the true count).
+local function trainerIds(entry)
+    if entry.itemId then return nil end
+    local list = entry.sources and entry.sources.trainer
+    if type(list) ~= "table" then return nil end
+    local ids = {}
+    for _, rec in ipairs(list) do
+        local id = type(rec) == "table" and tonumber(rec.id) or nil
+        if id then ids[#ids + 1] = id end
+    end
+    return ids[1] and ids or nil
+end
+MissingRecipesTab._trainerIds = trainerIds
+
+-- [Where] for a scroll: LibItemDB's places for the item. For a trainer-only
+-- recipe: the trainers' spawns (LibItemDB MINOR 51 BuildNpcWhereRows,
+-- feature-detected; operator 2026-11-30: "why does it not say where? or have a
+-- guide to one of the vendors, or all of them?"). Same row shape either way, so
+-- [Guide] and WhereTrack work on both unchanged.
 function MissingRecipesTab:HasWhere(entry)
-    if not entry.itemId then return false end
+    local npcs = trainerIds(entry)
+    if not (entry.itemId or npcs) then return false end
     local d = self:RowDisplay(entry)
     if d.hasWhere == nil then
         local idb = addon.GetItemDB and addon:GetItemDB()
-        local ok = idb and idb.OpenWhereWindow and idb.BuildWhereRows and true or false
+        local ok
+        if npcs then
+            ok = idb and idb.OpenNpcWhereWindow and idb.BuildNpcWhereRows and true or false
+        else
+            ok = idb and idb.OpenWhereWindow and idb.BuildWhereRows and true or false
+        end
         local faction = ok and idb.GetWhereOwnFactionOnly and idb:GetWhereOwnFactionOnly()
             and UnitFactionGroup and UnitFactionGroup("player") or nil
-        if ok then
+        if ok and npcs then
+            d.whereRows = idb:BuildNpcWhereRows(npcs, faction) or {}
+        elseif ok then
             d.whereRows = whereRowsFor(idb, entry.itemId, faction)
         else
             d.whereRows = {}
@@ -1467,6 +1497,11 @@ function MissingRecipesTab:HasWhere(entry)
         d.hasWhere = #d.whereRows > 0
     end
     return d.hasWhere
+end
+
+-- Whether the row's [Where]/[Guide] point at trainers rather than a scroll.
+function MissingRecipesTab:WhereIsTrainers(entry)
+    return trainerIds(entry) ~= nil
 end
 
 -- Whether the row's scroll can be bought from a vendor THIS character's faction
@@ -1626,7 +1661,8 @@ function MissingRecipesTab:Guide(entry)
     if idb:WhereTrack(row) then
         local where = (row.name ~= "" and row.name or row.kind)
         if row.zone and row.zone ~= "" then where = where .. ", " .. row.zone end
-        addon:Print(L["GuideStartedFormat"]:format(where))
+        -- No scroll to arrive in the bags for a trainer, so no auto-stop promise.
+        addon:Print((entry.itemId and L["GuideStartedFormat"] or L["GuideStartedTrainerFormat"]):format(where))
         if entry.itemId then
             self._guided = { itemId = entry.itemId, count = bagCount(entry.itemId) }
             watchGuidedBags(true)
@@ -1726,7 +1762,15 @@ end
 -- so TOGPM never talks to Questbook itself.
 function MissingRecipesTab:OpenWhere(entry)
     local idb = addon.GetItemDB and addon:GetItemDB()
-    if idb and idb.OpenWhereWindow and entry.itemId then idb:OpenWhereWindow(entry.itemId) end
+    if not idb then return end
+    local npcs = trainerIds(entry)
+    if npcs and idb.OpenNpcWhereWindow then
+        -- The plain spell name: the row's display name carries colour and marks.
+        local name = addon.Spell.GetInfo(entry.spellId) or entry.name
+        idb:OpenNpcWhereWindow(npcs, name and L["WhereTrainerTitleFormat"]:format(name) or nil, "Trainer")
+    elseif idb.OpenWhereWindow and entry.itemId then
+        idb:OpenWhereWindow(entry.itemId)
+    end
 end
 
 -- The row's scroll as the last ItemDB scan saw it: copper, listings, age.
@@ -1806,14 +1850,20 @@ function MissingRecipesTab:BuildRowList(host)
             { key = "whereBtn", width = 52, button = true, sortable = false,
               show = function(e) return self:HasWhere(e) end,
               text = function() return "|cFF88FF88" .. L["WhereBtn"] .. "|r" end,
-              tip  = function() return L["TooltipWhereTitle"], L["TooltipWhereDescScroll"] end,
+              tip  = function(e)
+                  return L["TooltipWhereTitle"],
+                      self:WhereIsTrainers(e) and L["TooltipWhereDescTrainer"] or L["TooltipWhereDescScroll"]
+              end,
               onClick = function(e) self:OpenWhere(e) end },
             -- [Guide]: Questbook routes to the best place in one click; only
             -- with Questbook installed.
             { key = "guideBtn", width = 52, button = true, sortable = false,
               show = function(e) return self:HasGuide(e) end,
               text = function() return "|cFFFFD100" .. L["GuideBtn"] .. "|r" end,
-              tip  = function() return L["TooltipGuideTitle"], L["TooltipGuideDesc"] end,
+              tip  = function(e)
+                  return L["TooltipGuideTitle"],
+                      self:WhereIsTrainers(e) and L["TooltipGuideDescTrainer"] or L["TooltipGuideDesc"]
+              end,
               onClick = function(e) self:Guide(e) end },
             -- [List]: adds the scroll to Personal Shopper's shopping list
             -- (PersonalShopper inbox d9ef2c52). Only with Personal Shopper's

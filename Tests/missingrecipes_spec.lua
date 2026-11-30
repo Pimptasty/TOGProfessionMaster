@@ -24,6 +24,9 @@ setup(function()
 	env.loadModule("Data/CooldownIds.lua")
 	env.loadModule("Modules/HashManager.lua")
 	env.loadModule("Scanner.lua")
+	-- The On AH column reads addon.Price. Same story as SharedWidgets below: a
+	-- whole-suite run had it from an earlier spec, a single-file run did not.
+	env.loadModule("Modules/Price.lua")
 	-- SharedWidgets before the tab, mirroring the TOC. MissingRecipesTab reads
 	-- addon.ItemLink.SOURCE_LABELS at FILE scope, so loading it first is not
 	-- optional — without this the file errors on load. It passed for a while
@@ -429,6 +432,87 @@ describe("the [Where] button", function()
 		col.show(entry)
 		col.show(entry)
 		assert.equal(1, built)
+	end)
+
+	-- Trainer-only recipes (operator, 2026-11-30, WoW Forever Nightscape
+	-- Pants/Boots: "why does it not say where? or have a guide to one of the
+	-- vendors, or all of them?"). LibItemDB MINOR 51 places trainers by npc id.
+	describe("for a trainer-taught recipe", function()
+		local TRAINERS = { { id = 1385, name = "Brawn" }, { id = 5127, name = "Fimble" }, total = 29 }
+		local npcAsked, npcFaction, npcOpened
+
+		local function trainerDB(rows)
+			itemDB(0)
+			npcAsked, npcFaction, npcOpened = nil, "unset", nil
+			ns._itemDB.BuildNpcWhereRows = function(_, npcIDs, faction)
+				npcAsked, npcFaction = npcIDs, faction
+				return rows
+			end
+			ns._itemDB.OpenNpcWhereWindow = function(_, npcIDs, title, kind)
+				npcOpened = { ids = npcIDs, title = title, kind = kind }
+			end
+		end
+
+		local function trainerRow()
+			return { spellId = A, sources = { trainer = TRAINERS } }
+		end
+
+		it("is offered when LibItemDB places one of the recipe's trainers", function()
+			trainerDB({ { kind = "Trainer", name = "Brawn", uiMapID = 1434, points = { { x = 31.7, y = 28.9 } } } })
+			assert.is_true(whereColumn().show(trainerRow()))
+			assert.same({ 1385, 5127 }, npcAsked)
+		end)
+
+		it("is not offered when LibItemDB places none of them", function()
+			trainerDB({})
+			assert.is_false(whereColumn().show(trainerRow()))
+		end)
+
+		it("is not offered by a LibItemDB older than the npc rows", function()
+			itemDB(2)
+			assert.is_false(whereColumn().show(trainerRow()))
+		end)
+
+		it("counts trainers with the window's own faction filter", function()
+			trainerDB({})
+			ns._itemDB.GetWhereOwnFactionOnly = function() return true end
+			env.faction = "Horde"
+			whereColumn().show(trainerRow())
+			assert.equal("Horde", npcFaction)
+		end)
+
+		it("opens the window on every listed trainer, titled with the recipe", function()
+			trainerDB({ { kind = "Trainer", name = "Brawn" } })
+			M:OpenWhere(trainerRow())
+			assert.same({ 1385, 5127 }, npcOpened.ids)
+			assert.equal("Trainer", npcOpened.kind)
+			assert.is_string(npcOpened.title)
+			assert.same({}, opened)
+		end)
+
+		it("keeps the scroll's places for a recipe that has a scroll as well as a trainer", function()
+			trainerDB({ { kind = "Trainer" } })
+			ns._itemDB.BuildWhereRows = function() return { { kind = "Vendor" } } end
+			local entry = { spellId = B, itemId = SCROLL, sources = { trainer = TRAINERS } }
+			assert.is_true(whereColumn().show(entry))
+			assert.is_nil(npcAsked)
+			M:OpenWhere(entry)
+			assert.same({ SCROLL }, opened)
+			assert.is_nil(npcOpened)
+		end)
+
+		it("guides to a trainer with coordinates and does not wait for a scroll", function()
+			local row = { kind = "Trainer", name = "Brawn", zone = "Undercity", uiMapID = 1434,
+				points = { { x = 31.7, y = 28.9 } } }
+			trainerDB({ row })
+			local tracked
+			ns._itemDB.WhereTrack = function(_, r) tracked = r; return true end
+			local savedGuided = M._guided
+			assert.is_true(M:Guide(trainerRow()))
+			assert.equal(row, tracked)
+			assert.is_nil(M._guided)
+			M._guided = savedGuided
+		end)
 	end)
 
 	-- Operator, 2026-10-04 (Retail, which ships no ProfessionDB sources): "itemdb

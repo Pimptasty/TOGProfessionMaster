@@ -15,6 +15,7 @@ Works on Classic Era / Anniversary, TBC Classic, Wrath Classic, Cataclysm Classi
 - **Ultimate Bank** — see your guild bank's stock next to every reagent, and request it from a banker in two clicks. [Details](#ultimate-bank-integration)
 - **Ultimate Questbook** — one click on a recipe you're missing guides you to the best vendor or drop for its scroll. [Details](#ultimate-questbook-integration)
 - **Personal Shopper** — a **[List]** button on the Missing Recipes tab adds the recipe scroll to your Personal Shopper shopping list.
+- **Ultimate Guild Roster Helper** (WoW Forever) — brings in every guild member's known recipes from Blizzard's armory, so guildmates who don't run UPM show up as crafters, for the whole guild. [Details](#ultimate-guild-roster-helper-integration)
 
 All are optional: install any of them and its buttons appear automatically.
 
@@ -54,6 +55,10 @@ When **Ultimate Bank** is installed, every reagent shows a **[Bank]** button whe
 ### Ultimate Questbook integration
 
 When **Ultimate Questbook** is installed, the Missing Recipes tab can take you to the recipe you're missing. A **[Guide]** button on every missing recipe starts a route to the best place for its scroll in one click — one in your current zone first, then a vendor, then the best drop chance. For a recipe only a trainer teaches, **[Where]** lists the trainers who teach it and **[Guide]** routes you to one, in your current zone first (needs ItemDB 1.14.0 or newer). Clicking any vendor, drop, zone or trainer in the **[Where]** window guides you there instead. The guide to a scroll stops by itself once the scroll is in your bags, and Ultimate Questbook's own stop button sits in the main window's bottom row, beside the gear, on every tab, to cancel the route.
+
+### Ultimate Guild Roster Helper integration
+
+On WoW Forever, the **Ultimate Guild Roster Helper** app downloads every guild member's professions and known recipes from Blizzard's armory. When its addon is installed, UPM adds those members as crafters, so you can see what guildmates who never run UPM can make. Only one person in the guild needs the Helper: what they bring in is shared with everyone running UPM through the normal guild sync. When the armory shows a guildmate has dropped a profession, its recipes are removed for the whole guild. A guildmate's own UPM data is used whenever it is newer than the armory's.
 
 ### More features
 
@@ -145,7 +150,7 @@ Bug reports, feature requests, questions, or just chatting: **[Join the Discord]
 
 Built on the [Ace3](https://www.curseforge.com/wow/addons/ace3) library suite (AceAddon, AceGUI, AceDB, AceConfig, AceComm, AceSerializer, AceTimer, AceConsole), plus [DeltaSync](https://www.curseforge.com/wow/addons/deltasync) for the peer-to-peer sync engine, [GuildRoster](https://www.curseforge.com/wow/addons/libguildroster) for guild membership and online state, [ItemDB](https://www.curseforge.com/wow/addons/libitemdb) for item stats, vendor prices and recipe-scroll data, [AceCommQueue](https://www.curseforge.com/wow/addons/acecommqueue), [VersionCheck](https://www.curseforge.com/wow/addons/versioncheck), LibAceGUIWidgets for the shared window and list widgets, LibDataBroker, and LibDBIcon.
 
-Optional integrations: [Ultimate Bank](https://www.curseforge.com/wow/addons/togbankclassic) for guild-bank reagent buttons ([details](#ultimate-bank-integration)); Ultimate Questbook for guiding you to where a missing recipe's scroll is sold or drops ([details](#ultimate-questbook-integration)).
+Optional integrations: [Ultimate Bank](https://www.curseforge.com/wow/addons/togbankclassic) for guild-bank reagent buttons ([details](#ultimate-bank-integration)); Ultimate Questbook for guiding you to where a missing recipe's scroll is sold or drops ([details](#ultimate-questbook-integration)); Ultimate Guild Roster Helper for guild members' armory recipes on WoW Forever ([details](#ultimate-guild-roster-helper-integration)).
 
 ### Data sources
 

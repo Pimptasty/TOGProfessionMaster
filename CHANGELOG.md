@@ -6,6 +6,53 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.13.0] (2026-12-02) - Guild recipes from Ultimate Guild Roster Helper
+
+### New Features
+
+- **Guildmates' recipes from Ultimate Guild Roster Helper, shared with the
+  whole guild.** On WoW Forever the Ultimate Guild Roster Helper App downloads
+  every guild member's professions and known recipes from Blizzard's armory,
+  and its addon serves them in game through `UGRHelper.API`. UPM now reads
+  that, so a member who never ran UPM still shows as a crafter (operator,
+  2026-12-01: "it should build in the framework to be able to pull it in as a
+  data source"). Only one guild member needs the Helper: what they import
+  rides UPM's normal guild sync to everyone running UPM, and needs no new
+  version on their side (operator: "in a guild, there may only be ONE person
+  that imports the data. we need to be able to share it with everyone in the
+  guild using UPM"). Each member is written exactly as their own client's
+  scans would write them: the armory's profession list becomes their
+  authoritative profession snapshot (`professions:<member>` leaf, stamped with
+  the App's fetch time) and each profession's recipes go through
+  `Scanner:MergeRecipesIntoGdb`. UPM reads only each row's `spells` (spell
+  ids the App writes from app 0.1.3); the armory's own `recipes` ids are not
+  spell ids and are ignored, so there is no id translation. Runs on
+  LibGuildRoster's `OnRosterReady`. Seen working in game on the operator's
+  client: Anti-Venom listed 70 crafters. Location:
+  `Modules/ExternalSources.lua`, `TOGProfessionMaster.lua`, every `.toc`.
+
+### Improvements
+
+- **A changed profession is caught on import.** A profession missing from a
+  member's armory list is dropped from their snapshot and its recipes are
+  pruned, here and on every guildmate through the existing dropped-profession
+  path (operator: "when someone's tradeskills change, they can only ever have
+  2. we should be able to detect this on the import"). The newest snapshot
+  wins, whether it came from the member's own UPM or an import, so the same
+  data is not rewritten on every login. An empty profession list writes
+  nothing, so missing data never wipes a member. Known gap: a single recipe
+  removed from a profession the member keeps stays in guildmates' data until
+  that member runs UPM, because synced crafter data only adds. Location:
+  `Modules/ExternalSources.lua`.
+- **Specs** for the import: home-guild crafters with rank and fetch time,
+  `spells` read and `recipes` ignored, no write without a fetch time or with
+  an empty profession list, the newest snapshot winning either way, no
+  rewrite of the same fetch, a dropped profession pruned with its snapshot
+  minted, and a guildmate without the Helper storing the data from the
+  importer's sync payload. Location: `Tests/externalsources_spec.lua`.
+
+---
+
 ## [v1.12.0] (2026-11-30) - Where and Guide for trainer-taught recipes
 
 ### New Features

@@ -896,6 +896,9 @@ function Ace:OnEnable()
             addon:MigrateSisterGuildsToLibrary()
             addon:MigrateGuildTagsToLibrary()
             addon:OnRosterScopeChanged("ready")
+            -- Recipes other addons hold for members UPM has no data for
+            -- (Ultimate Guild Roster Helper). The guild key resolves here.
+            if addon.External then addon.External:Import() end
             self:ScheduleTimer(function() addon:RunPendingPurge() end, 60)
         end)
 

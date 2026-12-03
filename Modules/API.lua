@@ -23,6 +23,19 @@
 --                                         character's professions or spec change,
 --                                         from their own scan or from guild sync
 --   TOGPM.API.UnregisterCallback(owner, "CharacterChanged")
+--   TOGPM.API.ShowMember(charKey, anchor)
+--                                      -> true, or false plus a reason. Opens
+--                                         UPM's window on the Guild tab showing
+--                                         that one character's professions. With
+--                                         `anchor` (a frame) the window's top-left
+--                                         goes to the anchor's top-right, beside
+--                                         it; without, it opens where it always
+--                                         does. Reasons: "no_record" (UPM holds no
+--                                         professions for the key -- the check is
+--                                         GetProfessions, not HasData, which also
+--                                         counts a spec), "no_ui" (the window could
+--                                         not be opened). Asked for by Ultimate
+--                                         Guild Roster (inbox 7ea82459, 2026-12-02).
 --
 -- Character keys are "Name-Realm" ("Name-NormalizedRealm"), and on WoW Forever
 -- the guild roster's own regional "First Last" name (addon:GetCharacterKey).
@@ -106,6 +119,20 @@ function API.HasData(charKey)
     local s = db.skills and db.skills[charKey]
     if type(s) == "table" and next(s) ~= nil then return true end
     return type(db.talents and db.talents[charKey]) == "table"
+end
+
+function API.ShowMember(charKey, anchor)
+    if type(charKey) ~= "string" or charKey == "" then return false, "no_record" end
+    if #API.GetProfessions(charKey) == 0 then return false, "no_record" end
+    local MW, GT = addon.MainWindow, addon.GuildTab
+    if not (MW and GT and GT.FocusMember) then return false, "no_ui" end
+    GT:FocusMember(charKey)
+    -- Open selects the tab whether or not the window was already open, and
+    -- selecting it redraws with the focus just set.
+    MW:Open("guild")
+    if not MW.frame then return false, "no_ui" end
+    if anchor ~= nil then MW:DockBeside(anchor) end
+    return true
 end
 
 -- Internal: Scanner calls this when a character's professions or spec change.

@@ -234,6 +234,12 @@ describe("BuildMemberList — the skill reading next to a name", function()
 		assert.equal("", skillTextFor(MATE, BS))
 	end)
 
+	it("carries each member's character key", function()
+		hasSkill(BS, MATE)
+		local rows = ns.GuildTab:BuildMemberList({ [MATE] = true }, BS)
+		assert.equal(MATE, rows[1].charKey)
+	end)
+
 	it("sorts online members above offline ones", function()
 		local rows = ns.GuildTab:BuildMemberList({ [MATE] = true, [OTHER] = true }, BS)
 		assert.equal(2, #rows)
@@ -245,10 +251,11 @@ end)
 -- The filter strip: a search and a crafting-skill range. A character the
 -- filter hides is not counted, so every headcount is "how many matching".
 describe("the filter strip", function()
-	local GT
+	local GT, bsNode
 	before_each(function()
 		GT = ns.GuildTab
 		GT._filter.text, GT._filter.minSkill, GT._filter.maxSkill = "", nil, nil
+		GT._filter.member, GT._filter.rawText = nil, nil
 		crafts(BS, 2018, MATE)
 		crafts(BS, 2018, OTHER)
 		hasSkill(BS, MATE, 125)
@@ -256,6 +263,55 @@ describe("the filter strip", function()
 	end)
 	after_each(function()
 		GT._filter.text, GT._filter.minSkill, GT._filter.maxSkill = "", nil, nil
+		GT._filter.member, GT._filter.rawText = nil, nil
+	end)
+
+	-- TOGPM.API.ShowMember (Ultimate Guild Roster, inbox 7ea82459): one exact
+	-- character, never a namesake and never a profession sharing letters.
+	describe("FocusMember", function()
+		it("searches for that one character by name and clears the skill range", function()
+			GT._filter.minSkill, GT._filter.maxSkill = 200, 240
+			GT:FocusMember(MATE)
+			assert.equal("Bob", GT._filter.rawText)
+			assert.equal("bob", GT._filter.text)
+			assert.is_nil(GT._filter.minSkill)
+			assert.is_nil(GT._filter["max" .. "Skill"])
+			assert.equal("1", bsNode().valueText)
+			assert.is_true(GT:NameMatches(MATE))
+		end)
+
+		it("does not keep a character whose name only contains theirs", function()
+			crafts(BS, 2018, "Bobby-Testrealm")
+			GT:FocusMember(MATE)
+			assert.is_false(GT:NameMatches("Bobby-Testrealm"))
+			assert.equal("1", bsNode().valueText)
+		end)
+
+		it("does not keep a profession or spec whose name contains theirs", function()
+			-- "Smith" is inside "Blacksmithing": a plain search keeps the whole
+			-- profession, the focus keeps nobody there.
+			GT:FocusMember("Smith-Testrealm")
+			assert.is_nil(bsNode())
+		end)
+
+		it("takes a key with no realm as the whole name", function()
+			GT:FocusMember("Ahmbrai Stormfist")
+			assert.equal("Ahmbrai Stormfist", GT._filter.rawText)
+		end)
+
+		it("puts a cleared Min back in its stepper and the name in the search box", function()
+			env.drawTab(GT)
+			local minStep = GT._toolbar.minSkill.stepper
+			minStep.edit:SetText("150")
+			minStep.edit:GetScript("OnEnterPressed")(minStep.edit)
+			assert.equal(150, GT._filter.minSkill)
+			GT:FocusMember(MATE)
+			local container = env.drawTab(GT)
+			assert.equal(1, minStep:GetValue())
+			assert.is_nil(GT._filter.minSkill)
+			assert.equal(MATE, GT._filter.member)
+			container:ReleaseChildren()
+		end)
 	end)
 
 	it("counts everyone when nothing is set", function()
@@ -265,7 +321,7 @@ describe("the filter strip", function()
 
 	-- The search matches every label on the page, so it is applied where the
 	-- tree is built: the profession row for Blacksmithing, or nil.
-	local function bsNode()
+	function bsNode()
 		for _, node in ipairs(GT:BuildTree(GT:BuildCounts())) do
 			if node.key == BS then return node end
 		end
@@ -645,5 +701,82 @@ describe("BuildTree", function()
 		assert.is_nil(tree[3].children)
 		assert.equal("Herbalism", tree[3].label)
 		assert.is_table(tree[3].color)
+	end)
+end)
+
+-- Operator, 2026-12-03: "when i click on one of the lines here, it should take
+-- me to the professions tab with it filtered for that person/profession".
+describe("clicking a member", function()
+	local GT, BT, opened
+	local savedMW, savedBT
+
+	setup(function()
+		env.loadModule("GUI/BrowserTab.lua")
+	end)
+
+	before_each(function()
+		GT, BT = ns.GuildTab, ns.BrowserTab
+		savedMW, savedBT = ns.MainWindow, { BT._crafter, BT._searchText, BT._selectedProfId,
+			BT._viewMode, BT._selectedTiers, BT._tiersHydrated }
+		opened = nil
+		ns.MainWindow = { SelectTab = function(_, key) opened = key end }
+		GT._filter.text, GT._filter.member = "", nil
+		hasSkill(BS, MATE)
+		crafts(BS, 2018, MATE)
+	end)
+
+	after_each(function()
+		ns.MainWindow = savedMW
+		BT._crafter, BT._searchText, BT._selectedProfId, BT._viewMode, BT._selectedTiers,
+			BT._tiersHydrated = savedBT[1], savedBT[2], savedBT[3], savedBT[4], savedBT[5], savedBT[6]
+	end)
+
+	-- The first leaf (a member row) under the profession, whatever spec it sits in.
+	local function firstLeaf(nodes)
+		for _, n in ipairs(nodes or {}) do
+			if not n.children and n.label and n.label:find("Bob", 1, true) then return n end
+			local hit = firstLeaf(n.children)
+			if hit then return hit end
+		end
+	end
+	local function memberNode(profId)
+		for _, node in ipairs(GT:BuildTree(GT:BuildCounts())) do
+			if node.key == profId then return firstLeaf(node.children) end
+		end
+	end
+
+	it("opens the Professions tab on that character in that profession", function()
+		BT._viewMode, BT._selectedTiers = "mine", { apprentice = true }
+		local node = assert(memberNode(BS))
+		assert.is_function(node.onClick)
+		node.onClick(node, "LeftButton")
+		assert.equal("browser", opened)
+		assert.equal(BS, BT._selectedProfId)
+		assert.equal("Bob", BT._searchText)
+		assert.equal("guild", BT._viewMode)
+		assert.is_nil(BT["_selected" .. "Tiers"])
+		assert.equal(MATE, BT:FocusedCrafter())
+	end)
+
+	it("shows all their recipes for a profession the dropdown does not offer", function()
+		BT:FocusCrafter(MATE, HERB)
+		assert.equal(0, BT._selectedProfId)
+	end)
+
+	it("keeps only that character's recipes, not a namesake's", function()
+		crafts(BS, 2020, "Bobby-Testrealm")
+		BT:FocusCrafter(MATE, BS)
+		local rows = BT:FilterByCrafter({ { profId = BS, id = 2018 }, { profId = BS, id = 2020 },
+			{ profId = BS, id = 9999 } }, MATE)
+		assert.equal(1, #rows)
+		assert.equal(2018, rows[1].id)
+	end)
+
+	it("lets go of the character once the search box says something else", function()
+		BT:FocusCrafter(MATE, BS)
+		BT._searchText = "Bo"
+		assert.is_nil(BT:FocusedCrafter())
+		BT._searchText = "Bob"
+		assert.is_nil(BT:FocusedCrafter())
 	end)
 end)

@@ -638,6 +638,29 @@ function MainWindow:Toggle(tabKey)
     end
 end
 
+--- Place the window's top-left at another addon's frame's top-right, beside it
+--- (TOGPM.API.ShowMember). Pinned to the screen point rather than anchored to
+--- their frame, so it never follows a frame that is hidden or handed to another
+--- addon by the AceGUI pool. Not saved: AceGUI and PersistWindow record the
+--- position only when the player drags the window, so their own placement
+--- comes back on the next normal open. LibAceGUIWidgets' DockWindow is not
+--- used because it refuses a window PersistWindow already owns.
+function MainWindow:DockBeside(anchor)
+    local f = self.frame and self.frame.frame
+    if not (f and type(anchor) == "table" and type(anchor.GetRight) == "function"
+            and type(anchor.GetTop) == "function"
+            and type(anchor.GetEffectiveScale) == "function") then
+        return false
+    end
+    local right, top = anchor:GetRight(), anchor:GetTop()
+    if not (right and top) then return false end
+    -- Their coordinates into this window's own units (it carries its own scale).
+    local k = anchor:GetEffectiveScale() / f:GetEffectiveScale()
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right * k, top * k)
+    return true
+end
+
 function MainWindow:SelectTab(key)
     if self.tabs then
         self.tabs:SelectTab(key)

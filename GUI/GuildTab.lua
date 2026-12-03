@@ -103,9 +103,12 @@ end
 -- The filter strip's state, kept for the session so a tab switch or a data
 -- refresh does not clear what the player typed. `text` is lower-cased; the
 -- bounds are CRAFTING skill in the profession being counted, and a nil bound
--- means no limit on that side.
----@type { text: string, rawText: string|nil, minSkill: integer|nil, maxSkill: integer|nil }
-GuildTab._filter = { text = "", rawText = nil, minSkill = nil, maxSkill = nil }
+-- means no limit on that side. `member` is one exact character key, set by
+-- FocusMember (TOGPM.API.ShowMember): the search then keeps that character
+-- only, and never a profession or spec whose name happens to contain theirs.
+-- Typing a different search clears it.
+---@type { text: string, rawText: string|nil, minSkill: integer|nil, maxSkill: integer|nil, member: string|nil }
+GuildTab._filter = { text = "", rawText = nil, minSkill = nil, maxSkill = nil, member = nil }
 
 -- "ffRRGGBB" -> { r, g, b } for the expandable list's `color`.
 local function rgb(hex)
@@ -158,6 +161,7 @@ end
 function GuildTab:NameMatches(charKey)
     local text = self._filter.text
     if text == "" then return true end
+    if self._filter.member then return charKey == self._filter.member end
     local function hit(ck) return textHit(ck:match("^(.-)%-") or ck, text) end
     if hit(charKey) then return true end
     if addon:IsMyCharacter(charKey) and textHit(L["You"], text) then return true end
@@ -423,7 +427,8 @@ function GuildTab:BuildMemberList(memberSet, profId)
             local cap = math.max(sk.skillRank, addon.SKILL_CAP or sk.skillMax or sk.skillRank)
             skillText = " |cff888888(" .. sk.skillRank .. "/" .. cap .. ")|r"
         end
-        objs[#objs + 1] = { name = displayName, online = online, isYou = isYou, skillText = skillText }
+        objs[#objs + 1] = { name = displayName, online = online, isYou = isYou, skillText = skillText,
+                            charKey = ck }
     end
     table.sort(objs, function(a, b)
         if a.online ~= b.online then return a.online end
@@ -487,6 +492,8 @@ function GuildTab:DrawFilterBar(parent)
         tipBody     = L["GuildSearchTip"],
         debounce    = 0.2,
         onChanged   = function(text)
+            -- A focused member holds until the player types something else.
+            if (text or "") ~= (f.rawText or "") then f.member = nil end
             -- Shown back as typed on the next draw; matched lower-cased.
             f.rawText = text or ""
             f.text = strtrim(f.rawText):lower()
@@ -515,8 +522,15 @@ function GuildTab:DrawFilterBar(parent)
             end,
         })
     end
-    skillStepper("minSkill", L["GuildMinSkill"], "minSkill", 1)
+    local _, minRec = skillStepper("minSkill", L["GuildMinSkill"], "minSkill", 1)
     local _, maxRec = skillStepper("maxSkill", L["GuildMaxSkill"], "maxSkill", cap)
+    -- The steppers keep their own value across draws, so a bound cleared
+    -- outside them (FocusMember) is put back in the box here.
+    local minStep = minRec and minRec.stepper
+    if minStep and f.minSkill == nil and minStep:GetValue() ~= 1
+       and not (minStep.edit and minStep.edit:HasFocus()) then
+        minStep:SetValue(1)
+    end
     -- The cap is re-read every draw, and on Retail it grows as skills sync in.
     -- A Max left at "no limit" follows it, so the box never shows an old cap
     -- that a click on + would then turn into a real bound. Not while the
@@ -580,9 +594,12 @@ function GuildTab:BuildTree(data)
     local function members(memberSet, profId)
         local out = {}
         for _, m in ipairs(self:BuildMemberList(memberSet, profId)) do
+            local charKey = m.charKey
             out[#out + 1] = {
-                label = m.name .. (m.skillText or ""),
-                color = m.isYou and cYou or (m.online and cOnline or cOffline),
+                label   = m.name .. (m.skillText or ""),
+                color   = m.isYou and cYou or (m.online and cOnline or cOffline),
+                onClick = charKey and function() self:OpenInProfessions(charKey, profId) end,
+                tooltip = charKey and { L["GuildMemberClickTip"], L["GuildMemberClickDesc"] },
             }
         end
         return out
@@ -593,6 +610,8 @@ function GuildTab:BuildTree(data)
     -- matches keeps all its members, and otherwise only the characters whose
     -- name matches are kept -- with the counts recomputed from what is kept.
     local text = self._filter.text
+    -- A focused member matches characters only (FocusMember).
+    local labelText = not self._filter.member
     local function nameSubset(memberSet)
         if text == "" then return memberSet, countSet(memberSet) end
         local kept, n = {}, 0
@@ -604,7 +623,7 @@ function GuildTab:BuildTree(data)
 
     local tree = {}
     for _, prof in ipairs(data) do
-        local profHit = text == "" or textHit(prof.name, text)
+        local profHit = text == "" or (labelText and textHit(prof.name, text))
         local total = prof.total
         local node = { key = prof.profId, label = prof.name }
         if prof.total == 0 then
@@ -616,7 +635,7 @@ function GuildTab:BuildTree(data)
             local kept = 0
             for _, spec in ipairs(prof.specs) do
                 local set, count = spec.memberSet or {}, spec.count
-                if not (profHit or textHit(spec.name, text)) then
+                if not (profHit or (labelText and textHit(spec.name, text))) then
                     set, count = nameSubset(set)
                 end
                 local s = { key = spec.key, label = spec.name, valueText = tostring(count) }
@@ -775,6 +794,25 @@ function GuildTab:RefreshInPlace()
     local data = self:Update()
     local empty = (#data == 0 and not self:IsFiltering())
     return empty == (self._drawnEmpty == true)
+end
+
+--- Show one character's professions: the search set to their name, matching
+--- that exact character, with the skill range cleared so it cannot hide them.
+--- Takes effect on the next draw (TOGPM.API.ShowMember opens the tab after).
+function GuildTab:FocusMember(charKey)
+    local f = self._filter
+    f.member   = charKey
+    f.rawText  = charKey:match("^(.-)%-") or charKey
+    f.text     = f.rawText:lower()
+    f.minSkill, f.maxSkill = nil, nil
+end
+
+--- A member row clicked: the Professions tab, showing that character's recipes
+--- in that profession (BrowserTab:FocusCrafter).
+function GuildTab:OpenInProfessions(charKey, profId)
+    if not (addon.BrowserTab and addon.MainWindow) then return end
+    addon.BrowserTab:FocusCrafter(charKey, profId)
+    addon.MainWindow:SelectTab("browser")
 end
 
 -- Kept for callers that redraw the tab after its data changed.

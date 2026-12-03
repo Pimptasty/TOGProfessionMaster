@@ -6,6 +6,47 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.14.0] (2026-12-03) - From the Guild tab to a character's recipes
+
+### New Features
+
+- **Click a character on the Guild tab to see their recipes.** Each character
+  line under a profession now opens the Professions tab filtered to that
+  character in that profession (operator, 2026-12-03: "when i click on one of
+  the lines here, it should take me to the professions tab with it filtered
+  for that person/profession"). The search box shows their name, but the list
+  keeps the recipes that exact character crafts, read from the guild data by
+  character key: a namesake (Bob and Bobby) is not kept, and your own
+  characters, which the list names "You", are found. A gathering profession
+  the dropdown does not offer shows all of their recipes. The view switches
+  to Guild and the skill-tier filter is cleared for the session (the saved
+  choice is untouched) so nothing hides them; typing anything else in the
+  search box returns to a normal search. The row has a hover tip. Seen working
+  in game. Location: `GUI/GuildTab.lua` (`OpenInProfessions`, member rows
+  carry `charKey`), `GUI/BrowserTab.lua` (`FocusCrafter`, `FocusedCrafter`,
+  `FilterByCrafter`), `Locale/enUS.lua`.
+- **`TOGPM.API.ShowMember(charKey, anchor)`** for other addons (Ultimate Guild
+  Roster's member details, inbox 7ea82459). Opens UPM's window on the Guild
+  tab focused on that one character: the search shows their name and matches
+  the exact key, and any skill range is cleared. With `anchor`, the window's
+  top-left is placed once at the anchor's top-right, converted through both
+  frames' scales and pinned to that screen point, not saved and not anchored
+  to the caller's frame. Returns `true`, or `false` with `"no_record"` (no
+  professions held for the key, or a bad key; never errors) or `"no_ui"` (the
+  window did not open). An addition, so API `VERSION` stays 1. Location:
+  `Modules/API.lua`, `GUI/MainWindow.lua` (`DockBeside`),
+  `GUI/GuildTab.lua` (`FocusMember`).
+
+### Improvements
+
+- **Specs** for both: `ShowMember`'s return codes, docking and an
+  already-open window, `FocusMember`'s exact match and cleared range, and the
+  member-row click (tab, profession, guild view, tiers cleared, exact-crafter
+  filter, namesake excluded, focus dropped on a new search). Location:
+  `Tests/mainwindow_spec.lua`, `Tests/guildtab_spec.lua`.
+
+---
+
 ## [v1.13.0] (2026-12-02) - Guild recipes from Ultimate Guild Roster Helper
 
 ### New Features

@@ -1824,6 +1824,46 @@ function BrowserTab:Warm()
     end)
 end
 
+--- Show one character's recipes (a member row clicked on the Guild tab): the
+--- search box shows their name, but the list keeps the recipes THAT character
+--- crafts -- not a namesake, and not your own character, which the list names
+--- "You" so a text search would never find it. The profession is picked when
+--- it is one the dropdown offers (a gathering profession is not; it shows all
+--- of theirs). Guild view, and the tier filter cleared for this session so it
+--- cannot hide any; the saved tier choice is left as it is. Typing anything
+--- else in the search box drops the focus. Takes effect on the next draw.
+function BrowserTab:FocusCrafter(charKey, profId)
+    local shortName = charKey:match("^(.-)%-") or charKey
+    self._crafter        = { key = charKey, text = shortName }
+    self._searchText     = shortName
+    self._selectedProfs  = nil
+    self._selectedProfId = (profId and addon.IsRecipeProfession(profId)
+                            and addon.IsProfessionAvailable(profId)) and profId or 0
+    self._viewMode       = "guild"
+    self._selectedEntry  = nil
+    self._selectedTiers, self._tiersHydrated = nil, true
+end
+
+--- The focused character's key, while the search box still holds their name.
+function BrowserTab:FocusedCrafter()
+    local c = self._crafter
+    if c and c.text == self._searchText then return c.key end
+    self._crafter = nil
+    return nil
+end
+
+--- The rows `charKey` crafts, read from the guild DB rather than the row's
+--- display names (which say "You" or "Alt (Main)").
+function BrowserTab:FilterByCrafter(full, charKey)
+    local recipes = (GetGuildDb() or {}).recipes or {}
+    local out = {}
+    for _, row in ipairs(full) do
+        local r = recipes[row.profId] and recipes[row.profId][row.id]
+        if r and r.crafters and r.crafters[charKey] then out[#out + 1] = row end
+    end
+    return out
+end
+
 function BrowserTab:FillList()
     local section = self._listSection
     if not section then return end
@@ -1844,7 +1884,9 @@ function BrowserTab:FillList()
     -- background, or built on demand on a miss — then apply the cheap search
     -- filter. Searching never rebuilds; it just re-filters this cached list.
     local full    = self:GetFullList(self._selectedProfId, self._viewMode, self._showAllRecipes)
-    local recipes = FilterTiers(FilterList(full, self._searchText), self._selectedTiers)
+    local crafter = self:FocusedCrafter()
+    local recipes = FilterTiers(crafter and self:FilterByCrafter(full, crafter)
+                                or FilterList(full, self._searchText), self._selectedTiers)
     local _crafters = 0
     for _, e in ipairs(full) do _crafters = _crafters + (e.crafters and #e.crafters or 0) end
     addon:DebugPrint("BrowserTab:FillList — prof=", self._selectedProfId,

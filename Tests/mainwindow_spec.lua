@@ -11,7 +11,7 @@
 -- asserted is that the window builds, routes to the right tab, and survives
 -- being cycled — not what it looks like.
 
----@diagnostic disable: duplicate-set-field
+---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
 
@@ -40,6 +40,7 @@ setup(function()
 	env.loadModule("GUI/AHProfitTab.lua")
 	env.loadModule("GUI/CraftingTab.lua")
 	env.loadModule("GUI/ReagentTracker.lua")
+	env.loadModule("Modules/API.lua")
 	MW = ns.MainWindow
 end)
 
@@ -100,6 +101,98 @@ describe("tab sizes", function()
 			assert.equal(minH, call.minH)
 			assert.is_true(call.resizable)
 		end
+	end)
+end)
+
+-- Ultimate Guild Roster, inbox 7ea82459 (2026-12-02): a click on a member's
+-- professions opens UPM on that character, docked beside UGR's panel.
+describe("TOGPM.API.ShowMember", function()
+	local API, GT
+	before_each(function()
+		API, GT = ns.API, ns.GuildTab
+		GT._filter.text, GT._filter.rawText, GT._filter.member = "", nil, nil
+		GT._filter.minSkill, GT._filter.maxSkill = nil, nil
+	end)
+	after_each(function()
+		GT._filter.text, GT._filter.rawText, GT._filter.member = "", nil, nil
+	end)
+
+	--- A stand-in for another addon's panel frame: right edge 400, top 700, at
+	--- effective scale `scale`.
+	local function panel(scale)
+		return {
+			GetRight = function() return 400 end,
+			GetTop   = function() return 700 end,
+			GetEffectiveScale = function() return scale or 1 end,
+		}
+	end
+
+	--- The window's last SetPoint, captured from the real frame.
+	local function capturePoints()
+		local f = MW.frame.frame
+		local got = {}
+		local real = f.SetPoint
+		f.SetPoint = function(self, ...) got[#got + 1] = { ... }; return real(self, ...) end
+		return got, function() f.SetPoint = real end
+	end
+
+	it("opens the Guild tab focused on that exact character", function()
+		local ok, why = API.ShowMember(ME)
+		assert.is_true(ok)
+		assert.is_nil(why)
+		assert.equal("guild", MW.activeTab)
+		assert.equal(ME, GT._filter.member)
+		assert.equal("Testchar", GT._filter.rawText)
+	end)
+
+	it("answers no_record, opening nothing, for a key with no professions", function()
+		ns:GetGuildDb().talents["Carl-Testrealm"] = { a = "Fire" }   -- HasData, but no professions
+		for _, key in ipairs({ "Nobody-Testrealm", "Carl-Testrealm", "", 42 }) do
+			local ok, why = API.ShowMember(key)
+			assert.is_false(ok)
+			assert.equal("no_record", why)
+		end
+		assert.is_nil(MW.frame)
+	end)
+
+	it("answers no_ui when the window does not open", function()
+		local real = MW.Open
+		MW.Open = function() end
+		local ok, why = API.ShowMember(ME)
+		MW.Open = real
+		assert.is_false(ok)
+		assert.equal("no_ui", why)
+	end)
+
+	it("docks the window's top-left at the anchor's top-right, in its own units", function()
+		MW:Open("browser")
+		local got, restore = capturePoints()
+		local ok = API.ShowMember(ME, panel(2))
+		restore()
+		assert.is_true(ok)
+		assert.equal("guild", MW.activeTab)
+		local last = got[#got]
+		assert.equal("TOPLEFT", last[1])
+		assert.equal(UIParent, last[2])
+		assert.equal("BOTTOMLEFT", last[3])
+		local k = 2 / MW.frame.frame:GetEffectiveScale()
+		assert.equal(400 * k, last[4])
+		assert.equal(700 * k, last[5])
+	end)
+
+	it("leaves the window where it is for a missing or unplaced anchor", function()
+		MW:Open("browser")
+		local got, restore = capturePoints()
+		local unplaced = panel()
+		unplaced.GetRight = function() return nil end
+		assert.is_true(API.ShowMember(ME, unplaced))
+		assert.is_true(API.ShowMember(ME, "not a frame"))
+		restore()
+		assert.equal(0, #got)
+	end)
+
+	it("DockBeside does nothing while the window is closed", function()
+		assert.is_false(MW:DockBeside(panel()))
 	end)
 end)
 

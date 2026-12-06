@@ -729,6 +729,10 @@ function Scanner:Init()
     tryRegister("TRADE_SKILL_UPDATE",      function() Scanner:OnTradeSkillEvent() end)
     tryRegister("TRADE_SKILL_LIST_UPDATE", function() Scanner:OnTradeSkillEvent() end)
 
+    -- Trainer window: the skill each taught recipe needs (CaptureTrainerSkills).
+    tryRegister("TRAINER_SHOW",   function() Scanner:CaptureTrainerSkills() end)
+    tryRegister("TRAINER_UPDATE", function() Scanner:CaptureTrainerSkills() end)
+
     -- Craft window (Vanilla enchanting and weapon crafting)
     tryRegister("CRAFT_SHOW",   function() Scanner:OnCraftEvent() end)
     tryRegister("CRAFT_UPDATE", function() Scanner:OnCraftEvent() end)
@@ -1994,6 +1998,58 @@ function Scanner:ResolveProfessionId(name)
 
     -- Fall back to the static English map, then the client's own names.
     return ProfessionIdFromName(name)
+end
+
+-- ---------------------------------------------------------------------------
+-- Trainer skill requirements
+--
+-- A trainer reports the skill each recipe it teaches needs
+-- (GetTrainerServiceSkillReq). That is the recipe's orange tier, and on WoW
+-- Forever it is the only place to get it: ProfessionDB's Forever tables ship
+-- trainer-taught recipes with difficulty[1] = 1 and no requiredSkill, because
+-- the game files do not carry it, so the skill column showed "?" (operator,
+-- 2026-12-05: Dusky Bracers, Green Leather Bracers, Guardian Gloves). A
+-- service is matched to its recipe by the client's own spell name within the
+-- trainer's profession; a name two recipes share is skipped rather than
+-- guessed. Only what the trainer window lists is read: recipes the character
+-- already knows are listed under the trainer's "Used" filter. The filter is
+-- not switched from code -- Blizzard's own UI waits for TRAINER_UPDATE after
+-- setting it, so a switch-and-restore here could re-trigger itself.
+-- ---------------------------------------------------------------------------
+function Scanner:CaptureTrainerSkills()
+    if not (GetNumTrainerServices and GetTrainerServiceInfo and GetTrainerServiceSkillReq) then return end
+    local store = Ace.db and Ace.db.global and Ace.db.global.trainerSkill
+    if not store then return end
+
+    local byProf = {}   -- [profId] = { [spellName] = recipeId | false (ambiguous) }
+    local function nameMap(profId)
+        if byProf[profId] then return byProf[profId] end
+        local map = {}
+        for recipeId, meta in pairs(addon.recipeDB and addon.recipeDB[profId] or {}) do
+            local n = addon.Spell.GetInfo(recipeId) or (type(meta) == "table" and meta.name)
+            if n then
+                if map[n] == nil then map[n] = recipeId else map[n] = false end
+            end
+        end
+        byProf[profId] = map
+        return map
+    end
+
+    for i = 1, GetNumTrainerServices() or 0 do
+        local name, serviceType = GetTrainerServiceInfo(i)
+        local skill, rank = GetTrainerServiceSkillReq(i)
+        if name and serviceType ~= "header" and skill and type(rank) == "number" and rank > 0 then
+            local profId = self:ResolveProfessionId(skill)
+            local recipeId = profId and nameMap(profId)[name]
+            if recipeId then store[recipeId] = rank end
+        end
+    end
+end
+
+-- The skill a trainer was seen asking for this recipe, or nil.
+function addon.TrainerSkill(recipeId)
+    local store = recipeId and Ace.db and Ace.db.global and Ace.db.global.trainerSkill
+    return store and store[recipeId] or nil
 end
 
 -- ---------------------------------------------------------------------------

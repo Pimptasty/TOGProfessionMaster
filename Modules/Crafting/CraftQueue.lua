@@ -142,11 +142,15 @@ function CraftQueue:CraftNext()
     Engine:Craft(e.recipeId, entry.index, count)
 end
 
--- Craft All: craft the top eligible entry's full batch now. The game only lets
--- DoTradeSkill run from a hardware event, so the NEXT entry cannot be started
--- automatically when this batch finishes — _OnCraftSuccess ends the run and
--- prompts the player to click again if more is craftable. Interrupt/failure or
--- clearing the queue also end it.
+-- Craft All: start a run down the whole queue, crafting the top eligible
+-- entry's full batch now. The game only lets DoTradeSkill run from a hardware
+-- event, so the NEXT entry cannot be started automatically when this batch
+-- finishes. Instead the run stays open between batches (IsCraftAllWaiting) and
+-- the button turns into "Continue (N left)", so each click visibly carries the
+-- run on. Before v1.14.1 the run ended after the first batch and Craft All did
+-- exactly what Craft Next does, which read as "only crafts the first item"
+-- (operator, 2026-12-05, thread fc36c079). The run ends when nothing in the
+-- queue is craftable, on interrupt/failure, or when the queue is cleared.
 function CraftQueue:CraftAll()
     if self:IsEmpty() then return end
     self._craftAll = true
@@ -155,6 +159,13 @@ function CraftQueue:CraftAll()
     -- off to Blizzard's Craft window and tracks nothing): end the run now, or a
     -- later unrelated batch would finish "inside" it and prompt.
     if not self._active then self._craftAll = false end
+    self:_Changed()
+end
+
+-- A Craft All run is between batches, waiting for the click that starts the
+-- next recipe.
+function CraftQueue:IsCraftAllWaiting()
+    return self._craftAll == true and self._active == nil
 end
 
 -- Begin tracking a craft initiated through CraftingEngine:Craft (either the
@@ -195,19 +206,23 @@ function CraftQueue:_OnCraftSuccess()
         -- here: DoTradeSkill needs a hardware event (a real click), and this runs
         -- from UNIT_SPELLCAST_SUCCEEDED — v1.1.1 chained CraftNext through a
         -- C_Timer and the client blocked it with ADDON_ACTION_BLOCKED
-        -- "DoTradeSkill()" as soon as the first recipe finished. So the run ends
-        -- here and, if more is craftable, we tell the player to click again. The
-        -- check waits a short beat so the trade-skill counts have settled.
+        -- "DoTradeSkill()" as soon as the first recipe finished. So the run
+        -- waits here for the next click (the button reads "Continue") while
+        -- more is craftable, and ends when nothing is. The check waits a short
+        -- beat so the trade-skill counts have settled.
         if self._craftAll then
-            self._craftAll = false
-            local function prompt()
+            local function check()
+                -- Cleared, interrupted, or the next batch already started.
+                if not self._craftAll or self._active then return end
                 if self:CanCraftNext() then
                     addon:Print(addon.L and addon.L["CraftAllNextNeedsClick"]
-                        or ("Batch finished — click Craft All (or Craft Next) to start the next recipe."
-                            .. " The game requires a click for each one."))
+                        or "Batch finished. Click Continue to craft the next recipe in the queue.")
+                else
+                    self._craftAll = false
                 end
+                self:_Changed()
             end
-            if C_Timer and C_Timer.After then C_Timer.After(0.1, prompt) else prompt() end
+            if C_Timer and C_Timer.After then C_Timer.After(0.1, check) else check() end
         end
     end
     self:_Changed()

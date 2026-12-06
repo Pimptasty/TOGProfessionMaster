@@ -66,6 +66,72 @@ describe("FormatSkillTiers", function()
 	end)
 end)
 
+-- WoW Forever ships trainer-taught recipes unanchored (operator, 2026-12-05:
+-- Dusky Bracers "? 180 190 200"). A trainer window seen teaching the recipe
+-- supplies the orange tier.
+describe("trainer skill capture", function()
+	local DUSKY, GUARDIAN, TWIN_A, TWIN_B = 9201, 3779, 90001, 90002
+	local saved = {}
+	local services
+
+	before_each(function()
+		saved.recipeDB = ns.recipeDB
+		saved.store = ns.lib.db.global.trainerSkill
+		for _, k in ipairs({ "GetNumTrainerServices", "GetTrainerServiceInfo", "GetTrainerServiceSkillReq" }) do
+			saved[k] = _G[k]
+		end
+		ns.lib.db.global.trainerSkill = {}
+		ns.recipeDB = { [165] = {
+			[DUSKY]    = { name = "Dusky Bracers" },
+			[GUARDIAN] = { name = "Guardian Gloves" },
+			[TWIN_A]   = { name = "Twin" },
+			[TWIN_B]   = { name = "Twin" },
+		} }
+		services = {}
+		_G.GetNumTrainerServices = function() return #services end
+		_G.GetTrainerServiceInfo = function(i) return services[i][1], services[i][2] end
+		_G.GetTrainerServiceSkillReq = function(i) return services[i][3], services[i][4] end
+	end)
+
+	after_each(function()
+		ns.recipeDB = saved.recipeDB
+		ns.lib.db.global.trainerSkill = saved.store
+		for _, k in ipairs({ "GetNumTrainerServices", "GetTrainerServiceInfo", "GetTrainerServiceSkillReq" }) do
+			_G[k] = saved[k]
+		end
+	end)
+
+	it("records the rank a trainer asks for, matched by name within its profession", function()
+		services = {
+			{ "Leatherworking", "header" },
+			{ "Dusky Bracers", "used", "Leatherworking", 175 },
+			{ "Guardian Gloves", "available", "Leatherworking", 190 },
+		}
+		ns.Scanner:CaptureTrainerSkills()
+		assert.equal(175, ns.TrainerSkill(DUSKY))
+		assert.equal(190, ns.TrainerSkill(GUARDIAN))
+	end)
+
+	it("skips a name two recipes share rather than guess", function()
+		services = { { "Twin", "available", "Leatherworking", 100 } }
+		ns.Scanner:CaptureTrainerSkills()
+		assert.is_nil(ns.TrainerSkill(TWIN_A))
+		assert.is_nil(ns.TrainerSkill(TWIN_B))
+	end)
+
+	it("skips a service with no skill requirement", function()
+		services = { { "Dusky Bracers", "available", nil, nil } }
+		ns.Scanner:CaptureTrainerSkills()
+		assert.is_nil(ns.TrainerSkill(DUSKY))
+	end)
+
+	it("fills the unknown orange tier from the trainer", function()
+		ns.lib.db.global.trainerSkill[DUSKY] = 175
+		assert.equal("175 180 190 200", plain(ns.FormatSkillTiers({ 1, 180, 190, 200 }, nil, DUSKY)))
+		assert.equal("? 180 190 200", plain(ns.FormatSkillTiers({ 1, 180, 190, 200 }, nil, GUARDIAN)))
+	end)
+end)
+
 describe("RecipeLearnSkill", function()
 	it("prefers requiredSkill", function()
 		assert.equal(75, ns.RecipeLearnSkill({ requiredSkill = 75, difficulty = { 80, 90, 100, 110 } }))

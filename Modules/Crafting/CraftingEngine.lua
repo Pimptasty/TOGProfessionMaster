@@ -296,6 +296,10 @@ end
 -- ---------------------------------------------------------------------------
 local OPEN_LOG_MAX = 20
 Engine._openLog = Engine._openLog or {}
+-- When this file loaded (login or /reload), for each attempt's `sinceLoad`.
+-- In game 2026-12-05 a blocked and a working first tab open matched on every
+-- other recorded field; the blocked one came soon after a /reload.
+local LOAD_T = GetTime and GetTime() or 0
 
 local function profName(p) return p and (p.parentProfessionName or p.professionName) or "-" end
 
@@ -335,20 +339,34 @@ function Engine:_LogOpenAttempt(how, skillLine)
         taxi      = (_G.UnitOnTaxi and _G.UnitOnTaxi("player")) and true or false,
         cloaked   = self._cloaked and true or false,
         sameFrame = sameFrame,
+        sinceLoad = now - LOAD_T,
         first     = (self._openCount or 0) == 0,
         stack     = _G.debugstack and _G.debugstack(3, 8, 0) or nil,
     }
     self._openCount = (self._openCount or 0) + 1
     log[#log + 1] = rec
     while #log > OPEN_LOG_MAX do table.remove(log, 1) end
+    -- Also kept in SavedVariables (TOGPM_Settings.global.openLog), so the
+    -- attempts around a block can be read from disk after a /reload instead of
+    -- asking the player for /togpm opendebug. The same table is stored, so the
+    -- result and any block written onto rec later are saved too.
+    local db = addon.lib and addon.lib.db and addon.lib.db.global
+    if db then
+        rec.at = time and time() or nil
+        db.openLog = db.openLog or {}
+        local saved = db.openLog
+        saved[#saved + 1] = rec
+        while #saved > OPEN_LOG_MAX do table.remove(saved, 1) end
+    end
     return rec
 end
 
 function Engine:_FormatOpenAttempt(r)
-    return ("%.3f %s line=%s base=%s child=%s open=%s first=%s same=%d combat=%s btn=%s down=%s"
+    return ("%.3f %s line=%s base=%s child=%s open=%s first=%s load+%.0fs same=%d combat=%s btn=%s down=%s"
         .. " profUI=%s frame=%s session=%s mount=%s cast=%s chan=%s taxi=%s cloak=%s -> %s%s"):format(
         r.t, r.how, tostring(r.skillLine), tostring(r.baseId), tostring(r.childId), tostring(r.openNow),
-        tostring(r.first), r.sameFrame, tostring(r.combat), tostring(r.button), tostring(r.mouseDown),
+        tostring(r.first), r.sinceLoad or -1, r.sameFrame,
+        tostring(r.combat), tostring(r.button), tostring(r.mouseDown),
         tostring(r.loaded), tostring(r.frameUp), tostring(r.session),
         tostring(r.mounted), tostring(r.casting), tostring(r.channel), tostring(r.taxi), tostring(r.cloaked),
         tostring(r.result), r.blocked and (" BLOCKED(" .. r.blocked .. ")") or "")
@@ -585,12 +603,15 @@ function addon.FormatSkillTiers(tiers, requiredSkill, recipeId)
     -- in game 2026-11-13: Embossed Leather Boots ships {1, 80, 95, 110} with a
     -- borrowed requiredSkill). Only all-placeholder tiers fall back to "-".
     if addon.IsUnanchoredDifficulty(tiers, requiredSkill, recipeId) then
-        local parts = { "|c" .. TIER_HEX[1] .. "?|r" }
+        -- A trainer seen teaching this recipe told us its orange tier
+        -- (Scanner:CaptureTrainerSkills); else it is unknown.
+        local seen = addon.TrainerSkill and addon.TrainerSkill(recipeId)
+        local parts = { "|c" .. TIER_HEX[1] .. (seen and tostring(seen) or "?") .. "|r" }
         for i = 2, 4 do
             local v = tiers[i]
             if v and v > 1 then parts[#parts + 1] = "|c" .. TIER_HEX[i] .. tostring(v) .. "|r" end
         end
-        return (#parts > 1) and table.concat(parts, " ") or "-"
+        return (#parts > 1 or seen) and table.concat(parts, " ") or "-"
     end
     if not tiers then
         if not requiredSkill then return "-" end

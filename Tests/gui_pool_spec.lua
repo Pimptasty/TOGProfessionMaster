@@ -117,3 +117,61 @@ describe("AceGUIFrameScripts", function()
 		assert.has_no.errors(function() ns.AceGUIFrameScripts(GUI:Create("SimpleGroup"), nil) end)
 	end)
 end)
+
+-- "List scroll speed" (operator, 2026-12-05): rows per wheel notch, handed to
+-- each list through LibAceGUIWidgets' per-list SetWheelRows (MINOR 55).
+describe("list scroll speed", function()
+	local saved
+	before_each(function() saved = ns.lib.db.profile.listScrollRows end)
+	after_each(function() ns.lib.db.profile.listScrollRows = saved end)
+
+	local function fakeList()
+		local rl = { rows = nil }
+		function rl:SetWheelRows(n) self.rows = n end
+		return rl
+	end
+
+	it("defaults to one row and floors bad values to at least one", function()
+		ns.lib.db.profile.listScrollRows = nil
+		assert.equal(1, ns.GUI.WheelRows())
+		ns.lib.db.profile.listScrollRows = 0
+		assert.equal(1, ns.GUI.WheelRows())
+		ns.lib.db.profile.listScrollRows = 4.7
+		assert.equal(4, ns.GUI.WheelRows())
+	end)
+
+	it("applies the setting to a list and reaches it live on a change", function()
+		ns.lib.db.profile.listScrollRows = 3
+		local rl = fakeList()
+		assert.equal(rl, ns.GUI.ScrollSpeed(rl))
+		assert.equal(3, rl.rows)
+		ns.lib.db.profile.listScrollRows = 7
+		ns.GUI.ApplyScrollSpeed()
+		assert.equal(7, rl.rows)
+	end)
+
+	it("leaves a list from an older library alone", function()
+		local old = {}
+		assert.equal(old, ns.GUI.ScrollSpeed(old))
+		assert.has_no.errors(function() ns.GUI.ApplyScrollSpeed() end)
+	end)
+
+	it("gives a ParkList-built list the setting", function()
+		ns.lib.db.profile.listScrollRows = 5
+		local owner, group = {}, GUI:Create("SimpleGroup")
+		local rl = ns.GUI.ParkList(owner, "_list", group, function() return fakeList() end)
+		assert.equal(5, rl.rows)
+		GUI:Release(group)
+	end)
+
+	it("the REAL RowList takes it (LibAceGUIWidgets MINOR 55)", function()
+		local W = LibStub("LibAceGUIWidgets-1.0")
+		local host = CreateFrame("Frame", nil, UIParent)
+		local rl = W.RowList:New(host, { rowHeight = 14, columns = { { key = "name" } } })
+		assert.is_function(rl.SetWheelRows, "LibAceGUIWidgets older than MINOR 55 is loaded")
+		ns.lib.db.profile.listScrollRows = 6
+		ns.GUI.ScrollSpeed(rl)
+		assert.equal(6, rl:GetWheelRows())
+		rl:Detach()
+	end)
+end)

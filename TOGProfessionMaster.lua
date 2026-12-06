@@ -605,6 +605,11 @@ local SETTINGS_DEFAULTS = {
         -- window): [Name-Realm] = { spells = { [spellId] = profId }, at = time }.
         -- A character's entry is replaced whole by every import of it.
         missingShared = {},
+        -- The skill a trainer asks for each recipe it teaches, read from the
+        -- trainer window (Scanner:CaptureTrainerSkills): [recipeId] = rank.
+        -- WoW Forever's game files carry no learn level for trainer-taught
+        -- recipes, so this is the only source of their orange tier there.
+        trainerSkill = {},
     },
     -- Realm-scoped: shared across every character on the same realm. Guild-only
     -- sync mode is a per-SERVER capability (some private/emulated servers — e.g.

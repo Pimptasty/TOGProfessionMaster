@@ -366,6 +366,24 @@ local OPTIONS = {
             end,
         },
 
+        -- Rows one mouse-wheel notch moves in every list (operator, 2026-12-05:
+        -- "can we have a setting to increase the scroll speed on the crafting
+        -- tab?"). Applied live to every list already built.
+        listScrollRows = {
+            name  = L["SettingsListScrollRows"],
+            desc  = L["SettingsListScrollRowsDesc"],
+            type  = "range",
+            order = 4.65,
+            min   = 1,
+            max   = 10,
+            step  = 1,
+            get   = function() return addon.GUI.WheelRows() end,
+            set   = function(_, val)
+                Ace.db.profile.listScrollRows = val
+                addon.GUI.ApplyScrollSpeed()
+            end,
+        },
+
         -- The same two controls for the Reagent Tracker (minimap right-click).
         -- ReagentTracker owns both clamps, as MainWindow does for its pair.
         trackerScale = {

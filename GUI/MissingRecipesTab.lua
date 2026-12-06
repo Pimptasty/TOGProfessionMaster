@@ -1549,7 +1549,7 @@ function MissingRecipesTab:SoldByVendor(entry)
         if hasVendor(whereRowsFor(idb, entry.itemId, faction)) then return true end
         if faction and hasVendor(whereRowsFor(idb, entry.itemId, nil)) then return false end
     end
-    return entry.sources ~= nil and entry.sources.vendor ~= nil
+    return type(entry.sources) == "table" and entry.sources.vendor ~= nil
 end
 
 -- Whether Questbook is installed and can be handed a place. The route itself is

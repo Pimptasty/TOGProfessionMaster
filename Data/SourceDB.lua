@@ -58,8 +58,15 @@ addon.sourceDBFromLib = true
 local profCache = setmetatable({}, {
     __index = function(t, profId)
         local recipes = addon.recipeDB and addon.recipeDB[profId]
+        -- Recipes with no sources, remembered here rather than as `false` in
+        -- the view: a rawset `false` came back to every later reader, and
+        -- MissingRecipesTab:SoldByVendor indexed it ("attempt to index a
+        -- boolean value", operator's BugSack 2026-12-05). Readers only ever
+        -- see a table or nil.
+        local none = {}
         local view = setmetatable({}, {
             __index = function(inner, recipeId)
+                if none[recipeId] then return nil end
                 -- GetRecipeSources, NOT GetRecipeSourceKinds.
                 --
                 -- The cheap form returns `{ trainer = true }`, and that shipped
@@ -76,7 +83,7 @@ local profCache = setmetatable({}, {
                 -- ids and names as a bonus. The per-call allocation it costs is
                 -- paid once per recipe thanks to the rawset cache below.
                 local sources = lib:GetRecipeSources(recipeId)
-                rawset(inner, recipeId, sources or false)
+                if sources then rawset(inner, recipeId, sources) else none[recipeId] = true end
                 return sources
             end,
         })

@@ -2418,7 +2418,7 @@ function BrowserTab:EnsureDetailPanel(parent)
     host:SetPoint("TOPLEFT",     shopRow, "BOTTOMLEFT", 0, -4)
     host:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", 0, 0)
     self._dpListHost = host
-    self._dpList = self:BuildDetailList(host)
+    self._dpList = addon.GUI.ScrollSpeed(self:BuildDetailList(host))
 end
 
 -- The shopping-list quantity the reagent counts are multiplied by: the list's

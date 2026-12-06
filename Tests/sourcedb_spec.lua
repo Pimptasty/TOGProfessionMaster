@@ -145,6 +145,17 @@ describe("SourceDB shim", function()
 		assert.is_nil(ns.sourceDB[ALCHEMY][TRANSMUTE])
 	end)
 
+	it("returns nil on the SECOND read of a recipe with no source, never false", function()
+		-- The cache used to rawset `false` for "no sources", so every read after
+		-- the first got a boolean, and MissingRecipesTab:SoldByVendor indexed it:
+		-- "attempt to index a boolean value" (operator's BugSack, 2026-12-05).
+		installLib({})
+		loadShim()
+		local view = ns.sourceDB[ALCHEMY]
+		assert.is_nil(view[TRANSMUTE])
+		assert.is_nil(view[TRANSMUTE])
+	end)
+
 	it("does NOT leak another profession's recipe through a profession view", function()
 		-- The failure the scoping exists to stop. Mooncloth is Tailoring; asking
 		-- for it under Alchemy must answer nil even though the library knows it.

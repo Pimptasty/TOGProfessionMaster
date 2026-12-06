@@ -1463,13 +1463,44 @@ end
 -- `owner` is the tab module (the host and list are kept on it under `field`),
 -- `group` the AceGUI group to fill, and `build(host)` returns the new RowList
 -- the first time only.
+-- ---------------------------------------------------------------------------
+-- List scroll speed (Settings: "List scroll speed"): rows one mouse-wheel notch
+-- moves, applied to every RowList UPM builds through LibAceGUIWidgets' per-list
+-- wheelRows (MINOR 55, thread 1cab44d0). Per list on purpose: the library
+-- declined a library-wide default, since its config is shared with every other
+-- addon's lists. An older library has no SetWheelRows and scrolls one row.
+-- ---------------------------------------------------------------------------
+local wheelLists = setmetatable({}, { __mode = "k" })
+
+function addon.GUI.WheelRows()
+    local p = addon.lib and addon.lib.db and addon.lib.db.profile
+    local n = p and tonumber(p.listScrollRows) or 1
+    return math.max(1, math.floor(n))
+end
+
+-- Apply the setting to `rl` and remember it, so a change reaches it live.
+-- Returns `rl`.
+function addon.GUI.ScrollSpeed(rl)
+    if rl and rl.SetWheelRows then
+        wheelLists[rl] = true
+        rl:SetWheelRows(addon.GUI.WheelRows())
+    end
+    return rl
+end
+
+-- The setting changed: every list built this session takes the new value.
+function addon.GUI.ApplyScrollSpeed()
+    local n = addon.GUI.WheelRows()
+    for rl in pairs(wheelLists) do rl:SetWheelRows(n) end
+end
+
 function addon.GUI.ParkList(owner, field, group, build)
     local hostField = field .. "Host"
     local host = owner[hostField]
     if not host then
         host = CreateFrame("Frame", nil, UIParent)
         owner[hostField] = host
-        owner[field] = build(host)
+        owner[field] = addon.GUI.ScrollSpeed(build(host))
     end
     host:SetParent(group.content)
     host:ClearAllPoints()

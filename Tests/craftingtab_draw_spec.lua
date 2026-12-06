@@ -651,6 +651,26 @@ describe("the plain craft buttons in combat", function()
 		assert.is_true(CT._craftAllBtn:IsEnabled())
 	end)
 
+	-- Thread fc36c079: between batches of a Craft All run the button says
+	-- Continue with what is left, and goes back to Craft All when the run ends.
+	it("Craft All reads Continue between batches of a run", function()
+		ns.CraftQueue.CanCraftNext = function() return true end
+		local L = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
+		local realWaiting, realCount = ns.CraftQueue.IsCraftAllWaiting, ns.CraftQueue.Count
+		local ok, err = pcall(function()
+			selectCraftable()
+			ns.CraftQueue.IsCraftAllWaiting = function() return true end
+			ns.CraftQueue.Count = function() return 2 end
+			CT:RefreshQueue()
+			assert.equal("Continue (2 left)", CT._craftAllBtn:GetText())
+			ns.CraftQueue.IsCraftAllWaiting = function() return false end
+			CT:RefreshQueue()
+			assert.equal(L["CraftCraftAll"], CT._craftAllBtn:GetText())
+		end)
+		ns.CraftQueue.IsCraftAllWaiting, ns.CraftQueue.Count = realWaiting, realCount
+		assert(ok, err)
+	end)
+
 	it("leave the queue buttons disabled when the queue has nothing to make", function()
 		ns.CraftQueue.CanCraftNext = function() return false end
 		selectCraftable()

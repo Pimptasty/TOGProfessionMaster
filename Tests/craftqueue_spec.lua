@@ -345,7 +345,8 @@ describe("CraftAll", function()
 	it("NEVER starts the next entry itself — DoTradeSkill needs a click", function()
 		-- v1.1.1 chained the next batch from a C_Timer; the client blocks
 		-- DoTradeSkill outside a hardware event (ADDON_ACTION_BLOCKED, reported
-		-- in-game 2026-09-26). Finishing a batch must end the run and prompt.
+		-- in-game 2026-09-26). Finishing a batch waits for the next click and
+		-- prompts; the run stays open so the button reads Continue.
 		openWindow({
 			{ name = "Minor Healing Potion", recipeId = 2330, num = 1 },
 			{ name = "Elixir", recipeId = 2331, num = 1 },
@@ -362,8 +363,34 @@ describe("CraftAll", function()
 		Queue:_OnCraftSuccess()
 		ns.Print = realPrint
 		assert.equal(1, #crafted)
-		assert.is_false(Queue._craftAll)
+		assert.is_true(Queue:IsCraftAllWaiting())
 		assert.equal(1, #printed)
+	end)
+
+	it("the next click carries the run down the WHOLE queue", function()
+		-- The operator's report (2026-12-05, thread fc36c079): with three queued,
+		-- Craft All made only the first. Each click must make the next one and
+		-- the run must end only when the queue is done.
+		openWindow({
+			{ name = "A", recipeId = 2330, num = 1 },
+			{ name = "B", recipeId = 2331, num = 1 },
+			{ name = "C", recipeId = 2332, num = 1 },
+		})
+		_G.C_Timer = { After = function(_, fn) fn() end }
+		local realPrint = ns.Print
+		ns.Print = function() end
+		Queue:Add(171, 2330, 1)
+		Queue:Add(171, 2331, 1)
+		Queue:Add(171, 2332, 1)
+		for n = 1, 3 do
+			Queue:CraftAll()
+			assert.equal(n, #crafted)
+			Queue:_OnCraftSuccess()
+		end
+		ns.Print = realPrint
+		assert.is_true(Queue:IsEmpty())
+		assert.is_false(Queue:IsCraftAllWaiting())
+		assert.is_false(Queue._craftAll)
 	end)
 
 	it("does not prompt when nothing else is craftable", function()

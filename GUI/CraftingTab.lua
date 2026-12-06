@@ -332,7 +332,7 @@ function CraftingTab:EnsureDock()
         self._dockHost = host
         dock = addon.W:NewDockLayout(host, { right = QUEUE_W + GAP, bottom = "auto", minCenter = 200 })
         self._dock = dock
-        self._list = self:BuildList(dock.center)
+        self._list = addon.GUI.ScrollSpeed(self:BuildList(dock.center))
     end
     if not self._detailPanel then
         self:BuildDetailPanel(dock.bottom)
@@ -853,7 +853,7 @@ function CraftingTab:BuildDetailPanel(parent)
         self._ctrlScaleHooked = true
         W:OnScaleChanged(self, function(_, _, owner) owner:ApplyControlsWidth() end)
     end
-    self._dpReagList = self:BuildReagentList(host)
+    self._dpReagList = addon.GUI.ScrollSpeed(self:BuildReagentList(host))
     -- "Missing Materials" sits IN the list's header bar, right-aligned and
     -- vertically centred on it, over the [Bank] / [AH] / count columns that
     -- have no heading of their own (in game 2026-10-01: it floated above the
@@ -1299,6 +1299,7 @@ function CraftingTab:BuildQueuePanel(parent)
               end },
         },
     })
+    addon.GUI.ScrollSpeed(self._queueList)
 end
 
 function CraftingTab:QueueEntryDisplay(e)
@@ -1372,7 +1373,17 @@ function CraftingTab:SyncPlainCraftEnabled(inCombat)
     if self._dpCraftMax then self._dpCraftMax:SetEnabled(on) end
     local queueOn = (addon.CraftQueue and addon.CraftQueue:CanCraftNext() and not inCombat) and true or false
     if self._craftNextBtn then self._craftNextBtn:SetEnabled(queueOn) end
-    if self._craftAllBtn then self._craftAllBtn:SetEnabled(queueOn) end
+    if self._craftAllBtn then
+        self._craftAllBtn:SetEnabled(queueOn)
+        -- Between batches of a Craft All run the button carries the run on, and
+        -- says so: the game needs a click per recipe (CraftQueue:CraftAll).
+        local CQ = addon.CraftQueue
+        if CQ and CQ:IsCraftAllWaiting() then
+            self._craftAllBtn:SetText(L["CraftCraftAllContinue"]:format(CQ:Count()))
+        else
+            self._craftAllBtn:SetText(L["CraftCraftAll"])
+        end
+    end
 end
 
 -- Leaving combat re-runs RefreshDetail when a recipe is selected: in combat it

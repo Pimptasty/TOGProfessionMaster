@@ -6,6 +6,81 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.15.0] (2026-12-05) - List scroll speed, Craft All down the whole queue, trainer skill levels, Vendor only filter error
+
+### New Features
+
+- **List scroll speed setting** (operator, 2026-12-05: "can we have a setting
+  to increase the scroll speed on the crafting tab? it should be a tool in the
+  LibAceGuiWidgets library that we adopt"). Settings has a "List scroll speed"
+  slider, 1-10 rows per mouse-wheel notch, applied live to every scrolling list
+  in the window (Crafting, the queue, Professions, Missing Recipes, Cooldowns,
+  Profit Planner). It uses LibAceGUIWidgets' per-list `wheelRows` /
+  `SetWheelRows` (MINOR 55, requested on thread 1cab44d0; the library declined
+  a library-wide default because its config is shared with every other addon's
+  lists). An older LibAceGUIWidgets scrolls one row as before. Specs in
+  `Tests/gui_pool_spec.lua`, including one against the real RowList. Location:
+  `GUI/SharedWidgets.lua` (`addon.GUI.WheelRows`, `ScrollSpeed`,
+  `ApplyScrollSpeed`, `ParkList`), `GUI/CraftingTab.lua` (queue list),
+  `GUI/Settings.lua`, `Locale/enUS.lua`.
+
+### Bug Fixes
+
+- **The Missing Recipes tab raised "attempt to index a boolean value"**
+  (`MissingRecipesTab.lua:1552`, operator's BugSack 2026-12-05) when it
+  checked a recipe with no known source for a vendor. The source cache stored
+  `false` for "no sources", so every read after the first handed callers a
+  boolean instead of nil, and `SoldByVendor` indexed it. The cache now
+  remembers those recipes in a separate set and only ever answers a table or
+  nil; `SoldByVendor` also checks for a table. Spec in
+  `Tests/sourcedb_spec.lua`. Location: `Data/SourceDB.lua`,
+  `GUI/MissingRecipesTab.lua`.
+- **Craft All made only the first recipe in the queue** (operator,
+  2026-12-05, thread fc36c079: "if i have 3 things queued up, it only does
+  the first one"). The run ended after the first batch, so Craft All did
+  exactly what Craft Next does. The game still needs a click to start each
+  recipe (`DoTradeSkill` outside a click was blocked in v1.1.1), so the run
+  now stays open between batches: the button turns into "Continue (N left)"
+  and each click makes the next recipe, until nothing in the queue is
+  craftable. An interrupted craft or Clear All ends the run. The tooltip and
+  the chat prompt say so. Specs in `Tests/craftqueue_spec.lua` (three queued
+  recipes, three clicks, queue empty) and `Tests/craftingtab_draw_spec.lua`
+  (the label). Location: `Modules/Crafting/CraftQueue.lua`
+  (`IsCraftAllWaiting`), `GUI/CraftingTab.lua`, `Locale/enUS.lua`
+  (`CraftCraftAllContinue`).
+- **WoW Forever: the skill column showed "?" for trainer-taught recipes**
+  (operator, 2026-12-05: Dusky Bracers, Green Leather Bracers, Guardian
+  Gloves). ProfessionDB's Forever tables carry no learn level for them
+  (difficulty starts at the placeholder 1, no `requiredSkill`), because
+  Forever's game files do not have it; Vanilla's value cannot stand in, since
+  Forever's tiers differ, and the client's recipe info has only the grey
+  level. A trainer window does say what each recipe needs, so UPM now reads it
+  (`GetTrainerServiceSkillReq`) on `TRAINER_SHOW` / `TRAINER_UPDATE`, matches
+  each service to its recipe by the client's spell name within the trainer's
+  profession (a name two recipes share is skipped), and keeps it account-wide
+  in `TOGPM_Settings.global.trainerSkill`. The "?" is replaced with that
+  number. Recipes the character already knows are listed only under the
+  trainer's "Used" filter, so tick it once at the trainer to fill those in.
+  Specs in `Tests/skilltiers_spec.lua`. Location: `Scanner.lua`
+  (`CaptureTrainerSkills`, `addon.TrainerSkill`),
+  `Modules/Crafting/CraftingEngine.lua` (`FormatSkillTiers`),
+  `TOGProfessionMaster.lua`.
+
+### Improvements
+
+- **WoW Forever: profession-open attempts are saved to SavedVariables**
+  (`TOGPM_Settings.global.openLog`, last 20, with the result and any block
+  written onto each), so the attempts around an `ADDON_ACTION_BLOCKED` can be
+  read from disk after a `/reload` instead of asking for `/togpm opendebug`.
+  Each attempt also records seconds since the addon loaded (`load+Ns` in
+  `/togpm opendebug`). In game on 2026-12-05 one blocked and three working
+  first tab opens matched on every recorded field, including a click 13 s
+  after a reload, so the block's cause is still not known. Location:
+  `Modules/Crafting/CraftingEngine.lua` (`_LogOpenAttempt`,
+  `_FormatOpenAttempt`).
+
+---
+
 ## [v1.14.0] (2026-12-03) - From the Guild tab to a character's recipes
 
 ### New Features

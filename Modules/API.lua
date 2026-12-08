@@ -6,9 +6,11 @@
 -- member's spec and professions.
 --
 -- Stability: everything below is kept working across releases. A change that
--- would break a caller raises VERSION; additions do not.
+-- would break a caller raises VERSION; an addition raises MINOR.
 --
 --   TOGPM.API.VERSION                  -> 1
+--   TOGPM.API.MINOR                    -> 2 (nil before MINOR 2). MINOR 2 adds
+--                                         GetSpec's activeGroup.
 --   TOGPM.API.GetCharacterKey()        -> the logged-in character's key
 --   TOGPM.API.GetCharacters()          -> array of every character key UPM holds
 --                                         profession or spec data for
@@ -16,8 +18,18 @@
 --   TOGPM.API.GetProfessions(charKey)  -> array of { profId, name, skillRank,
 --                                         skillMax, isPrimary }, primaries
 --                                         first, then by profId; {} when none
---   TOGPM.API.GetSpec(charKey)         -> { active, activeId, other, otherId }
---                                         or nil when UPM has no spec for them
+--   TOGPM.API.GetSpec(charKey)         -> { active, activeId, other, otherId,
+--                                         activeGroup } or nil when UPM has no
+--                                         spec for them. activeGroup (MINOR 2)
+--                                         is the talent group `active` is in,
+--                                         1 or 2, so group 1's spec is `active`
+--                                         when it is 1 and `other` when it is 2.
+--                                         nil on Retail (one spec, no groups),
+--                                         on a client that does not report the
+--                                         group, and for a character last
+--                                         scanned on a UPM before MINOR 2.
+--                                         Asked for by Ultimate Guild Roster
+--                                         (inbox 35d27db6, 2026-12-06).
 --   TOGPM.API.RegisterCallback(owner, "CharacterChanged", fn)
 --                                      -> fn(event, charKey) whenever that
 --                                         character's professions or spec change,
@@ -50,7 +62,7 @@
 
 local _, addon = ...
 
-local API = { VERSION = 1 }
+local API = { VERSION = 1, MINOR = 2 }
 addon.API = API
 TOGPM     = TOGPM or {}
 TOGPM.API = API
@@ -110,7 +122,7 @@ function API.GetSpec(charKey)
     local db = gdb()
     local t = db and db.talents and db.talents[charKey]
     if type(t) ~= "table" then return nil end
-    return { active = t.a, activeId = t.ai, other = t.o, otherId = t.oi }
+    return { active = t.a, activeId = t.ai, other = t.o, otherId = t.oi, activeGroup = t.g }
 end
 
 function API.HasData(charKey)

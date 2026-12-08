@@ -2339,7 +2339,7 @@ function Scanner:ScanTalentSpec()
     if not gdb.talents then gdb.talents = {} end
     local prev = gdb.talents[charKey]
     if type(prev) == "table" and prev.a == spec.a and prev.ai == spec.ai
-       and prev.o == spec.o and prev.oi == spec.oi then
+       and prev.o == spec.o and prev.oi == spec.oi and prev.g == spec.g then
         return
     end
     gdb.talents[charKey] = spec
@@ -4057,12 +4057,26 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                         local t = leafData.t
                         if type(t) == "table" then
                             if not gdb.talents then gdb.talents = {} end
-                            gdb.talents[owner] = {
+                            local g = tonumber(t.g)
+                            if g ~= 1 and g ~= 2 then g = nil end
+                            local spec = {
                                 a  = type(t.a) == "string" and t.a or nil,
                                 ai = tonumber(t.ai),
                                 o  = type(t.o) == "string" and t.o or nil,
                                 oi = tonumber(t.oi),
+                                g  = g,
                             }
+                            -- Active group number (v1.16.0). A relay on an
+                            -- older build re-serves `t` without `g`; while the
+                            -- two specs are unchanged the group we hold is
+                            -- still right (a group swap swaps a and o), so
+                            -- keep it rather than lose it to the relay.
+                            local held = gdb.talents[owner]
+                            if not spec.g and type(held) == "table" and held.g
+                               and held.a == spec.a and held.o == spec.o then
+                                spec.g = held.g
+                            end
+                            gdb.talents[owner] = spec
                         end
                         changedChars[owner] = true
                         if not gdb.lastScan[owner] then gdb.lastScan[owner] = {} end

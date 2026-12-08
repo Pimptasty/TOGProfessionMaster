@@ -374,7 +374,7 @@ local GUILD_DB_DEFAULTS = {
         cooldowns       = {},  -- [charKey] = { [spellId] = expiresAt }
         skills          = {},  -- [charKey][profId] = { skillRank, skillMax }
         specializations = {},  -- [charKey][profId] = spellSpecId (v0.6.3)
-        talents         = {},  -- [charKey] = { a, ai, o, oi } talent spec (v1.11.0)
+        talents         = {},  -- [charKey] = { a, ai, o, oi, g } talent spec (v1.11.0; g = active group, v1.16.0)
         factions        = {},  -- [charKey] = "Alliance"|"Horde"
         syncTimes       = {},  -- [charKey] = timestamp
 

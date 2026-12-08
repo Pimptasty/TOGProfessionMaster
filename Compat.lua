@@ -514,7 +514,8 @@ end
 -- The player's own talent specialization, for the public API's GetSpec
 -- (Ultimate Guild Roster's guild notes, inbox cfb23d25, 2026-11-13).
 --
--- Returns { a = activeName, ai = activeId, o = otherName, oi = otherId }:
+-- Returns { a = activeName, ai = activeId, o = otherName, oi = otherId,
+-- g = activeGroupNumber }:
 -- o / oi only where the client has a second talent group, and a field is
 -- absent when that group has no spec (an empty table = read fine, nothing
 -- spent). Returns nil when this client has no talent API we know or its
@@ -578,6 +579,24 @@ local function traitSpec(configID)
     return bestName, bestId
 end
 
+-- The active talent group's NUMBER (1 or 2), returned as `g` beside the spec
+-- (Ultimate Guild Roster, inbox 35d27db6, 2026-12-06: "Spec 1" must be the
+-- first talent group, not whichever is active). nil when the client does not
+-- answer GetActiveSpecGroup with 1 or 2 -- then the caller falls back to
+-- `active` / `other`, and `active` is read from group 1 as before.
+local function activeGroupOf(SI, ...)
+    local g = SI.GetActiveSpecGroup and tonumber(SI.GetActiveSpecGroup(...))
+    if g == 1 or g == 2 then return g end
+    return nil
+end
+
+-- The group number only means something beside a spec: with nothing spent in
+-- either group the answer stays {} ("known, no spec").
+local function withGroup(out, g)
+    if out.a or out.o then out.g = g end
+    return out
+end
+
 function addon.ReadPlayerTalentSpec()
     local SI = C_SpecializationInfo
     if not SI then return nil end
@@ -585,26 +604,33 @@ function addon.ReadPlayerTalentSpec()
     local out = {}
 
     if (addon.isMoP or addon.isRetail) and SI.GetSpecialization and SI.GetSpecializationInfo then
-        local active = SI.GetActiveSpecGroup and SI.GetActiveSpecGroup(false) or 1
+        local g = activeGroupOf(SI, false)
+        local active = g or 1
         out.a, out.ai = indexSpec(SI, active)
-        if addon.isMoP and _G.GetNumSpecGroups and (_G.GetNumSpecGroups(false) or 1) > 1 then
-            out.o, out.oi = indexSpec(SI, otherGroup(active))
+        -- Retail has one spec and no second group, so no group number either.
+        if addon.isMoP then
+            if _G.GetNumSpecGroups and (_G.GetNumSpecGroups(false) or 1) > 1 then
+                out.o, out.oi = indexSpec(SI, otherGroup(active))
+            end
+            return withGroup(out, g)
         end
         return out
     end
 
     if _G.GetNumTalentTabs and SI.GetSpecializationInfo then
-        local active = SI.GetActiveSpecGroup and SI.GetActiveSpecGroup(false, false) or 1
+        local g = activeGroupOf(SI, false, false)
+        local active = g or 1
         out.a, out.ai = tabSpec(SI, active)
         if _G.GetNumTalentGroups and (_G.GetNumTalentGroups(false, false) or 1) > 1 then
             out.o, out.oi = tabSpec(SI, otherGroup(active))
         end
-        return out
+        return withGroup(out, g)
     end
 
     if C_Traits and C_Traits.GetConfigInfo and C_Traits.GetGroupDisplayInfoByTreeID
        and C_Traits.GetGroupCurrencyInfo and SI.GetCombatConfigIDForSpecGroup then
-        local active = SI.GetActiveSpecGroup and SI.GetActiveSpecGroup(false) or 1
+        local g = activeGroupOf(SI, false)
+        local active = g or 1
         local activeConfig = C_ClassTalents and C_ClassTalents.GetActiveConfigID
                              and C_ClassTalents.GetActiveConfigID()
                              or SI.GetCombatConfigIDForSpecGroup(active)
@@ -612,7 +638,7 @@ function addon.ReadPlayerTalentSpec()
         if _G.GetNumSpecGroups and (_G.GetNumSpecGroups(false) or 1) > 1 then
             out.o, out.oi = traitSpec(SI.GetCombatConfigIDForSpecGroup(otherGroup(active)))
         end
-        return out
+        return withGroup(out, g)
     end
 
     return nil

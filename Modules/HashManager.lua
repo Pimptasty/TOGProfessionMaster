@@ -140,7 +140,9 @@ end
 --- ignores the extra key.
 ---
 --- TALENT SPEC rides here too (v1.11.0), as the snapshot key `t` =
---- gdb.talents[charKey] ({ a, ai, o, oi }, Compat ReadPlayerTalentSpec). It is
+--- gdb.talents[charKey] ({ a, ai, o, oi, g }, Compat ReadPlayerTalentSpec; `g`,
+--- the active group number, since v1.16.0 -- absent when the client gave none,
+--- so an owner without it mints exactly what v1.11.0-v1.15 did). It is
 --- per CHARACTER, not per profession, so it sits beside the profession ids
 --- rather than inside one. Every reader before v1.11.0 walks this map through
 --- tonumber(key) and skips a key that is not a number, so `t` reaches them as
@@ -150,7 +152,7 @@ end
 local function allProfessionSkills(gdb, charKey)
     local out = {}
     local t = gdb.talents and gdb.talents[charKey]
-    if type(t) == "table" then out.t = { a = t.a, ai = t.ai, o = t.o, oi = t.oi } end
+    if type(t) == "table" then out.t = { a = t.a, ai = t.ai, o = t.o, oi = t.oi, g = t.g } end
     local s = gdb.skills and gdb.skills[charKey]
     if s then
         for profId, rec in pairs(s) do

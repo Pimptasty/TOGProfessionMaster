@@ -434,6 +434,9 @@ function MainWindow:Open(tabKey)
         -- is consumed in CraftingTab:Draw.
         if group == "crafting" and addon.CraftingTab then
             addon.CraftingTab._autoOpenOnUserNav = true
+            -- WoW Forever: open the profession now, before the old tab is
+            -- released and the new one drawn (CraftingTab:OpenBeforeDraw).
+            if addon.CraftingTab.OpenBeforeDraw then addon.CraftingTab:OpenBeforeDraw() end
         end
         -- Persist main tab selection so reopening the window returns to the last
         -- used tab (per-character), via the shared addon.GUI.PersistentChoice

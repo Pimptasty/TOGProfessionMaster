@@ -87,12 +87,20 @@ end
 describe("ReadPlayerTalentSpec", function()
 	it("talent tabs: the active group's tab with the most points", function()
 		talentTabs({ [1] = { 31, 20, 0 } })
-		assert.same({ a = "Affliction", ai = 301 }, ns.ReadPlayerTalentSpec())
+		assert.same({ a = "Affliction", ai = 301, g = 1 }, ns.ReadPlayerTalentSpec())
 	end)
 
 	it("talent tabs: reads the OTHER group as the off spec when there are two", function()
 		talentTabs({ [1] = { 0, 41, 10 }, [2] = { 41, 10, 0 } }, 2, 2)
-		assert.same({ a = "Affliction", ai = 301, o = "Demonology", oi = 302 }, ns.ReadPlayerTalentSpec())
+		assert.same({ a = "Affliction", ai = 301, o = "Demonology", oi = 302, g = 2 }, ns.ReadPlayerTalentSpec())
+	end)
+
+	it("talent tabs: no group number when the client does not report one", function()
+		talentTabs({ [1] = { 31, 20, 0 } })
+		_G.C_SpecializationInfo.GetActiveSpecGroup = nil
+		assert.same({ a = "Affliction", ai = 301 }, ns.ReadPlayerTalentSpec())
+		talentTabs({ [1] = { 31, 20, 0 } }, 0)   -- an answer that is not 1 or 2
+		assert.same({ a = "Affliction", ai = 301 }, ns.ReadPlayerTalentSpec())
 	end)
 
 	it("talent tabs: a group with nothing spent has no spec, and that is still an answer", function()
@@ -120,7 +128,7 @@ describe("ReadPlayerTalentSpec", function()
 				return ({ 265, 266, 267 })[idx], ({ "Affliction", "Demonology", "Destruction" })[idx]
 			end,
 		}
-		assert.same({ a = "Destruction", ai = 267, o = "Affliction", oi = 265 }, ns.ReadPlayerTalentSpec())
+		assert.same({ a = "Destruction", ai = 267, o = "Affliction", oi = 265, g = 1 }, ns.ReadPlayerTalentSpec())
 	end)
 
 	it("Retail: the one active specialization, no off spec", function()
@@ -151,7 +159,7 @@ describe("ReadPlayerTalentSpec", function()
 				         { traitNodeGroupID = 2, currencyInfos = { { spent = d } } } }
 			end,
 		}
-		assert.same({ a = "Affliction", ai = 1, o = "Demonology", oi = 2 }, ns.ReadPlayerTalentSpec())
+		assert.same({ a = "Affliction", ai = 1, o = "Demonology", oi = 2, g = 1 }, ns.ReadPlayerTalentSpec())
 	end)
 end)
 
@@ -171,6 +179,11 @@ describe("professions snapshot carries the spec as `t`", function()
 		assert.same(LEGACY, HM:GetProfessionSnapshot(gdb, OWNER))
 		HM:InvalidateCharProfessions(DS, gdb, OWNER)
 		assert.equal((mintOf(LEGACY)), gdb.hashes["professions:" .. OWNER].hash)
+	end)
+
+	it("ships the active group number inside `t`", function()
+		gdb.talents[OWNER] = { a = "Affliction", ai = 301, g = 2 }
+		assert.same({ a = "Affliction", ai = 301, g = 2 }, HM:GetProfessionSnapshot(gdb, OWNER).t)
 	end)
 
 	it("with a spec, ships it and mints over it", function()
@@ -205,15 +218,24 @@ describe("Scanner:ScanTalentSpec", function()
 	it("stores the spec and re-mints with a strictly newer timestamp", function()
 		gdb.lastScan[ME] = { professions = NOW }    -- minted this same second
 		S:ScanTalentSpec()
-		assert.same({ a = "Affliction", ai = 301 }, gdb.talents[ME])
+		assert.same({ a = "Affliction", ai = 301, g = 1 }, gdb.talents[ME])
 		assert.equal(NOW + 1, gdb.lastScan[ME].professions)
 		assert.equal(NOW + 1, gdb.hashes["professions:" .. ME].updatedAt)
 	end)
 
 	it("does not mint without an authoritative snapshot, but keeps the spec for the next one", function()
 		S:ScanTalentSpec()
-		assert.same({ a = "Affliction", ai = 301 }, gdb.talents[ME])
+		assert.same({ a = "Affliction", ai = 301, g = 1 }, gdb.talents[ME])
 		assert.is_nil(gdb.hashes["professions:" .. ME])
+	end)
+
+	it("a spec stored before the group number existed is re-stored and re-minted with it", function()
+		gdb.lastScan[ME] = { professions = 5 }
+		gdb.talents[ME] = { a = "Affliction", ai = 301 }
+		S:ScanTalentSpec()
+		assert.same({ a = "Affliction", ai = 301, g = 1 }, gdb.talents[ME])
+		assert.equal(NOW, gdb.lastScan[ME].professions)
+		assert.same({ a = "Affliction", ai = 301, g = 1 }, HM:GetProfessionSnapshot(gdb, ME).t)
 	end)
 
 	it("an unchanged read writes nothing and fires nothing", function()
@@ -261,8 +283,26 @@ describe("receiving a professions leaf with `t`", function()
 	end)
 
 	it("drops malformed fields rather than storing them", function()
-		deliver({ ["197"] = { r = 300, m = 300 }, t = { a = 7, ai = "x", o = "Demonology" } }, 1, 900)
+		deliver({ ["197"] = { r = 300, m = 300 }, t = { a = 7, ai = "x", o = "Demonology", g = 3 } }, 1, 900)
 		assert.same({ o = "Demonology" }, gdb.talents[OWNER])
+	end)
+
+	it("adopts the active group number", function()
+		deliver({ ["197"] = { r = 300, m = 300 }, t = { a = "Affliction", ai = 301, o = "Demonology", g = 2 } },
+			5, 900)
+		assert.same({ a = "Affliction", ai = 301, o = "Demonology", g = 2 }, gdb.talents[OWNER])
+	end)
+
+	it("`t` without a group (an older relay) keeps the held group while the specs are unchanged", function()
+		gdb.talents[OWNER] = { a = "Affliction", ai = 301, o = "Demonology", g = 2 }
+		deliver({ ["197"] = { r = 300, m = 300 }, t = { a = "Affliction", ai = 301, o = "Demonology" } }, 6, 900)
+		assert.equal(2, gdb.talents[OWNER].g)
+	end)
+
+	it("`t` without a group drops the held group once the specs changed", function()
+		gdb.talents[OWNER] = { a = "Affliction", ai = 301, o = "Demonology", g = 2 }
+		deliver({ ["197"] = { r = 300, m = 300 }, t = { a = "Demonology", o = "Affliction" } }, 7, 900)
+		assert.same({ a = "Demonology", o = "Affliction" }, gdb.talents[OWNER])
 	end)
 
 	it("a snapshot without `t` (an older relay) keeps the spec already held", function()
@@ -298,6 +338,13 @@ describe("TOGPM.API", function()
 	it("is published on the TOGPM global with a version", function()
 		assert.equal(API, _G.TOGPM.API)
 		assert.equal(1, API.VERSION)
+		assert.equal(2, API.MINOR)
+	end)
+
+	it("GetSpec returns the active group number when one is held", function()
+		gdb.talents[OWNER] = { a = "Affliction", ai = 301, o = "Demonology", oi = 302, g = 2 }
+		assert.same({ active = "Affliction", activeId = 301, other = "Demonology", otherId = 302, activeGroup = 2 },
+			API.GetSpec(OWNER))
 	end)
 
 	it("GetProfessions: primaries first, then by id, secondaries flagged", function()

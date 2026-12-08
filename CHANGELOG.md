@@ -6,6 +6,41 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.16.0] (2026-12-07) - Talent group number for Ultimate Guild Roster, WoW Forever Crafting tab open
+
+### New Features
+
+- **`TOGPM.API.GetSpec` returns `activeGroup`, the talent group (1 or 2) the
+  active spec is in** (Ultimate Guild Roster, inbox thread 35d27db6, so its
+  "Spec 1" is the first talent group rather than whichever spec is active).
+  The scan records the group number `GetActiveSpecGroup` reports as `g` beside
+  the spec, it rides the owner-minted `professions:<charKey>` snapshot inside
+  `t`, and receivers adopt it. `TOGPM.API.MINOR` is new and reads 2. nil on
+  Retail (one spec, no groups), on a client that does not answer 1 or 2, when
+  nothing is spent, and for a character last scanned on an older UPM. A relay
+  on an older build re-serves `t` without `g`; the receiver keeps the group it
+  holds while both spec names are unchanged. Not verified in game on any
+  client. Specs in `Tests/talents_api_spec.lua`. Location: `Compat.lua`
+  (`ReadPlayerTalentSpec`), `Scanner.lua`, `Modules/HashManager.lua`,
+  `Modules/API.lua`.
+
+### Bug Fixes
+
+- **WoW Forever: the Crafting tab's automatic profession open is made before
+  the tab is redrawn** (`ADDON_ACTION_BLOCKED` "UNKNOWN()", still not
+  explained). The saved open log from the operator's game on 2026-12-05 shows
+  2 of 4 opens made from the tab's Draw, after the old tab was released and
+  the new one built, were blocked, while 0 of 4 dropdown opens, made straight
+  from a click, were, two of them from the same cold state (nothing open,
+  window hidden). The tab click now opens the profession first, in
+  `OnGroupSelected` before `ReleaseChildren`, and Draw only shows the result.
+  That the redraw is the cause is not proven; these attempts are logged as
+  `tab-early` so the next blocks can confirm or rule it out. Classic clients
+  are unchanged. Specs in `Tests/craftingtab_draw_spec.lua`. Location:
+  `GUI/CraftingTab.lua` (`OpenBeforeDraw`), `GUI/MainWindow.lua`.
+
+---
+
 ## [v1.15.0] (2026-12-05) - List scroll speed, Craft All down the whole queue, trainer skill levels, Vendor only filter error
 
 ### New Features

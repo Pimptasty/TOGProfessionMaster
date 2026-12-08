@@ -109,6 +109,28 @@ local function activeProfession(professions, info)
     return professions[1] and professions[1].name or nil
 end
 
+-- WoW Forever: the tab click's automatic profession open, made BEFORE the tab
+-- is torn down and redrawn (MainWindow calls this first in the same click).
+-- Saved open log, in game 2026-12-05: 2 of 4 opens made from Draw, after the
+-- redraw, were ADDON_ACTION_BLOCKED; 0 of 4 dropdown opens, made straight from
+-- a click, were. That the redraw is the cause is NOT proven; these attempts are
+-- logged as how = "tab-early" so the log can say whether this helps.
+function CraftingTab:OpenBeforeDraw()
+    local Engine = addon.CraftingEngine
+    if not (Engine and Engine.UsesModernAPI and Engine:UsesModernAPI()) then return end
+    if self._pendingSelect or Engine:GetOpenInfo() then return end
+    if (InCombatLockdown and InCombatLockdown())
+       or (UnitAffectingCombat and UnitAffectingCombat("player")) then return end
+    local professions = Engine:GetKnownProfessions()
+    local active = activeProfession(professions, nil)
+    local entry = active and findProf(professions, active)
+    if not entry then return end
+    -- Draw must not open it a second time.
+    self._autoOpenOnUserNav = nil
+    local _, why = Engine:OpenProfession(entry.castName or active, "tab-early")
+    self._earlyBlocked = (why == "blocked")
+end
+
 -- ===========================================================================
 -- Draw
 -- ===========================================================================
@@ -223,7 +245,9 @@ function CraftingTab:Draw(container)
             container:AddChild(note)
             return
         end
-        local blocked
+        -- An OpenBeforeDraw attempt this click that the client blocked.
+        local blocked = self._earlyBlocked
+        self._earlyBlocked = nil
         if allowAuto and Engine and activeEntry and not inCombat then
             local _, why = Engine:OpenProfession(activeEntry.castName or active, "tab")
             blocked = (why == "blocked")

@@ -33,6 +33,51 @@ setup(function()
 	CT = env.loadCraftingTab()
 end)
 
+-- WoW Forever: the tab click opens the profession before the redraw
+-- (CraftingTab:OpenBeforeDraw), logged as "tab-early" (in game 2026-12-05).
+describe("OpenBeforeDraw", function()
+	local E, saved, calls
+	local KEYS = { "UsesModernAPI", "GetOpenInfo", "GetKnownProfessions", "OpenProfession" }
+	before_each(function()
+		E, saved, calls = ns.CraftingEngine, {}, {}
+		for _, k in ipairs(KEYS) do saved[k] = E[k] end
+		E.GetOpenInfo = function() return nil end
+		E.GetKnownProfessions = function()
+			return { { name = "Leatherworking", castName = "Leatherworking", profId = 165, rank = 1, max = 75 } }
+		end
+		E.OpenProfession = function(_, name, how) calls[#calls + 1] = { name, how }; return false, "blocked" end
+		CT._pendingSelect, CT._earlyBlocked, CT._autoOpenOnUserNav = nil, nil, true
+	end)
+	after_each(function()
+		for _, k in ipairs(KEYS) do E[k] = saved[k] end
+		CT._earlyBlocked, CT._autoOpenOnUserNav = nil, nil
+	end)
+
+	it("opens the saved profession as tab-early and stops Draw opening it again", function()
+		E.UsesModernAPI = function() return true end
+		CT:OpenBeforeDraw()
+		assert.equal(1, #calls)
+		assert.equal("Leatherworking", calls[1][1])
+		assert.equal("tab-early", calls[1][2])
+		assert.is_nil(CT._autoOpenOnUserNav)
+		assert.is_true(CT._earlyBlocked)
+	end)
+
+	it("does nothing on a classic client, where Draw keeps the open", function()
+		E.UsesModernAPI = function() return false end
+		CT:OpenBeforeDraw()
+		assert.equal(0, #calls)
+		assert.is_true(CT._autoOpenOnUserNav)
+	end)
+
+	it("does nothing when a profession is already open", function()
+		E.UsesModernAPI = function() return true end
+		E.GetOpenInfo = function() return { profId = 165, name = "Leatherworking" } end
+		CT:OpenBeforeDraw()
+		assert.equal(0, #calls)
+	end)
+end)
+
 before_each(function()
 	env.installFrames()
 	env.resetDb()

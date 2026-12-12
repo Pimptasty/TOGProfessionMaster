@@ -295,6 +295,50 @@ describe("OnGuildDataReceived — cooldown adoption", function()
 	end)
 end)
 
+describe("OnGuildDataReceived — alt-group adoption", function()
+	local function deliver(entry)
+		entry.data = entry.data or { OWNER, "Alt-Testrealm" }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["accountchars:" .. OWNER] = entry } })
+	end
+
+	it("takes a newer group whose revision-2 hash differs even when revision 1 matches", function()
+		gdb.altClaims[OWNER] = { OWNER }
+		gdb.hashes["accountchars:" .. OWNER] = { hash = 7, hashV2 = 70, updatedAt = 500 }
+		deliver({ hash = 7, hashV2 = 71, updatedAt = 600 })
+		assert.same({ "Alt-Testrealm", OWNER }, gdb.altClaims[OWNER])
+		assert.equal(71, gdb.hashes["accountchars:" .. OWNER].hashV2)
+		assert.equal(600, gdb.hashes["accountchars:" .. OWNER].updatedAt)
+	end)
+
+	it("takes a newer cooldown leaf whose revision-2 hash differs even when revision 1 matches", function()
+		gdb.cooldowns[OWNER] = { [17187] = NOW + 10 }
+		gdb.hashes["cooldown:" .. OWNER] = { hash = 7, hashV2 = 70, updatedAt = 500, abs = true }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["cooldown:" .. OWNER] = {
+			data = { [17187] = NOW + 7200 }, abs = 1, hash = 7, hashV2 = 71, updatedAt = 600,
+		} } })
+		assert.equal(NOW + 7200, gdb.cooldowns[OWNER][17187])
+		assert.equal(71, gdb.hashes["cooldown:" .. OWNER].hashV2)
+	end)
+
+	it("takes a newer professions snapshot whose revision-2 hash differs even when revision 1 matches", function()
+		gdb.skills[OWNER] = { [ALCHEMY] = { skillRank = 100, skillMax = 300 } }
+		gdb.hashes["professions:" .. OWNER] = { hash = 7, hashV2 = 70, updatedAt = 500 }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["professions:" .. OWNER] = {
+			data = { ["171"] = { r = 250, m = 300 } }, hash = 7, hashV2 = 71, updatedAt = 600,
+		} } })
+		assert.equal(250, gdb.skills[OWNER][ALCHEMY].skillRank)
+		assert.equal(71, gdb.hashes["professions:" .. OWNER].hashV2)
+	end)
+
+	it("refuses an equal-aged different group", function()
+		gdb.altClaims[OWNER] = { OWNER }
+		gdb.hashes["accountchars:" .. OWNER] = { hash = 7, hashV2 = 70, updatedAt = 500 }
+		deliver({ hash = 8, hashV2 = 80, updatedAt = 500 })
+		assert.same({ OWNER }, gdb.altClaims[OWNER])
+		assert.equal(70, gdb.hashes["accountchars:" .. OWNER].hashV2)
+	end)
+end)
+
 describe("OnGuildDataReceived — subhashes diff", function()
 	local function subhashes(map, parent)
 		S:OnGuildDataReceived("Bob", {
@@ -340,6 +384,22 @@ describe("OnGuildDataReceived — subhashes diff", function()
 		gdb.hashes["professions:B"] = { hash = 7, updatedAt = 5000 }
 		subhashes({ ["professions:B"] = { hash = 9, updatedAt = 5000 } }, "guild:professions")
 		assert.equal(0, #DS.requests)
+	end)
+
+	it("does not chase an equal-or-older alt group, which the receive side would drop", function()
+		gdb.hashes["accountchars:B"] = { hash = 7, updatedAt = 5000 }
+		subhashes({
+			["accountchars:B"] = { hash = 9, updatedAt = 5000 },
+			["accountchars:C"] = { hash = 9, updatedAt = 4000 },
+		}, "guild:accountchars")
+		assert.equal(1, #DS.requests)
+		assert.same({ "accountchars:C" }, DS.requests[1].req.keys)
+	end)
+
+	it("chases a strictly newer alt group", function()
+		gdb.hashes["accountchars:B"] = { hash = 7, updatedAt = 5000 }
+		subhashes({ ["accountchars:B"] = { hash = 9, updatedAt = 5001 } }, "guild:accountchars")
+		assert.same({ "accountchars:B" }, DS.requests[1].req.keys)
 	end)
 
 	it("ignores a legacy skills leaf once we hold the owner's professions snapshot", function()

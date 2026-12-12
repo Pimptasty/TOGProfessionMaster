@@ -514,6 +514,47 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		_G.ProfessionsFrame = nil
 	end)
 
+	it("leaves mouse input and the K binding alone in combat, and restores them when combat ends", function()
+		stubBindings()
+		local w = professionsWindow()
+		_G.ProfessionsFrame = w
+		Engine._sessionOpen, Engine._tabDriven = true, true
+		Engine:HideForeignWindows()
+		assert.is_false(w._child._mouse)
+		local touched = 0
+		local enable = w._child.EnableMouse
+		w._child.EnableMouse = function(self, on) touched = touched + 1; enable(self, on) end
+		_G.InCombatLockdown = function() return true end
+		Engine:OnMainWindowClosed()
+		assert.equal(0, touched)
+		assert.equal(1, w._alpha)
+		assert.is_true(w:IsShown())
+		assert.equal("TOGPMShowProfessionsButton", bound.K)
+		assert.is_false(Engine:IsCloaked())
+		_G.InCombatLockdown = function() return false end
+		Engine:_RestoreAfterCombat()
+		assert.is_true(w._child._mouse)
+		assert.is_false(w._mouse)
+		assert.same({}, bound)
+		touched = 0
+		Engine:_RestoreAfterCombat()
+		assert.equal(0, touched)
+		_G.ProfessionsFrame = nil
+	end)
+
+	it("does not cloak Blizzard's window in combat", function()
+		stubBindings()
+		local w = professionsWindow()
+		_G.ProfessionsFrame = w
+		_G.InCombatLockdown = function() return true end
+		assert.is_false(Engine:_CloakProfessionsFrame())
+		assert.equal(1, w._alpha)
+		assert.is_true(w._child._mouse)
+		assert.is_nil(bound.K)
+		_G.InCombatLockdown = function() return false end
+		_G.ProfessionsFrame = nil
+	end)
+
 	it("asks twice when the first open re-showed a hidden window and did not stick", function()
 		local w = professionsWindow()
 		w._shown = false

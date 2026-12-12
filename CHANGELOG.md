@@ -6,6 +6,58 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.16.1] (2026-12-12) - Quieter guild sync, no blocked-action error closing UPM in combat
+
+### Bug Fixes
+
+- **Closing UPM in combat on WoW Forever raised ADDON_ACTION_BLOCKED on
+  `ProfessionsFrame:EnableMouse()`** (BugSack and taint.log, 2026-12-11, a
+  Hardcore death whose `CloseAllWindows` closed our window mid-combat). Taint
+  log: "An action was blocked in combat because of taint from
+  TOGProfessionMaster", 30 lines, all `EnableMouse` / `EnableMouseWheel` on
+  ProfessionsFrame and its children from `restoreMouse`. Uncloaking put the
+  hidden profession window's mouse input back immediately, and ProfessionsFrame
+  is protected in combat. Now the uncloak restores alpha at once and, in
+  combat, defers the mouse restore and the K-binding clear to
+  `PLAYER_REGEN_ENABLED` (`Engine:_DeferUntilCombatEnds` /
+  `_RestoreAfterCombat`). The cloak no longer runs in combat (it could not mute
+  the mouse there), and `OnMainWindowClosed` skips `HideUIPanel` in combat.
+  This is NOT the `UNKNOWN()` block on `OpenTradeSkill`, which is still open
+  and waiting on a taint log of it. Specs in `Tests/craftsuppress_spec.lua`.
+  Location: `Modules/Crafting/CraftingEngine.lua`.
+- **Guild sync kept re-sending the same alt-group leaf every few seconds**
+  (operator's comm monitor, 2026-12-11: `togpmv-d` 739 sent / 3243 received in
+  7 minutes, ~1 MB; WoW Forever SavedVariables sync log: `accountchars:Sienara
+  Drakos` arriving over and over as `[no-op]`, `guild:accountchars (1 differ)`
+  on every subhash round). The subhashes diff fetched an `accountchars:` leaf on
+  ANY hash difference, but the receive side only takes a strictly newer one, so
+  a peer holding an equal or older copy was asked again, dropped again, and the
+  roll-up never agreed. Cooldowns and professions already had the strict-newer
+  gate at request time; alt groups now do too. The receive gate also compared
+  only the revision-1 hash while the diff compares revision 2 where both have
+  it, so a newer group that matched on revision 1 and differed on revision 2 was
+  fetched but never taken; it now uses the same `hashesDiffer`, and so do the
+  cooldown and professions receive gates, which had the same revision-1-only
+  comparison. Specs in `Tests/scanner_sync_spec.lua`. Location: `Scanner.lua`
+  (`OnGuildDataReceived`).
+- **`guild:skills` is no longer advertised in the L0 sync broadcast.** Once a
+  client holds an owner's professions snapshot, the subhashes diff never fetches
+  that owner's `skills:` leaf, so `guild:skills` could differ between two
+  clients for good. Every L0 round then had a peer broadcast its whole 35 KB
+  skills subhash list to the guild, arriving "0 differ" (same sync log). The
+  professions snapshot carries the same data. DeltaSync offers a key only when
+  both sides list it (`P2PSession.lua` `OnHashListReceived`), so a client on
+  this build neither offers nor is offered it. Clients on older builds still
+  exchange it among themselves. The roll-up is still kept and still answered
+  when a peer asks for its subhashes. Location: `Modules/HashManager.lua`
+  (`GetL0BroadcastMap`), spec in `Tests/hash_spec.lua`.
+- **The banker-picker spec failed against the current LibAceGUIWidgets**: its
+  menu fill reads `GameTooltip:IsOwned`, and `compat_spec.lua` nils
+  `GameTooltip` before every test. The spec now gives that test a tooltip, as
+  the client always has one. Location: `Tests/compat_spec.lua`.
+
+---
+
 ## [v1.16.0] (2026-12-07) - Talent group number for Ultimate Guild Roster, WoW Forever Crafting tab open
 
 ### New Features

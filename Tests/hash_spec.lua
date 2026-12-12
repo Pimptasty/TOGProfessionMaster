@@ -466,13 +466,23 @@ describe("broadcast maps", function()
 		assert.is_true(l0["crafters:171"] ~= nil)
 		assert.is_true(l0["guild:cooldowns"] ~= nil)
 		assert.is_true(l0["guild:accountchars"] ~= nil)
-		assert.is_true(l0["guild:skills"] ~= nil)
 		assert.is_true(l0["guild:professions"] ~= nil)
 		-- Held locally, and still kept out of L0.
 		for _, key in ipairs({ "cooldown:Alice-Realm", "skills:Alice-Realm" }) do
 			assert.is_not_nil(gdb.hashes[key])
 			assert.is_nil(l0[key])
 		end
+	end)
+
+	it("leaves guild:skills out of L0, so nobody negotiates a roll-up the professions snapshot replaced", function()
+		local gdb = populated()
+		HashManager:RebuildOnFirstLoad(DS, gdb)
+		assert.is_not_nil(gdb.hashes["guild:skills"])
+		local l0 = HashManager:GetL0BroadcastMap(gdb)
+		local keys = {}
+		for k in pairs(l0) do if k:sub(1, 6) == "guild:" then keys[#keys + 1] = k end end
+		table.sort(keys)
+		assert.same({ "guild:accountchars", "guild:cooldowns", "guild:professions" }, keys)
 	end)
 
 	it("omit roll-ups that have not been computed yet", function()

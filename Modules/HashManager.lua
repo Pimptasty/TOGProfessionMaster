@@ -710,7 +710,7 @@ function HashManager:GetL0BroadcastMap(gdb)
         end
     end
     -- Roll-ups
-    for _, key in ipairs({ "guild:cooldowns", "guild:accountchars", "guild:skills", "guild:professions" }) do
+    for _, key in ipairs({ "guild:cooldowns", "guild:accountchars", "guild:professions" }) do
         local e = hashes[key]
         if e then map[key] = { hash = e.hash, hashV2 = e.hashV2, updatedAt = e.updatedAt } end
     end

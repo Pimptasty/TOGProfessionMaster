@@ -845,9 +845,8 @@ describe("TOGBankClassic integration", function()
 
 		it("recomputes the allowance when the player picks another banker", function()
 			installLimited(50, { Abe = 2 }, true)
+			_G.GameTooltip = { IsOwned = function() return false end, Hide = function() end }
 			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
-			-- The picker is the library's dropdown box: click it open, then click
-			-- Zed's row in the menu it shows, as a player would.
 			local box = dialog().bankBox
 			box:GetScript("OnClick")(box)
 			local menu = assert(ns.W._menus and ns.W._menus[1], "the banker picker opened no menu")

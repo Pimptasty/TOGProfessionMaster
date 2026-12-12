@@ -3719,6 +3719,12 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                         differs = false
                     end
                 end
+                if differs and itemKey:sub(1, 13) == "accountchars:" then
+                    local peerTs = tonumber(peerEntry.updatedAt) or 0
+                    if mine and peerTs <= (mine.updatedAt or 0) then
+                        differs = false
+                    end
+                end
                 if differs and itemKey:sub(1, 7) == "skills:" then
                     -- Defer to the owner's authoritative professions leaf when we hold
                     -- it: don't re-fetch their legacy gathering skills leaf (we ignore
@@ -3900,7 +3906,7 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                             adopt = true
                         elseif not storedHash.abs then
                             adopt = true   -- upgrade a legacy copy to the authoritative absolute one
-                        elseif storedHash.hash ~= token
+                        elseif hashesDiffer(storedHash, leafEntry)
                                and deliveredTs > (storedHash.updatedAt or 0) then
                             adopt = true
                         end
@@ -3964,7 +3970,7 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                     local adopt = false
                     if not storedHash then
                         adopt = true
-                    elseif storedHash.hash ~= token
+                    elseif hashesDiffer(storedHash, { hash = token, hashV2 = leafEntry.hashV2 })
                            and deliveredTs > (storedHash.updatedAt or 0) then
                         adopt = true
                     end
@@ -4027,13 +4033,11 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                         adopt = false
                     elseif not storedHash then
                         adopt = true
-                    elseif storedHash.hash ~= leafEntry.hash
+                    elseif hashesDiffer(storedHash, leafEntry)
                            and deliveredTs > (storedHash.updatedAt or 0) then
                         adopt = true
                     end
                     if adopt then
-                        -- Replace the profession set wholesale — deletes any
-                        -- profession the owner dropped.
                         local newset = {}
                         for profIdStr, rec in pairs(leafData) do
                             local profId = tonumber(profIdStr)

@@ -1438,16 +1438,48 @@ function Engine:IsCloaked()
     return self._cloaked and true or false
 end
 
+local function inCombatLockdown()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local regenFrame
+function Engine:_RestoreAfterCombat()
+    restoreMouse(self._pendingMouseRestore)
+    self._pendingMouseRestore = nil
+    if self._pendingBindingClear and bindOwner and ClearOverrideBindings then
+        ClearOverrideBindings(bindOwner)
+    end
+    self._pendingBindingClear = nil
+    if regenFrame then regenFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+    self:_LogEvent("ProfessionsFrame mouse restored after combat")
+end
+
+function Engine:_DeferUntilCombatEnds(mouse, clearBindings)
+    if mouse then
+        local pending = self._pendingMouseRestore or {}
+        for _, s in ipairs(mouse) do pending[#pending + 1] = s end
+        self._pendingMouseRestore = pending
+    end
+    if clearBindings then self._pendingBindingClear = true end
+    if not regenFrame then
+        regenFrame = CreateFrame("Frame")
+        regenFrame:SetScript("OnEvent", function() Engine:_RestoreAfterCombat() end)
+    end
+    regenFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+
 function Engine:_CloakProfessionsFrame()
     local f = _G.ProfessionsFrame
     if not (f and f:IsShown()) or self._cloaked then return false end
+    if inCombatLockdown() then return false end
+    if self._pendingMouseRestore then self:_RestoreAfterCombat() end
     self._cloakSaved = { alpha = f:GetAlpha(), mouse = {} }
     f:SetAlpha(0)
     muteMouse(f, self._cloakSaved.mouse)
     self._cloaked = true
-    -- Rebinding is protected in combat; there K keeps Blizzard's behaviour.
-    if not (InCombatLockdown and InCombatLockdown()) and SetOverrideBindingClick and GetBindingKey then
+    if SetOverrideBindingClick and GetBindingKey then
         ensureUncloakButton()
+        self._pendingBindingClear = nil
         for _, key in ipairs({ GetBindingKey("TOGGLEPROFESSIONBOOK") }) do
             SetOverrideBindingClick(bindOwner, false, key, "TOGPMShowProfessionsButton")
         end
@@ -1461,25 +1493,32 @@ function Engine:_UncloakProfessionsFrame()
     self._cloaked = false
     local f, saved = _G.ProfessionsFrame, self._cloakSaved
     self._cloakSaved = nil
+    local combat = inCombatLockdown()
     if f then
         f:SetAlpha(saved and saved.alpha or 1)
-        restoreMouse(saved and saved.mouse)
+        if combat then
+            self:_DeferUntilCombatEnds(saved and saved.mouse, false)
+        else
+            restoreMouse(saved and saved.mouse)
+        end
     end
-    if bindOwner and ClearOverrideBindings and not (InCombatLockdown and InCombatLockdown()) then
-        ClearOverrideBindings(bindOwner)
+    if bindOwner and ClearOverrideBindings then
+        if combat then
+            self:_DeferUntilCombatEnds(nil, true)
+        else
+            ClearOverrideBindings(bindOwner)
+        end
     end
-    self:_LogEvent("ProfessionsFrame uncloaked")
+    self:_LogEvent(combat and "ProfessionsFrame uncloaked in combat: mouse restore deferred"
+        or "ProfessionsFrame uncloaked")
     return true
 end
 
--- Our window closed while Blizzard's is cloaked: close Blizzard's too, through
--- its own HideUIPanel, whose OnHide ends the session as closing it by hand
--- does. Otherwise an invisible profession window would stay open.
 function Engine:OnMainWindowClosed()
     if not self._cloaked then return end
     local f = _G.ProfessionsFrame
     self:_UncloakProfessionsFrame()
-    if f and f:IsShown() and HideUIPanel then HideUIPanel(f) end
+    if f and f:IsShown() and HideUIPanel and not inCombatLockdown() then HideUIPanel(f) end
 end
 
 -- True while the trade-skill session we're reading is still alive. Used to

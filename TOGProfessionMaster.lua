@@ -3363,37 +3363,44 @@ end
 -- (ProfessionDB) when present, else the crafted consumable's use-effect buff
 -- (LibItemDB). Lets food/elixir/flask recipes be found by "12 stam" etc. and
 -- carry a buff line in their tooltip — the same `effect` field enchants use.
--- Full searchable text of a crafted item's tooltip — name + stats + use/proc
--- text + flavor + requirements — lowercased, for the "search anything" recipe
--- search, so a query like "hour", "chance on hit", or "requires level 40"
--- matches. LibItemDB stores stat *values*, not the prose, so this comes from the
--- live client item tooltip, scraped once per item and cached. Items the client
--- hasn't loaded yet aren't cached (GetItemInfo is pinged to warm them), so they
--- become searchable once their data arrives. nil when there's nothing yet.
 local _ttScraper
+local function tooltipDataLines(itemId, parts)
+    local data = C_TooltipInfo.GetItemByID(itemId)
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return end
+    for _, line in ipairs(data.lines) do
+        local txt = type(line) == "table" and line.leftText
+        if type(txt) == "string" and txt ~= "" then parts[#parts + 1] = txt:lower() end
+    end
+end
+
+local function scrapedTooltipLines(itemId, parts)
+    if not _ttScraper then
+        _ttScraper = CreateFrame("GameTooltip", "TOGPMSearchScraper", UIParent, "GameTooltipTemplate")
+    end
+    if not _ttScraper.SetItemByID then return false end
+    _ttScraper:SetOwner(UIParent, "ANCHOR_NONE")
+    _ttScraper:ClearLines()
+    _ttScraper:SetItemByID(itemId)
+    for i = 1, _ttScraper:NumLines() do
+        local fs  = _G["TOGPMSearchScraperTextLeft" .. i]
+        local txt = fs and fs:GetText()
+        if txt and txt ~= "" then parts[#parts + 1] = txt:lower() end
+    end
+    return true
+end
+
 function addon:GetItemTooltipSearchText(itemId)
     if not itemId then return nil end
     self._itemTTText = self._itemTTText or {}
     local cached = self._itemTTText[itemId]
     if cached ~= nil then return cached or nil end
-    -- Don't scrape until the client has the item (an unloaded item tooltips
-    -- empty); calling GetItemInfo also warms it so it's ready next time.
     if not addon.Item.GetInfo(itemId) then return nil end
-    if not _ttScraper then
-        _ttScraper = CreateFrame("GameTooltip", "TOGPMSearchScraper", UIParent, "GameTooltipTemplate")
-    end
-    if not _ttScraper.SetItemByID then return nil end
-    -- Timed: this is the one client-side cost per recipe in a list build, and
-    -- the offline suite cannot see it. /togpm perf reports the running total.
     local t0 = Perf.now()
-    _ttScraper:SetOwner(UIParent, "ANCHOR_NONE")
-    _ttScraper:ClearLines()
-    _ttScraper:SetItemByID(itemId)
     local parts = {}
-    for i = 1, _ttScraper:NumLines() do
-        local fs  = _G["TOGPMSearchScraperTextLeft" .. i]
-        local txt = fs and fs:GetText()
-        if txt and txt ~= "" then parts[#parts + 1] = txt:lower() end
+    if C_TooltipInfo and C_TooltipInfo.GetItemByID then
+        tooltipDataLines(itemId, parts)
+    elseif not scrapedTooltipLines(itemId, parts) then
+        return nil
     end
     Perf.scrapeMs = Perf.scrapeMs + (Perf.now() - t0)
     Perf.scrapeN  = Perf.scrapeN + 1

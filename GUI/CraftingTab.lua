@@ -109,26 +109,146 @@ local function activeProfession(professions, info)
     return professions[1] and professions[1].name or nil
 end
 
--- WoW Forever: the tab click's automatic profession open, made BEFORE the tab
--- is torn down and redrawn (MainWindow calls this first in the same click).
--- Saved open log, in game 2026-12-05: 2 of 4 opens made from Draw, after the
--- redraw, were ADDON_ACTION_BLOCKED; 0 of 4 dropdown opens, made straight from
--- a click, were. That the redraw is the cause is NOT proven; these attempts are
--- logged as how = "tab-early" so the log can say whether this helps.
-function CraftingTab:OpenBeforeDraw()
+function CraftingTab:TabOpenEntry()
     local Engine = addon.CraftingEngine
-    if not (Engine and Engine.UsesModernAPI and Engine:UsesModernAPI()) then return end
-    if self._pendingSelect or Engine:GetOpenInfo() then return end
+    if not (Engine and Engine.UsesModernAPI and Engine:UsesModernAPI()) then return nil end
+    if self._pendingSelect or Engine:GetOpenInfo() then return nil end
     if (InCombatLockdown and InCombatLockdown())
-       or (UnitAffectingCombat and UnitAffectingCombat("player")) then return end
+       or (UnitAffectingCombat and UnitAffectingCombat("player")) then return nil end
     local professions = Engine:GetKnownProfessions()
     local active = activeProfession(professions, nil)
-    local entry = active and findProf(professions, active)
+    return active and findProf(professions, active) or nil
+end
+
+function CraftingTab:OpenBeforeDraw()
+    if self._secureTabClick then
+        self._secureTabClick = nil
+        self._autoOpenOnUserNav = nil
+        return
+    end
+    local entry = self:TabOpenEntry()
     if not entry then return end
-    -- Draw must not open it a second time.
     self._autoOpenOnUserNav = nil
-    local _, why = Engine:OpenProfession(entry.castName or active, "tab-early")
+    local _, why = addon.CraftingEngine:OpenProfession(entry.castName or entry.name, "tab-early")
     self._earlyBlocked = (why == "blocked")
+end
+
+function CraftingTab:CraftingTabFrame()
+    local tg = addon.MainWindow and addon.MainWindow.tabs
+    for _, tab in ipairs(tg and tg.tabs or {}) do
+        if tab.value == "crafting" and tab:IsShown() then return tab end
+    end
+    return nil
+end
+
+local function tabOverlayWanted()
+    local mw = addon.MainWindow
+    local Engine = addon.CraftingEngine
+    local tab = CraftingTab:CraftingTabFrame()
+    if not (tab and mw and mw.frame and mw.activeTab ~= "crafting"
+            and Engine and Engine.UsesModernAPI and Engine:UsesModernAPI()) then
+        return false
+    end
+    local btn = CraftingTab._tabOverlay
+    if btn and not CraftingTab:LibraryFitsOverlay() then btn:SetSize(tab:GetWidth(), tab:GetHeight()) end
+    return true
+end
+
+function CraftingTab:LibraryFitsOverlay()
+    local minors = LibStub and LibStub.minors
+    return ((minors and minors["LibAceGUIWidgets-1.0"]) or 0) >= 60
+end
+
+function CraftingTab:TabOverlayPreClick(btn)
+    self._tabSecureEntry = nil
+    if InCombatLockdown and InCombatLockdown() then return end
+    local entry = self:TabOpenEntry()
+    if entry then
+        btn:SetAttribute("type", "spell")
+        btn:SetAttribute("spell", entry.castName or entry.name)
+        local Engine = addon.CraftingEngine
+        Engine:ClaimNextShow()
+        Engine._ownOpenAt = GetTime and GetTime() or nil
+    else
+        btn:SetAttribute("type", nil)
+        btn:SetAttribute("spell", nil)
+    end
+    self._tabSecureEntry = entry
+end
+
+function CraftingTab:TabOverlayPostClick(btn)
+    local entry = self._tabSecureEntry
+    self._tabSecureEntry = nil
+    if not (InCombatLockdown and InCombatLockdown()) then
+        btn:SetAttribute("type", nil)
+        btn:SetAttribute("spell", nil)
+    end
+    if entry then
+        local Engine = addon.CraftingEngine
+        local rec = Engine:_LogOpenAttempt("tab-secure", entry.profId)
+        rec.result = "secure cast " .. tostring(entry.castName or entry.name)
+        addon:DebugPrint("Crafting: " .. Engine:_FormatOpenAttempt(rec))
+        self._secureTabClick = true
+    end
+    local tg = addon.MainWindow and addon.MainWindow.tabs
+    if tg then
+        if PlaySound then PlaySound(841) end
+        tg:SelectTab("crafting")
+    end
+    self._secureTabClick = nil
+end
+
+local function forwardTabHover(lock)
+    return function()
+        local tab = CraftingTab:CraftingTabFrame()
+        if not tab then return end
+        if lock then tab:LockHighlight() else tab:UnlockHighlight() end
+    end
+end
+
+function CraftingTab:AdoptTabOverlay(btn)
+    if not self:LibraryFitsOverlay() then btn:SetAlpha(0) end
+    btn:SetScript("OnEnter", forwardTabHover(true))
+    btn:SetScript("OnLeave", forwardTabHover(false))
+    self._tabOverlay = btn
+    btn:Sync()
+    return btn
+end
+
+function CraftingTab:AttachTabOverlay()
+    local Engine = addon.CraftingEngine
+    if not (Engine and Engine.UsesModernAPI and Engine:UsesModernAPI()) then return nil end
+    if not (addon.W and addon.W.CreateSecureOverlayButton) then return nil end
+    local tab = self:CraftingTabFrame()
+    if not tab then return nil end
+    if self._tabOverlayPending then return nil end
+    local btn = addon.W:CreateSecureOverlayButton(tab, {
+        name      = "TOGPMCraftingTabButton",
+        clicks    = "up",
+        invisible = true,
+        fit       = true,
+        width     = tab:GetWidth(),
+        height    = tab:GetHeight(),
+        point     = "TOPRIGHT",
+        x         = 0,
+        y         = 0,
+        isWanted  = tabOverlayWanted,
+        preClick  = function(b) CraftingTab:TabOverlayPreClick(b) end,
+        postClick = function(b) CraftingTab:TabOverlayPostClick(b) end,
+        onCreate  = function(b)
+            CraftingTab._tabOverlayPending = nil
+            CraftingTab:AdoptTabOverlay(b)
+        end,
+    })
+    if not btn then
+        self._tabOverlayPending = true
+        return nil
+    end
+    return self:AdoptTabOverlay(btn)
+end
+
+function CraftingTab:SyncTabOverlay()
+    if self._tabOverlay then self._tabOverlay:Sync() end
 end
 
 -- ===========================================================================

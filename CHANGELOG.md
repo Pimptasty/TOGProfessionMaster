@@ -6,6 +6,79 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.16.2] (2026-12-13) - Recipe search ignores other addons' tooltip lines, secure Crafting tab open on WoW Forever
+
+### Bug Fixes
+
+- **Searching a character's name on the Professions tab listed recipes that
+  character has nothing to do with** (Discord report, 2026-12-12: "vishi" on WoW
+  Forever listed the Azure Gustwoven set, whose only crafter is someone else).
+  Each recipe's search text includes its crafted item's tooltip, and that was
+  read from a hidden `GameTooltipTemplate` frame. On clients with
+  `TooltipDataProcessor`, every addon's item post-call writes onto every item
+  tooltip, ours included, so bag-count and collection lines (which carry
+  character names) became searchable. Where the client has
+  `C_TooltipInfo.GetItemByID` (WoW Forever, TooltipInfoDocumentation.lua in the
+  forever tree) the text now comes from that call's `lines[].leftText`, which
+  is the client's own data before any addon adds to the frame. Classic Era's
+  `C_TooltipInfo` has no functions, so it keeps the scraper; whether an addon
+  can write into that frame there is not verified. Which addon added the name
+  on the reporter's client is not known. Specs in
+  `Tests/tooltipsearch_spec.lua`. Location: `TOGProfessionMaster.lua`
+  (`GetItemTooltipSearchText`), `.luacheckrc`.
+- **Your own character's name now finds your own recipes.** Your crafts are
+  shown as "You", and only that word went into the search text, so searching
+  your name never matched them. The "You" crafter entry now also carries the
+  character's name for search; the row still shows "You". Location:
+  `GUI/BrowserTab.lua` (`buildCrafterList`), spec in
+  `Tests/browserlist_spec.lua`.
+- **`Tests/browserlist_spec.lua` failed when run on its own** (`attempt to
+  index field 'GUI'` at file scope): it never loaded `GUI/SharedWidgets.lua`
+  and only passed in the full suite because an earlier file had. It now loads
+  it itself.
+
+### Improvements
+
+- **WoW Forever: clicking the Crafting tab now opens the profession through
+  the game's own secure spell cast** instead of `C_TradeSkillUI.OpenTradeSkill`
+  from addon code, which the client refused on some clicks with an
+  `UNKNOWN()` ADDON_ACTION_BLOCKED (operator's proposal, 2026-12-13: "can't me
+  clicking on UPM or on the Crafting tab be the hardware event you would need
+  for a button?"). An invisible secure button, built by LibAceGUIWidgets'
+  `CreateSecureOverlayButton` (so it sits on a UIParent holder, never parented
+  or anchored to the pooled TabGroup, and its state driver hides it for all of
+  combat), lies over the Crafting tab while another tab is shown. Its PreClick
+  sets `type=spell` / `spell=<castName>` only out of combat, with no profession
+  open and no pending jump (the same gate as `OpenBeforeDraw`, now shared as
+  `CraftingTab:TabOpenEntry`), and claims the show before the cast; its
+  PostClick clears the attributes, logs the attempt as `tab-secure` for
+  `/upm opendebug`, and selects the tab with `OpenBeforeDraw` skipped. It is
+  registered for the release only (`clicks = "up"`, `useOnKeyDown` false), so
+  the ActionButtonUseKeyDown CVar does not change which half casts. No visible
+  button: alpha 0, the tab's highlight is lit while the pointer is over it.
+  Differs from the todo's design in two places: the claim is made in PreClick,
+  before the cast, as `ClaimNextShow` requires; and there is no
+  `AttachRawFrames`, because the button is never parented to the TabGroup and
+  the library detaches it on the TabGroup's release (a raw Hide of a secure
+  frame on a combat close is the v1.16.1 bug). With LibAceGUIWidgets MINOR 60
+  (requested on thread 4c30f266) it passes the library's `invisible` and `fit`
+  options, so the library draws nothing and keeps the button on the tab's
+  whole rect; against an older library UPM sets alpha 0 and sizes the button
+  itself (`CraftingTab:LibraryFitsOverlay`). Not verified in game: that an
+  alpha-0 secure button takes the click, and whether the profession window's
+  tab-cast cascade still leaves another profession open after a secure cast
+  (the old path re-asked `OpenTradeSkill`; this one does not). Location:
+  `GUI/CraftingTab.lua`, `GUI/MainWindow.lua`; specs in
+  `Tests/craftingtab_draw_spec.lua`.
+- **Test harness pin moved `baca63c` -> `ca7401b`** (WoWAPITesting thread
+  056b1734): a frame anchored on two opposite sides now reports its anchored
+  size over an earlier `SetSize`, as the client does, so the
+  `SetSize(nil, nil)` reset the overlay spec carried for the old rule is gone.
+  The move spans 125 harness commits; their Adoption entries ask consumers to
+  delete stand-ins UPM never had.
+
+---
+
 ## [v1.16.1] (2026-12-12) - Quieter guild sync, no blocked-action error closing UPM in combat
 
 ### Bug Fixes

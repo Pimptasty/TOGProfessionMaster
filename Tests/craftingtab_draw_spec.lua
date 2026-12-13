@@ -78,6 +78,194 @@ describe("OpenBeforeDraw", function()
 	end)
 end)
 
+describe("the Crafting tab's secure click target", function()
+	local E, MW, saved, calls, selected, realLockdown, tab
+	local KEYS = { "UsesModernAPI", "GetOpenInfo", "GetKnownProfessions", "OpenProfession" }
+	local SECURE_FLAG = "_secureTabClick"
+
+	local function fakeTabGroup()
+		tab = _G.CreateFrame("Button", nil, _G.UIParent)
+		tab.value = "crafting"
+		tab:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 200, -50)
+		tab:SetSize(90, 24)
+		tab:Show()
+		return {
+			tabs = { tab },
+			SelectTab = function(_, value)
+				selected[#selected + 1] = value
+				selected.secureFlag = CT[SECURE_FLAG]
+				if value == "crafting" then
+					CT._autoOpenOnUserNav = true
+					CT:OpenBeforeDraw()
+				end
+			end,
+		}
+	end
+
+	before_each(function()
+		E, MW, saved, calls, selected = ns.CraftingEngine, ns.MainWindow, {}, {}, {}
+		for _, k in ipairs(KEYS) do saved[k] = E[k] end
+		realLockdown = _G.InCombatLockdown
+		E.UsesModernAPI = function() return true end
+		E.GetOpenInfo = function() return nil end
+		E.GetKnownProfessions = function()
+			return { { name = "Mining", castName = "Smelting", profId = 186, rank = 1, max = 75 } }
+		end
+		E.OpenProfession = function(_, name, how) calls[#calls + 1] = { name, how }; return true end
+		E._forceTakeoverOnce, E._ownOpenAt = false, nil
+		CT._pendingSelect, CT._secureTabClick, CT._tabSecureEntry, CT._tabOverlayPending = nil, nil, nil, nil
+		MW.frame, MW.activeTab, MW.tabs = {}, "browser", fakeTabGroup()
+	end)
+
+	after_each(function()
+		for _, k in ipairs(KEYS) do E[k] = saved[k] end
+		_G.InCombatLockdown = realLockdown
+		if CT._tabOverlay then CT._tabOverlay:Detach() end
+		MW.frame, MW.activeTab, MW.tabs = nil, nil, nil
+		E._forceTakeoverOnce, E._tabDriven, E._ownOpenAt = false, false, nil
+		CT._autoOpenOnUserNav, CT._earlyBlocked = nil, nil
+	end)
+
+	it("lies invisibly over the Crafting tab, the tab's size, on WoW Forever", function()
+		local btn = CT:AttachTabOverlay()
+		assert.is_truthy(btn)
+		assert.equal(btn, CT._tabOverlay)
+		assert.equal(0, btn:GetAlpha())
+		assert.is_true(btn:IsShown())
+		assert.is_near(tab:GetLeft(), btn:GetLeft(), 0.01)
+		assert.is_near(tab:GetRight(), btn:GetRight(), 0.01)
+		assert.is_near(tab:GetTop(), btn:GetTop(), 0.01)
+		assert.is_near(tab:GetBottom(), btn:GetBottom(), 0.01)
+	end)
+
+	it("asks the library to draw nothing and cover the whole tab", function()
+		assert.is_true(CT:LibraryFitsOverlay())
+		local realCreate = ns.W.CreateSecureOverlayButton
+		local seen
+		ns.W.CreateSecureOverlayButton = function(self_, panel, opts)
+			seen = opts
+			return realCreate(self_, panel, opts)
+		end
+		local ok, err = pcall(function() CT:AttachTabOverlay() end)
+		ns.W.CreateSecureOverlayButton = realCreate
+		assert(ok, err)
+		assert.is_true(seen.invisible)
+		assert.is_true(seen.fit)
+		assert.equal(0, CT._tabOverlay:GetAlpha())
+	end)
+
+	it("makes itself invisible and the tab's size before LibAceGUIWidgets MINOR 60", function()
+		local realFits = CT.LibraryFitsOverlay
+		CT.LibraryFitsOverlay = function() return false end
+		local ok, err = pcall(function()
+			local btn = CT:AttachTabOverlay()
+			btn:SetAlpha(1)
+			CT:AdoptTabOverlay(btn)
+			assert.equal(0, btn:GetAlpha())
+			tab:SetSize(150, 24)
+			CT:SyncTabOverlay()
+			assert.is_near(150, btn:GetWidth(), 0.01)
+		end)
+		CT.LibraryFitsOverlay = realFits
+		assert(ok, err)
+	end)
+
+	it("is never a child of the tab or the window", function()
+		local btn = CT:AttachTabOverlay()
+		local f = btn:GetParent()
+		while f do
+			assert.are_not.equal(tab, f)
+			f = f:GetParent()
+		end
+	end)
+
+	it("acts on the button's release only, whatever ActionButtonUseKeyDown says", function()
+		local btn = CT:AttachTabOverlay()
+		assert.is_false(btn:GetAttribute("useOnKeyDown"))
+	end)
+
+	it("is not built on a client with the classic trade-skill API", function()
+		E.UsesModernAPI = function() return false end
+		CT._tabOverlay = nil
+		assert.is_nil(CT:AttachTabOverlay())
+	end)
+
+	it("hides while the Crafting tab is the one shown", function()
+		local btn = CT:AttachTabOverlay()
+		MW.activeTab = "crafting"
+		CT:SyncTabOverlay()
+		assert.is_false(btn:IsShown())
+		MW.activeTab = "browser"
+		CT:SyncTabOverlay()
+		assert.is_true(btn:IsShown())
+	end)
+
+	it("follows the tab when it grows", function()
+		local btn = CT:AttachTabOverlay()
+		tab:SetSize(130, 24)
+		CT:SyncTabOverlay()
+		assert.is_near(130, btn:GetWidth(), 0.01)
+		assert.is_near(tab:GetRight(), btn:GetRight(), 0.01)
+	end)
+
+	it("casts the saved profession's spell on the click and claims the show", function()
+		local btn = CT:AttachTabOverlay()
+		btn:GetScript("PreClick")(btn, "LeftButton", false)
+		assert.equal("spell", btn:GetAttribute("type"))
+		assert.equal("Smelting", btn:GetAttribute("spell"))
+		assert.is_true(E._forceTakeoverOnce)
+		assert.is_true(E._tabDriven)
+		assert.is_truthy(E._ownOpenAt)
+	end)
+
+	it("then logs it as tab-secure, switches to the tab and does not open it again", function()
+		local btn = CT:AttachTabOverlay()
+		btn:GetScript("PreClick")(btn, "LeftButton", false)
+		btn:GetScript("PostClick")(btn, "LeftButton", false)
+		assert.is_nil(btn:GetAttribute("type"))
+		assert.is_nil(btn:GetAttribute("spell"))
+		local rec = E._openLog[#E._openLog]
+		assert.equal("tab-secure", rec.how)
+		assert.equal(186, rec.skillLine)
+		assert.equal("crafting", selected[1])
+		assert.equal(1, #selected)
+		assert.equal(0, #calls)
+		assert.is_nil(CT._autoOpenOnUserNav)
+		assert.is_true(selected.secureFlag)
+		assert.is_nil(CT[SECURE_FLAG])
+	end)
+
+	it("only switches tabs when a profession is already open", function()
+		E.GetOpenInfo = function() return { profId = 186, name = "Mining" } end
+		local btn = CT:AttachTabOverlay()
+		local before = #E._openLog
+		btn:GetScript("PreClick")(btn, "LeftButton", false)
+		assert.is_nil(btn:GetAttribute("type"))
+		btn:GetScript("PostClick")(btn, "LeftButton", false)
+		assert.equal(before, #E._openLog)
+		assert.equal("crafting", selected[1])
+		assert.equal(1, #selected)
+	end)
+
+	it("sets nothing on the button in combat", function()
+		local btn = CT:AttachTabOverlay()
+		_G.InCombatLockdown = function() return true end
+		btn:GetScript("PreClick")(btn, "LeftButton", false)
+		assert.is_nil(btn:GetAttribute("type"))
+		assert.is_false(E._forceTakeoverOnce)
+	end)
+
+	it("lights the tab's highlight while the pointer is over it", function()
+		local btn = CT:AttachTabOverlay()
+		local lit = {}
+		tab.LockHighlight = function() lit[#lit + 1] = "lock" end
+		tab.UnlockHighlight = function() lit[#lit + 1] = "unlock" end
+		btn:GetScript("OnEnter")(btn)
+		btn:GetScript("OnLeave")(btn)
+		assert.same({ "lock", "unlock" }, lit)
+	end)
+end)
+
 before_each(function()
 	env.installFrames()
 	env.resetDb()

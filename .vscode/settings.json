@@ -599,6 +599,16 @@
     "TRAINER_REQ_SKILL_RANK",
     "TRAINER_REQ_SKILL_RANK_RED",
     "TRAINER_REQ_ABILITY",
-    "TRAINER_REQ_ABILITY_RED"
+    "TRAINER_REQ_ABILITY_RED",
+    "SecureButton_GetUnit",
+    "MacroFrame_SaveMacro",
+    "SpellFlyout",
+    "UnitPopup_OpenMenu",
+    "ActionBar_PageUp",
+    "ActionBar_PageDown",
+    "SecureCmdItemParse",
+    "SecureCmdUseItem",
+    "SecureHandler_OnClick",
+    "NUM_ACTIONBAR_BUTTONS"
   ]
 }

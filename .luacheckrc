@@ -104,6 +104,7 @@ read_globals = {
 	"C_Spell", "C_SpellBook",
 	-- The trade-skill API WoW Forever reads and crafts through (CraftingEngine.lua).
 	"C_TradeSkillUI",
+	"C_TooltipInfo",
 	-- A vendor cost's currency name (SharedWidgets.lua FormatVendorCost; Merchant's
 	-- Favor on WoW Forever, CurrencyInfoDocumentation.lua in the forever tree).
 	"C_CurrencyInfo", "UnitFactionGroup", "GetCoinTextureString",

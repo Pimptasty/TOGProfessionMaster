@@ -27,6 +27,7 @@ setup(function()
 	env.loadModule("Data/CooldownIds.lua")
 	env.loadModule("Modules/HashManager.lua")
 	env.loadModule("Scanner.lua")
+	env.loadModule("GUI/SharedWidgets.lua")
 	B = env.loadModule("GUI/BrowserTab.lua").BrowserTab
 end)
 
@@ -229,6 +230,17 @@ describe("BuildFullList", function()
 		local row = B._BuildFullList(ALCHEMY, "guild", {})[1]
 		assert.is_true(row.searchText:find("bob", 1, true) ~= nil)
 		assert.is_true(row.searchText:find("minor healing potion", 1, true) ~= nil)
+	end)
+
+	it("finds your own recipes by your character's name, though the row shows You", function()
+		local me = ns:GetCharacterKey()
+		gdb.accountChars[me] = true
+		knows(me, ALCHEMY, POTION_SPELL)
+		local row = B._BuildFullList(ALCHEMY, "guild", {})[1]
+		assert.equal("You", row.crafters[1].name)
+		local shortName = (me:match("^(.-)%-") or me):lower()
+		assert.is_true(row.searchText:find(shortName, 1, true) ~= nil)
+		assert.is_true(row.searchText:find("you", 1, true) ~= nil)
 	end)
 
 	it("whispers the ONLINE alt that stands in for an offline crafter, not the offline main", function()

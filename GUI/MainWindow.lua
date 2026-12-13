@@ -434,8 +434,6 @@ function MainWindow:Open(tabKey)
         -- is consumed in CraftingTab:Draw.
         if group == "crafting" and addon.CraftingTab then
             addon.CraftingTab._autoOpenOnUserNav = true
-            -- WoW Forever: open the profession now, before the old tab is
-            -- released and the new one drawn (CraftingTab:OpenBeforeDraw).
             if addon.CraftingTab.OpenBeforeDraw then addon.CraftingTab:OpenBeforeDraw() end
         end
         -- Persist main tab selection so reopening the window returns to the last
@@ -447,6 +445,7 @@ function MainWindow:Open(tabKey)
         self:ApplyTabSize(group)
         widget:ReleaseChildren()
         self:DrawTab(group, widget)
+        if addon.CraftingTab and addon.CraftingTab.SyncTabOverlay then addon.CraftingTab:SyncTabOverlay() end
     end)
 
     f:AddChild(tg)
@@ -472,6 +471,7 @@ function MainWindow:Open(tabKey)
     if not valid then initialTab = "browser" end
     self:ApplyTabSize(initialTab)
     tg:SelectTab(initialTab)
+    if addon.CraftingTab and addon.CraftingTab.AttachTabOverlay then addon.CraftingTab:AttachTabOverlay() end
 end
 
 -- Whole-window UI scale (Settings → Display → "Window scale"). Scaling the root

@@ -547,7 +547,8 @@ local function BuildFullList(profId, viewMode, opts)
             if craftIsMine(ck)
                and (thisViewMode == "mine" or craftInScope(ck)) then
                 if ck == myKey then
-                    youSelf = { name = L["You"], online = true, isYou = true }
+                    youSelf = { name = L["You"], online = true, isYou = true,
+                                search = L["You"] .. " " .. (ck:match("^(.-)%-") or ck) }
                 else
                     local altShort = ck:match("^(.-)%-") or ck
                     table.insert(youAlts, {

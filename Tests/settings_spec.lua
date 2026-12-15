@@ -613,6 +613,7 @@ describe("the purge buttons", function()
 	local gdb, printed, invalidated, queued, restore
 
 	before_each(function()
+		env.loadModule("Modules/HashManager.lua")
 		gdb = ns:GetGuildDb()
 		printed, invalidated, queued = {}, 0, 0
 		restore = {
@@ -632,7 +633,9 @@ describe("the purge buttons", function()
 		gdb.recipes[171] = { [2330] = { crafters = { [ME] = 1 } } }
 		gdb.cooldowns[ME] = { [1] = 99 }
 		ns.lib.db.char.shoppingList = { { id = 1 } }
+		gdb.hashes["crafters:171"] = { hash = 1, updatedAt = 5 }
 		opt("purgeGuildData").func()
+		assert.same({}, gdb.hashes)
 		assert.same({}, gdb.recipes)
 		assert.same({}, gdb.cooldowns)
 		assert.same({}, ns.lib.db.char.shoppingList)
@@ -656,17 +659,19 @@ describe("the purge buttons", function()
 
 	it("removes only this character, and drops its leaves through HashManager", function()
 		seedBoth()
-		local dropped = {}
-		local undo = swap(ns, { HashManager = { DropOrphanLeaf = function(_, _, _, key) dropped[#dropped + 1] = key end } })
-		local undoDS = swap(ns.Scanner, { DS = {} })
+		gdb.hashes["cooldown:Bob-Testrealm"] = { hash = 2, updatedAt = 7 }
+		local undoDS = swap(ns.Scanner, { DS = env.deltaSync() })
 		opt("purgeMyData").func()
 		undoDS()
-		undo()
 		assert.is_nil(gdb.recipes[171][2330].crafters[ME])
 		assert.is_truthy(gdb.recipes[171][2330].crafters["Bob-Testrealm"])
 		assert.is_nil(gdb.cooldowns[ME])
 		assert.is_truthy(gdb.cooldowns["Bob-Testrealm"])
-		assert.same({ "cooldown:" .. ME, "skills:" .. ME, "professions:" .. ME, "accountchars:" .. ME }, dropped)
+		for _, leaf in ipairs({ "cooldown:", "skills:", "professions:", "accountchars:" }) do
+			assert.is_nil(gdb.hashes[leaf .. ME], leaf)
+		end
+		assert.is_table(gdb.hashes["cooldown:Bob-Testrealm"])
+		assert.equal(7, gdb.hashes["guild:cooldowns"].updatedAt)
 		assert.same({ L["MsgOwnDataPurged"] }, printed)
 		assert.equal(1, invalidated)
 		assert.equal(1, queued)

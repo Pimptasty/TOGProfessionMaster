@@ -6,6 +6,52 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.17.0] (2026-12-15) - Ultimate Guild Roster nicknames, login cleanup no longer runs too long
+
+### New Features
+
+- **Show Ultimate Guild Roster nicknames** (Discord request, 2026-12-14). A new
+  setting, off by default, draws guild members as "Nickname (Character)" in the
+  Professions crafter list, the Cooldowns and Guild tabs, and item tooltips. A
+  nickname that only repeats the character's full, first or last name is not
+  shown. It reads Ultimate Guild Roster's public `UGR.API` (VERSION 1) and is
+  greyed out when that is missing; the views repaint when a nickname changes.
+  Location: `TOGProfessionMaster.lua` (`CharDisplayName`, `WatchUGRNicknames`),
+  `GUI/Settings.lua`, `GUI/BrowserTab.lua`, `GUI/CooldownsTab.lua`,
+  `GUI/GuildTab.lua`, `Tooltip.lua`; specs in `Tests/ugrnicknames_spec.lua`.
+
+### Bug Fixes
+
+- **"script ran too long" about a minute after login in a guild with many
+  departed members** (Discord #lib-deltasync, 2026-12-15; traced by the
+  DeltaSync session, inbox 324012d5). `RunPendingPurge` dropped four leaf
+  hashes per purged character through `DropOrphanLeaf`, and each drop
+  recomposed a whole-guild roll-up in both hash revisions. It also walked every
+  recipe and every alt list once per character. The sweep now decides who is
+  gone first, strips recipes and alt lists in one pass, and drops the hashes
+  through the new `HashManager:DropCharacterLeaves`, which refreshes each
+  roll-up once. An aborted sweep kept its flags, so the next login finishes it.
+  The alt-list pass now walks `altClaims` as well as `altGroups`, so a claim
+  whose listed members all leave together is stripped too. "Purge my data"
+  uses the same function. Location: `TOGProfessionMaster.lua`,
+  `Modules/HashManager.lua`, `GUI/Settings.lua`.
+- **The first-load hash rebuild had the same cost**: every missing leaf it
+  minted refreshed a roll-up that the end of the rebuild recomputes anyway. It
+  now refreshes each one once. Location: `Modules/HashManager.lua`
+  (`RebuildOnFirstLoad`).
+- **The Ultimate Guild Roster Helper import had it too**, refreshing two
+  roll-ups per imported member. It now refreshes each one once. Location:
+  `Modules/ExternalSources.lua`, `Modules/HashManager.lua`
+  (`InvalidateMembersSkills`).
+- **"Purge guild data" kept the recipe hashes of the data it deleted**, so UPM
+  went on advertising recipes it no longer held. It now clears the hashes with
+  the data. Location: `GUI/Settings.lua`.
+- **The purge specs never ran with DeltaSync attached**, so the hash path that
+  raised was untested. `Tests/purge_spec.lua` now sets `Scanner.DS` and counts
+  roll-up hashes for 40 purged characters (8; the old loop made 320).
+
+---
+
 ## [v1.16.2] (2026-12-13) - Recipe search ignores other addons' tooltip lines, secure Crafting tab open on WoW Forever
 
 ### Bug Fixes

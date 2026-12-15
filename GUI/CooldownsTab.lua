@@ -1562,7 +1562,7 @@ local function charCellText(row)
     local gdb = addon:GetGuildDb()
     local GuildRoster = addon.Scanner and addon.Scanner.GuildRoster
     local online = GuildRoster and GuildRoster:IsOnline(row.charKey) or false
-    local displayName = row.shortName
+    local displayName = addon:CharDisplayName(row.charKey)
     local isYou = addon:IsMyCharacter(row.charKey)
     if isYou then
         -- "You" alone is ambiguous when several alts are listed.
@@ -1575,8 +1575,7 @@ local function charCellText(row)
         -- Crafter offline — check if one of their alts is online.
         for _, altCk in ipairs(gdb.altGroups[row.charKey]) do
             if altCk ~= row.charKey and GuildRoster and GuildRoster:IsOnline(altCk) then
-                local altShort = altCk:match("^(.-)%-") or altCk
-                displayName = altShort .. " (" .. row.shortName .. ")"
+                displayName = addon:CharDisplayName(altCk) .. " (" .. row.shortName .. ")"
                 online = true
                 break
             end

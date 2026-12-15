@@ -211,6 +211,27 @@ describe("imported data rides the normal sync", function()
 		assert.equal(FETCHED, payload.lastScan[ACALY][TAILOR])
 	end)
 
+	it("refreshes each roll-up once however many members are imported", function()
+		for i = 1, 40 do
+			members["Member" .. i] = members[ACALY]
+			fetched["Member" .. i] = FETCHED
+		end
+		Scanner.DS = DS
+		local realSchedule, realHash, calls = Scanner.ScheduleBroadcast, DS.ComputeStructuredHash, 0
+		Scanner.ScheduleBroadcast = function() end
+		DS.ComputeStructuredHash = function(...)
+			calls = calls + 1
+			return realHash(...)
+		end
+		local ok, written = pcall(External.Import, External)
+		Scanner.ScheduleBroadcast, DS.ComputeStructuredHash = realSchedule, realHash
+		assert.is_true(ok, written)
+		assert.equal(42, written)
+		assert.is_true(calls <= 4, "roll-up hashes: " .. calls)
+		assert.equal(HM:ComposeRollup(DS, gdb(), "professions:"), gdb().hashes["guild:professions"].hash)
+		assert.equal(HM:ComposeRollup(DS, gdb(), "skills:"), gdb().hashes["guild:skills"].hash)
+	end)
+
 	it("a guildmate without the source stores it from that payload", function()
 		External:Import()
 		local payload = Scanner:BuildLeafPayload("crafters:" .. TAILOR)

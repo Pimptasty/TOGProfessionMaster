@@ -16,7 +16,7 @@ Works on Classic Era / Anniversary, TBC Classic, Wrath Classic, Cataclysm Classi
 - **Ultimate Questbook** — one click on a recipe you're missing guides you to the best vendor or drop for its scroll. [Details](#ultimate-questbook-integration)
 - **Personal Shopper** — a **[List]** button on the Missing Recipes tab adds the recipe scroll to your Personal Shopper shopping list.
 - **Ultimate Guild Roster Helper** (WoW Forever) — brings in every guild member's known recipes from Blizzard's armory, so guildmates who don't run UPM show up as crafters, for the whole guild. [Details](#ultimate-guild-roster-helper-integration)
-- **Ultimate Guild Roster** — shows each member's talent specs and professions in the roster and their guild notes, and opens a member's professions here with one click.
+- **Ultimate Guild Roster** — shows each member's talent specs and professions in the roster and their guild notes, and opens a member's professions here with one click. Turn on **Show Ultimate Guild Roster nicknames** in Settings to see guild members here as "Nickname (Character)" in the Professions crafter list, the Cooldowns and Guild tabs, and item tooltips (off by default; needs a version of Ultimate Guild Roster that supports nicknames).
 
 All are optional: install any of them and its buttons appear automatically.
 

@@ -276,6 +276,20 @@ local OPTIONS = {
             end,
         },
 
+        ugrNicknames = {
+            name     = L["SettingsUGRNicknames"],
+            desc     = L["SettingsUGRNicknamesDesc"],
+            type     = "toggle",
+            width    = "full",
+            order    = 3.5,
+            disabled = function() return not addon:UGRNicknameAPI() end,
+            get      = function() return Ace.db.profile.ugrNicknames == true end,
+            set      = function(_, val)
+                Ace.db.profile.ugrNicknames = val and true or false
+                addon:OnNicknamesChanged()
+            end,
+        },
+
         -- UI Language Override. "auto" follows the WoW client's GetLocale();
         -- any other value forces TOGPM's own UI strings into that locale even
         -- on a different client (in-game item / spell / NPC names still come
@@ -883,6 +897,7 @@ local OPTIONS = {
                     gdb.specializations = {}
                     gdb.talents         = {}
                     gdb.factions        = {}
+                    gdb.hashes          = {}
                     Ace.db.char.shoppingList   = {}
                     Ace.db.char.shoppingAlerts = {}
                     Ace.db.char.cooldownAlerts = {}
@@ -933,21 +948,7 @@ local OPTIONS = {
                     gdb.specializations[charKey]  = nil
                     if gdb.talents then gdb.talents[charKey] = nil end
                     gdb.factions[charKey]         = nil
-                    -- Drop the leaf hashes too, or they become orphans that keep
-                    -- being advertised and (for cooldowns) inflate our request
-                    -- stamps so owners stay silent. See RunPendingPurge.
-                    local DS = addon.Scanner and addon.Scanner.DS
-                    if DS and addon.HashManager and gdb.hashes then
-                        addon.HashManager:DropOrphanLeaf(DS, gdb, "cooldown:"     .. charKey)
-                        addon.HashManager:DropOrphanLeaf(DS, gdb, "skills:"       .. charKey)
-                        addon.HashManager:DropOrphanLeaf(DS, gdb, "professions:"  .. charKey)
-                        addon.HashManager:DropOrphanLeaf(DS, gdb, "accountchars:" .. charKey)
-                    elseif gdb.hashes then
-                        gdb.hashes["cooldown:"     .. charKey] = nil
-                        gdb.hashes["skills:"       .. charKey] = nil
-                        gdb.hashes["professions:"  .. charKey] = nil
-                        gdb.hashes["accountchars:" .. charKey] = nil
-                    end
+                    addon.HashManager:DropCharacterLeaves(addon.Scanner and addon.Scanner.DS, gdb, { charKey })
                 end
                 addon:Print(L["MsgOwnDataPurged"])
                 -- See purgeGuildData: clear the Browser's recipe cache, and use

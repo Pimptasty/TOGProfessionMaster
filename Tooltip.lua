@@ -165,7 +165,7 @@ local function FindCrafters(itemID)
             for charKey, tag in pairs(rd.crafters) do
                 if not seen[charKey] and addon:IsVisibleCrafter(charKey, tag) then
                     seen[charKey] = true
-                    local name      = (charKey:match("^(.-)%-") or charKey) .. addon:CharGuildSuffix(charKey)
+                    local name      = addon:CharDisplayName(charKey) .. addon:CharGuildSuffix(charKey)
                     local skillData = gdb.skills and gdb.skills[charKey] and gdb.skills[charKey][profId]
                     local online    = GuildRoster and GuildRoster:IsOnline(charKey) or false
                     if not online and gdb.altGroups and gdb.altGroups[charKey] then

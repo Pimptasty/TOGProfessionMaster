@@ -155,10 +155,7 @@ function External:Import()
         local DS = Scanner.DS
         if DS then
             for profId in pairs(touched) do addon.HashManager:InvalidateProfession(DS, gdb, profId) end
-            for _, charKey in ipairs(members) do
-                addon.HashManager:InvalidateCharSkills(DS, gdb, charKey)
-                addon.HashManager:InvalidateCharProfessions(DS, gdb, charKey)
-            end
+            addon.HashManager:InvalidateMembersSkills(DS, gdb, members)
             Scanner:ScheduleBroadcast()
         end
         if addon.BrowserTab and addon.BrowserTab.InvalidateCache then addon.BrowserTab:InvalidateCache() end

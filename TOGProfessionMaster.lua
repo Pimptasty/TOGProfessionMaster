@@ -936,6 +936,8 @@ function Ace:OnEnable()
         end)
     end
 
+    addon:WatchUGRNicknames()
+
     addon:DebugPrint("OnEnable complete.")
 end
 
@@ -2741,6 +2743,57 @@ function addon:CharGuildSuffix(charKey)
     return addon.GuildTagSuffix(self:GetCharGuildAbbrev(charKey))
 end
 
+function addon:UGRNicknameAPI()
+    local ugr = rawget(_G, "UGR")
+    local api = type(ugr) == "table" and ugr.API
+    if type(api) ~= "table" or type(api.VERSION) ~= "number" or api.VERSION < 1 then return nil end
+    if type(api.GetNickname) ~= "function" then return nil end
+    return api
+end
+
+function addon:CharNickname(charKey)
+    if type(charKey) ~= "string" then return nil end
+    local profile = Ace.db and Ace.db.profile
+    if not (profile and profile.ugrNicknames == true) then return nil end
+    local api = self:UGRNicknameAPI()
+    if not api then return nil end
+    local ok, nick = pcall(api.GetNickname, charKey)
+    if not ok or type(nick) ~= "string" then return nil end
+    nick = nick:match("^%s*(.-)%s*$")
+    if nick == "" or nick:find("|", 1, true) then return nil end
+    if type(api.IsNameCopy) == "function" then
+        local okCopy, copy = pcall(api.IsNameCopy, charKey, nick)
+        if okCopy and copy then return nil end
+    else
+        local short = (charKey:match("^(.-)%-") or charKey):lower()
+        local lower = nick:lower()
+        if lower == short or lower == short:match("^(%S+)") or lower == short:match("(%S+)$") then return nil end
+    end
+    return nick
+end
+
+function addon:CharDisplayName(charKey)
+    local short = type(charKey) == "string" and (charKey:match("^(.-)%-") or charKey) or "?"
+    local nick = self:CharNickname(charKey)
+    if not nick then return short end
+    return nick .. " (" .. short .. ")"
+end
+
+function addon:OnNicknamesChanged()
+    if self.BrowserTab and self.BrowserTab.InvalidateCache then self.BrowserTab:InvalidateCache() end
+    if self.callbacks then self.callbacks:Fire("GUILD_DATA_UPDATED", "nicknames") end
+end
+
+function addon:WatchUGRNicknames()
+    local api = self:UGRNicknameAPI()
+    if not (api and type(api.RegisterNicknameCallback) == "function") then return false end
+    local ok, registered = pcall(api.RegisterNicknameCallback, self, function()
+        local profile = Ace.db and Ace.db.profile
+        if profile and profile.ugrNicknames == true then self:OnNicknamesChanged() end
+    end)
+    return ok and registered == true
+end
+
 -- The set of guild TAGS whose crafter data we are permitted to STORE and RELAY:
 -- our own alts (PersonalTag), our home guild, and every configured sister guild.
 -- The merge gate drops any crafter whose tag is not in here, which (a) discards
@@ -3049,80 +3102,44 @@ function addon:RunPendingPurge()
         return 0
     end
 
-    local count = 0
+    local gone, isGone = {}, {}
     for charKey in pairs(gdb.pendingPurge) do
-        -- Re-validate at sweep time. A charKey can land in pendingPurge from an
-        -- early-login refresh, or a period when the roster lib was unavailable,
-        -- yet still be a real member. Only delete those the now-ready roster
-        -- confirms are gone (left the guild, or wrong-guild stale data); a
-        -- confirmed member or own alt just has its stale flag dropped.
-        if self:IsMyCharacter(charKey)
+        local stillPresent = self:IsMyCharacter(charKey)
             or (GC.IsInAnyRoster and GC:IsInAnyRoster(charKey))
             or GC:IsInGuild(charKey)
-            or self:IsAltOfInRosterCharacter(charKey) then
-            -- Still present (home or a tracked sister guild) — keep the data;
-            -- the flag is cleared by the wipe below.
-        else
-            -- Walk every recipe's crafters list and strip this charKey.
-            for _, profRecipes in pairs(gdb.recipes or {}) do
-                for _, rd in pairs(profRecipes) do
-                    if rd.crafters then rd.crafters[charKey] = nil end
+            or self:IsAltOfInRosterCharacter(charKey)
+        if not stillPresent then
+            gone[#gone + 1] = charKey
+            isGone[charKey] = true
+        end
+    end
+    local count = #gone
+
+    if count > 0 then
+        for _, profRecipes in pairs(gdb.recipes or {}) do
+            for _, rd in pairs(profRecipes) do
+                for crafterKey in pairs(rd.crafters or {}) do
+                    if isGone[crafterKey] then rd.crafters[crafterKey] = nil end
                 end
             end
-            if gdb.cooldowns       then gdb.cooldowns[charKey]       = nil end
-            if gdb.skills          then gdb.skills[charKey]          = nil end
-            if gdb.specializations then gdb.specializations[charKey] = nil end
-            if gdb.talents         then gdb.talents[charKey]         = nil end
-            if gdb.factions        then gdb.factions[charKey]        = nil end
-            if gdb.syncTimes       then gdb.syncTimes[charKey]       = nil end
-            if gdb.altGroups then
-                gdb.altGroups[charKey] = nil
-                -- Also strip charKey from other owners' alt arrays. THIS IS NOT
-                -- HOUSEKEEPING ON A CACHE: every array in altGroups IS the
-                -- corresponding altClaims array (RebuildAltGroups aliases, it does
-                -- not copy -- audit finding 35), so this loop is what removes the
-                -- purged character from OTHER owners' authoritative claims. The
-                -- altClaims line below only covers them as an owner. Make
-                -- RebuildAltGroups copy and this purge silently stops working;
-                -- purge_spec's "alt in another owner's claim" case is the guard.
-                for _, alts in pairs(gdb.altGroups) do
-                    if type(alts) == "table" then
-                        for i = #alts, 1, -1 do
-                            if alts[i] == charKey then table.remove(alts, i) end
-                        end
+        end
+        for _, groups in ipairs({ gdb.altClaims or {}, gdb.altGroups or {} }) do
+            for _, alts in pairs(groups) do
+                if type(alts) == "table" then
+                    for i = #alts, 1, -1 do
+                        if isGone[alts[i]] then table.remove(alts, i) end
                     end
                 end
             end
-            -- altClaims is the OWNER-AUTHORITATIVE alt-group DATA (altGroups above is
-            -- the per-member index over the SAME arrays, not a copy). Delete the
-            -- owner entry too — otherwise the accountchars leaf hash we drop below
-            -- just gets re-minted from this surviving data on the next
-            -- RebuildOnFirstLoad, resurrecting the purged character. Also clear its
-            -- lastScan so nothing re-stamps a hash for a character we've removed.
-            if gdb.altClaims then gdb.altClaims[charKey] = nil end
-            if gdb.lastScan  then gdb.lastScan[charKey]  = nil end
-            -- Drop this character's LEAF HASHES too — not just the data. A hash left
-            -- behind with no backing data is an ORPHAN: it keeps getting advertised in
-            -- our subhashes AND (for cooldowns) inflates our request stamp so the real
-            -- owner's copy is never "strictly newer" and they stay silent — their
-            -- cooldowns can then never reach us. DropOrphanLeaf nils the hash and
-            -- refreshes the affected roll-up; it no-ops safely when the hash is absent.
-            local DS = self.Scanner and self.Scanner.DS
-            if DS and addon.HashManager and gdb.hashes then
-                addon.HashManager:DropOrphanLeaf(DS, gdb, "cooldown:"     .. charKey)
-                addon.HashManager:DropOrphanLeaf(DS, gdb, "skills:"       .. charKey)
-                addon.HashManager:DropOrphanLeaf(DS, gdb, "professions:"  .. charKey)
-                addon.HashManager:DropOrphanLeaf(DS, gdb, "accountchars:" .. charKey)
-            elseif gdb.hashes then
-                -- DeltaSync unavailable: still remove the orphan hashes (roll-ups
-                -- rebuild on the next scan / first load) so we stop advertising them.
-                gdb.hashes["cooldown:"     .. charKey] = nil
-                gdb.hashes["skills:"       .. charKey] = nil
-                gdb.hashes["professions:"  .. charKey] = nil
-                gdb.hashes["accountchars:" .. charKey] = nil
-            end
-            count = count + 1
         end
+        for _, field in ipairs({ "cooldowns", "skills", "specializations", "talents", "factions",
+                                 "syncTimes", "altGroups", "altClaims", "lastScan" }) do
+            local bucket = gdb[field]
+            if bucket then
+                for _, charKey in ipairs(gone) do bucket[charKey] = nil end
+            end
+        end
+        addon.HashManager:DropCharacterLeaves(self.Scanner.DS, gdb, gone)
     end
 
     -- Drop guildRegistry entries whose last crafter just got purged.

@@ -480,12 +480,11 @@ local function BuildFullList(profId, viewMode, opts)
         local shortName = ck:match("^(.-)%-") or ck
         local online    = GuildRoster and GuildRoster:IsOnline(ck) or false
         local whisperKey = ck
-        displayName = shortName
+        displayName = addon:CharDisplayName(ck)
         if not online and gdb.altGroups and gdb.altGroups[ck] then
             for _, altCk in ipairs(gdb.altGroups[ck]) do
                 if altCk ~= ck and GuildRoster and GuildRoster:IsOnline(altCk) then
-                    local altShort = altCk:match("^(.-)%-") or altCk
-                    displayName = altShort .. " (" .. shortName .. ")"
+                    displayName = addon:CharDisplayName(altCk) .. " (" .. shortName .. ")"
                     online = true
                     whisperKey = altCk
                     break

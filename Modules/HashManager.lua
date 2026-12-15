@@ -373,14 +373,12 @@ end
 -- and gdb.lastScan, then calls setEntry which is a no-op if unchanged.
 -- ---------------------------------------------------------------------------
 
---- After a cooldown scan or merge for one character.
-function HashManager:InvalidateCharCooldowns(DS, gdb, charKey)
+function HashManager:InvalidateCharCooldowns(DS, gdb, charKey, deferRollup)
     local hashes = ensureHashes(gdb)
     local hash, hashV2 = mint(DS, gdb.cooldowns and gdb.cooldowns[charKey] or {})
     local ts     = lastScan(gdb, charKey, "cooldowns")
     local wrote  = setEntry(hashes, "cooldown:" .. charKey, hash, ts, hashV2)
-    -- Roll-up only needs to recompute when a child changed.
-    if wrote then refreshRollup(hashes, "cooldown:", DS) end
+    if wrote and not deferRollup then refreshRollup(hashes, "cooldown:", DS) end
 end
 
 --- Adopt a cooldown leaf hash delivered by a peer VERBATIM (v0.10.11 owner-
@@ -416,12 +414,12 @@ end
 --- client, from its own alt-group scan — never on receive (recompute-on-receive is
 --- exactly what made accountchars churn). Everyone else adopts via
 --- StoreDeliveredAccountCharsLeaf.
-function HashManager:InvalidateAccountChars(DS, gdb, charKey)
+function HashManager:InvalidateAccountChars(DS, gdb, charKey, deferRollup)
     local hashes = ensureHashes(gdb)
     local hash, hashV2 = mint(DS, gdb.altClaims and gdb.altClaims[charKey] or {})
     local ts     = lastScan(gdb, charKey, "accountchars")
     local wrote  = setEntry(hashes, "accountchars:" .. charKey, hash, ts, hashV2)
-    if wrote then refreshRollup(hashes, "accountchars:", DS) end
+    if wrote and not deferRollup then refreshRollup(hashes, "accountchars:", DS) end
 end
 
 --- Adopt an accountchars leaf hash delivered by a peer VERBATIM (owner-authoritative,
@@ -443,24 +441,24 @@ end
 --- After a gathering-skills scan or merge for one character (skills:<charKey>).
 --- Unchanged from v1.0.0 — the skills leaf stays gathering-only and drift-free
 --- (max-rank-wins), so recompute here is safe and old clients interoperate.
-function HashManager:InvalidateCharSkills(DS, gdb, charKey)
+function HashManager:InvalidateCharSkills(DS, gdb, charKey, deferRollup)
     local hashes = ensureHashes(gdb)
     local hash, hashV2 = mint(DS, gatheringSkills(gdb, charKey))
     local ts     = lastScan(gdb, charKey, "skills")
     local wrote  = setEntry(hashes, "skills:" .. charKey, hash, ts, hashV2)
-    if wrote then refreshRollup(hashes, "skills:", DS) end
+    if wrote and not deferRollup then refreshRollup(hashes, "skills:", DS) end
 end
 
 --- Owner MINT of the professions:<charKey> leaf — call ONLY on the character's own
 --- client after its own profession scan (never on receive). Computes the full
 --- profession-snapshot hash from local data and stamps it with the owner's scan
 --- time. Everyone else adopts the result verbatim via StoreDeliveredProfessionsLeaf.
-function HashManager:InvalidateCharProfessions(DS, gdb, charKey)
+function HashManager:InvalidateCharProfessions(DS, gdb, charKey, deferRollup)
     local hashes = ensureHashes(gdb)
     local hash, hashV2 = mint(DS, allProfessionSkills(gdb, charKey))
     local ts     = lastScan(gdb, charKey, "professions")
     local wrote  = setEntry(hashes, "professions:" .. charKey, hash, ts, hashV2)
-    if wrote then refreshRollup(hashes, "professions:", DS) end
+    if wrote and not deferRollup then refreshRollup(hashes, "professions:", DS) end
 end
 
 --- Adopt a professions leaf hash delivered by a peer VERBATIM (v1.0.3 owner-
@@ -503,6 +501,32 @@ function HashManager:DropOrphanLeaf(DS, gdb, itemKey)
     -- crafters:<profId> has no roll-up (it rides the L0 map directly) — the bare
     -- removal above is enough.
     return true
+end
+
+function HashManager:InvalidateMembersSkills(DS, gdb, charKeys)
+    for _, charKey in ipairs(charKeys) do
+        self:InvalidateCharSkills(DS, gdb, charKey, true)
+        self:InvalidateCharProfessions(DS, gdb, charKey, true)
+    end
+    local hashes = ensureHashes(gdb)
+    refreshRollup(hashes, "skills:", DS)
+    refreshRollup(hashes, "professions:", DS)
+end
+
+function HashManager:DropCharacterLeaves(DS, gdb, charKeys)
+    local hashes = gdb.hashes
+    if not hashes then return end
+    for prefix in pairs(ROLLUP_OF) do
+        local dropped = false
+        for _, charKey in ipairs(charKeys) do
+            local key = prefix .. charKey
+            if hashes[key] then
+                hashes[key] = nil
+                dropped = true
+            end
+        end
+        if dropped and DS then refreshRollup(hashes, prefix, DS) end
+    end
 end
 
 --- After a profession scan or merge. v0.7.0: only the crafters:<profId> leaf
@@ -560,7 +584,7 @@ function HashManager:RebuildOnFirstLoad(DS, gdb)
     if gdb.cooldowns then
         for charKey in pairs(gdb.cooldowns) do
             if not hashes["cooldown:" .. charKey] then
-                self:InvalidateCharCooldowns(DS, gdb, charKey)
+                self:InvalidateCharCooldowns(DS, gdb, charKey, true)
             end
         end
     end
@@ -571,7 +595,7 @@ function HashManager:RebuildOnFirstLoad(DS, gdb)
     if gdb.altClaims then
         for charKey in pairs(gdb.altClaims) do
             if not hashes["accountchars:" .. charKey] then
-                self:InvalidateAccountChars(DS, gdb, charKey)
+                self:InvalidateAccountChars(DS, gdb, charKey, true)
             end
         end
     end
@@ -589,7 +613,7 @@ function HashManager:RebuildOnFirstLoad(DS, gdb)
     if gdb.skills then
         for charKey in pairs(gdb.skills) do
             if not hashes["skills:" .. charKey] and next(gatheringSkills(gdb, charKey)) then
-                self:InvalidateCharSkills(DS, gdb, charKey)
+                self:InvalidateCharSkills(DS, gdb, charKey, true)
             end
         end
     end
@@ -628,7 +652,7 @@ function HashManager:RebuildOnFirstLoad(DS, gdb)
             if not hashes["professions:" .. charKey]
                and snapT and snapT > 0
                and next(allProfessionSkills(gdb, charKey)) then
-                self:InvalidateCharProfessions(DS, gdb, charKey)
+                self:InvalidateCharProfessions(DS, gdb, charKey, true)
             end
         end
     end

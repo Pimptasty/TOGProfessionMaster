@@ -39,7 +39,26 @@ before_each(function()
 	gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = true } })
 	DS = env.deltaSync()
+	ns.Scanner.DS = DS
 end)
+
+after_each(function()
+	ns.Scanner.DS = nil
+end)
+
+local PREFIXES = { "cooldown:", "skills:", "professions:", "accountchars:" }
+
+local function countRollups(fn)
+	local calls, real = 0, DS.ComputeStructuredHash
+	DS.ComputeStructuredHash = function(...)
+		calls = calls + 1
+		return real(...)
+	end
+	local ok, err = pcall(fn)
+	DS.ComputeStructuredHash = real
+	assert(ok, err)
+	return calls
+end
 
 -- Give a character data in every table the purge is meant to clear.
 local function populate(charKey)
@@ -175,6 +194,62 @@ describe("RunPendingPurge", function()
 		ns.Scanner:RebuildAltGroups(gdb)
 		assert.is_nil(gdb.altGroups[GONE])
 		assert.same({ "Ghost-Testrealm" }, gdb.altClaims["Ghost-Testrealm"])
+	end)
+
+	it("refreshes each roll-up once however many characters are purged", function()
+		populate(MATE)
+		for i = 1, 40 do populate("Gone" .. i .. "-Testrealm") end
+		for charKey in pairs(gdb.cooldowns) do
+			for _, prefix in ipairs(PREFIXES) do
+				gdb.hashes[prefix .. charKey] = { hash = #charKey, hashV2 = #charKey + 1, updatedAt = 5 }
+			end
+			if charKey ~= MATE then ns:FlagForPurge(charKey) end
+		end
+		local count
+		local calls = countRollups(function() count = ns:RunPendingPurge() end)
+		assert.equal(40, count)
+		assert.equal(8, calls)
+		for _, prefix in ipairs(PREFIXES) do
+			assert.is_nil(gdb.hashes[prefix .. "Gone1-Testrealm"])
+			assert.is_nil(gdb.hashes[prefix .. "Gone40-Testrealm"])
+			assert.is_table(gdb.hashes[prefix .. MATE])
+			local rollup = gdb.hashes[ns.HashManager:RollupFamilies()[prefix]]
+			assert.equal(ns.HashManager:ComposeRollup(DS, gdb, prefix), rollup.hash)
+			assert.is_not_nil(rollup.hashV2)
+			assert.equal(5, rollup.updatedAt)
+		end
+		assert.is_true(stillHasData(MATE))
+		assert.is_false(stillHasData("Gone40-Testrealm"))
+	end)
+
+	it("strips a claim whose every listed member is purged in the same sweep", function()
+		local ALSO = "Alsogone-Testrealm"
+		populate(GONE)
+		populate(ALSO)
+		gdb.altClaims[GONE], gdb.altClaims[ALSO] = nil, nil
+		gdb.altClaims["Ghost-Testrealm"] = { GONE, ALSO }
+		ns.Scanner:RebuildAltGroups(gdb)
+		ns:FlagForPurge(GONE)
+		ns:FlagForPurge(ALSO)
+		assert.equal(2, ns:RunPendingPurge())
+		assert.same({}, gdb.altClaims["Ghost-Testrealm"])
+	end)
+
+	it("removes the leaf hashes when DeltaSync is unavailable", function()
+		populate(GONE)
+		ns.Scanner.DS = nil
+		ns:FlagForPurge(GONE)
+		assert.equal(1, ns:RunPendingPurge())
+		assert.is_nil(gdb.hashes["cooldown:" .. GONE])
+	end)
+
+	it("a first-load rebuild refreshes each roll-up once however many leaves are missing", function()
+		for i = 1, 40 do populate("Member" .. i .. "-Testrealm") end
+		for key in pairs(gdb.hashes) do gdb.hashes[key] = nil end
+		local calls = countRollups(function() ns.HashManager:RebuildOnFirstLoad(DS, gdb) end)
+		assert.is_true(calls <= 8, "roll-up hashes: " .. calls)
+		assert.is_table(gdb.hashes["cooldown:Member40-Testrealm"])
+		assert.equal(ns.HashManager:ComposeRollup(DS, gdb, "cooldown:"), gdb.hashes["guild:cooldowns"].hash)
 	end)
 
 	it("ignores a flag for nothing", function()

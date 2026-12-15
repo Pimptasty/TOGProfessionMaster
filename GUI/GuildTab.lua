@@ -399,13 +399,11 @@ function GuildTab:BuildMemberList(memberSet, profId)
                           or (L["You"] .. " (" .. shortName .. ")")
         else
             online      = (GuildRoster and GuildRoster:IsOnline(ck)) or false
-            displayName = shortName
-            -- Offline main whose alt is online → show the alt, count as online.
+            displayName = addon:CharDisplayName(ck)
             if not online and gdb and gdb.altGroups and gdb.altGroups[ck] then
                 for _, altCk in ipairs(gdb.altGroups[ck]) do
                     if altCk ~= ck and GuildRoster and GuildRoster:IsOnline(altCk) then
-                        displayName = (altCk:match("^(.-)%-") or altCk)
-                                      .. " (" .. shortName .. ")"
+                        displayName = addon:CharDisplayName(altCk) .. " (" .. shortName .. ")"
                         online = true
                         break
                     end

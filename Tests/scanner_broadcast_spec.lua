@@ -141,6 +141,15 @@ describe("BroadcastLeafToGuild", function()
 		assert.equal(1, #DS.dataCasts)
 	end)
 
+	it("does not build the payload again for a repeat it will not send", function()
+		local real, builds = S.BuildLeafPayload, 0
+		S.BuildLeafPayload = function(...) builds = builds + 1; return real(...) end
+		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
+		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
+		S.BuildLeafPayload = real
+		assert.equal(1, builds)
+	end)
+
 	it("always sends a CHANGED version immediately", function()
 		-- Coalescing a new hash would swallow the very update peers are waiting
 		-- for; this is what stalled two-client cooldown sync.
@@ -157,10 +166,35 @@ describe("BroadcastLeafToGuild", function()
 		assert.equal(2, #DS.dataCasts)
 	end)
 
-	it("exempts a scoped crafters reply, which varies by who was asked", function()
-		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = ns:GetCurrentGuildTag() } } }
+	it("holds a large leaf for as long as it takes to leave the client", function()
+		DS.BroadcastData = function(_, payload)
+			DS.dataCasts[#DS.dataCasts + 1] = { payload = payload }
+			return true, 80000
+		end
+		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
+		env.serverTime = NOW + 100
+		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
+		assert.equal(1, #DS.dataCasts)
+		env.serverTime = NOW + 111
+		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
+		assert.equal(2, #DS.dataCasts)
+	end)
+
+	it("does not repeat a leaf a guildmate just sent to the guild", function()
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, guildKey = ns:GetGuildKey(), leaves = {
+			["cooldown:" .. OWNER] = { data = { [17187] = NOW + 60 }, abs = 1, hash = 111, updatedAt = 50 },
+		} }, 300)
+		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
+		assert.equal(0, #DS.dataCasts)
+	end)
+
+	it("swallows a repeated scoped crafters reply but not one for another player", function()
+		local tag = ns:GetCurrentGuildTag()
+		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = tag, [ME] = tag } } }
 		S:BroadcastLeafToGuild("crafters:" .. ALCHEMY, { [OWNER] = true })
 		S:BroadcastLeafToGuild("crafters:" .. ALCHEMY, { [OWNER] = true })
+		assert.equal(1, #DS.dataCasts)
+		S:BroadcastLeafToGuild("crafters:" .. ALCHEMY, { [ME] = true })
 		assert.equal(2, #DS.dataCasts)
 	end)
 
@@ -205,7 +239,7 @@ describe("BroadcastSubhashesToGuild", function()
 		assert.equal("subhashes", p.type)
 		assert.equal("guild:cooldowns", p.parent)
 		assert.is_true(p.subhashes["cooldown:" .. OWNER] ~= nil)
-		assert.equal(1, p.subsync)
+		assert.is_nil(p.subsync)
 	end)
 
 	it("serves every roll-up family", function()
@@ -244,9 +278,11 @@ describe("BroadcastPlayerSubhashes", function()
 		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = ns:GetCurrentGuildTag() } } }
 		S:BroadcastPlayerSubhashes(ALCHEMY)
 		local p = DS.dataCasts[1].payload
-		assert.equal("player-subhashes", p.type)
+		assert.equal("crafter-hashes", p.type)
+		assert.is_nil(p.leaves)
 		assert.equal(ALCHEMY, p.profId)
 		assert.is_true(p.players[OWNER] ~= nil)
+		assert.same(ns.HashManager:GetProfessionPlayerSubhashes(DS, gdb, ALCHEMY), p.players)
 	end)
 
 	it("sends nothing for a profession with no crafters", function()
@@ -255,17 +291,72 @@ describe("BroadcastPlayerSubhashes", function()
 	end)
 end)
 
-describe("PeerSupportsSubSync", function()
-	it("normalises the peer name before looking it up", function()
-		S._subsyncPeers = { [OWNER] = true }
-		assert.is_true(S:PeerSupportsSubSync("Bob"))
-		assert.is_false(S:PeerSupportsSubSync("Someone"))
-		S._subsyncPeers = nil
+describe("ServeCrafters", function()
+	it("answers a whole-profession request with the per-player hash list", function()
+		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = ns:GetCurrentGuildTag() } } }
+		S:ServeCrafters("crafters:" .. ALCHEMY)
+		S:ServeCrafters("crafters:" .. ALCHEMY)
+		assert.equal(1, #DS.dataCasts)
+		assert.equal("crafter-hashes", DS.dataCasts[1].payload.type)
 	end)
 
-	it("is false before any beacon and for a nil peer", function()
-		assert.is_false(S:PeerSupportsSubSync(nil))
-		assert.is_false(S:PeerSupportsSubSync(OWNER))
+	it("answers a released client, which does not ask per player, with the whole crafter list", function()
+		local tag = ns:GetCurrentGuildTag()
+		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = tag, [ME] = tag } } }
+		S:ServeLeaves({ "crafters:" .. ALCHEMY })
+		assert.equal(1, #DS.dataCasts)
+		assert.same({ [2330] = { [OWNER] = tag, [ME] = tag } },
+			DS.dataCasts[1].payload.leaves["crafters:" .. ALCHEMY].data)
+	end)
+
+	it("drops the orphan hash of a profession with no crafters", function()
+		gdb.hashes["crafters:" .. ALCHEMY] = { hash = 5, updatedAt = 5 }
+		S:ServeCrafters("crafters:" .. ALCHEMY)
+		assert.equal(0, #DS.dataCasts)
+		assert.is_nil(gdb.hashes["crafters:" .. ALCHEMY])
+	end)
+end)
+
+describe("BroadcastSubhashesToGuild with the requester's buckets", function()
+	local HM
+	before_each(function()
+		HM = ns.HashManager
+		for i = 1, 40 do
+			gdb.hashes["professions:P" .. i] = { hash = i, updatedAt = 50 }
+		end
+	end)
+
+	it("sends only the buckets that differ", function()
+		local buckets = HM:GetBuckets(gdb, "guild:professions")
+		gdb.hashes["professions:P7"].hash = 7007
+		S:BroadcastSubhashesToGuild("guild:professions", buckets)
+		local sent, n = DS.dataCasts[1].payload.subhashes, 0
+		for _ in pairs(sent) do n = n + 1 end
+		assert.equal(7007, sent["professions:P7"].hash)
+		assert.is_true(n < 10)
+	end)
+
+	it("answers with an empty list when nothing differs, so the session completes", function()
+		S:BroadcastSubhashesToGuild("guild:professions", HM:GetBuckets(gdb, "guild:professions"))
+		assert.same({}, DS.dataCasts[1].payload.subhashes)
+	end)
+
+	it("includes a leaf the requester does not hold at all", function()
+		local buckets = HM:GetBuckets(gdb, "guild:professions")
+		gdb.hashes["professions:New"] = { hash = 99, updatedAt = 50 }
+		S:BroadcastSubhashesToGuild("guild:professions", buckets)
+		assert.equal(99, DS.dataCasts[1].payload.subhashes["professions:New"].hash)
+	end)
+
+	it("sends the whole list for buckets of another size", function()
+		S:BroadcastSubhashesToGuild("guild:professions", { 1, 2, 3 })
+		local n = 0
+		for _ in pairs(DS.dataCasts[1].payload.subhashes) do n = n + 1 end
+		assert.equal(40, n)
+	end)
+
+	it("has no buckets for an unknown roll-up", function()
+		assert.is_nil(HM:GetBuckets(gdb, "guild:bananas"))
 	end)
 end)
 

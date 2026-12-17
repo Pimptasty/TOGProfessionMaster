@@ -76,6 +76,41 @@ before_each(function()
 	env.resetDb()
 end)
 
+describe("the Ultimate Guild Roster nicknames option", function()
+	local L = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster", true)
+
+	after_each(function() _G.UGR = nil end)
+
+	local function state()
+		L = L or LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
+		local why = opt("ugrNicknamesWhyOff")
+		return opt("ugrNicknames").disabled(), why.hidden(), why.name()
+	end
+
+	it("says Ultimate Guild Roster is not loaded while greyed out without it", function()
+		_G.UGR = nil
+		local disabled, hidden, text = state()
+		assert.is_true(disabled)
+		assert.is_false(hidden)
+		assert.equal(L["SettingsUGRNicknamesMissing"], text)
+	end)
+
+	it("says to update an Ultimate Guild Roster that shares no nicknames", function()
+		_G.UGR = {}
+		local disabled, hidden, text = state()
+		assert.is_true(disabled)
+		assert.is_false(hidden)
+		assert.equal(L["SettingsUGRNicknamesOutdated"], text)
+	end)
+
+	it("is usable and shows no reason once nicknames are shared", function()
+		_G.UGR = { API = { VERSION = 1, GetNickname = function() return nil end } }
+		local disabled, hidden = state()
+		assert.is_false(disabled)
+		assert.is_true(hidden)
+	end)
+end)
+
 describe("the options table", function()
 	it("passes AceConfigRegistry's own validation", function()
 		-- GetOptionsTable(...)(...) validates on the way out and errors on a
@@ -634,7 +669,13 @@ describe("the purge buttons", function()
 		gdb.cooldowns[ME] = { [1] = 99 }
 		ns.lib.db.char.shoppingList = { { id = 1 } }
 		gdb.hashes["crafters:171"] = { hash = 1, updatedAt = 5 }
+		gdb.lastScan["Bob-Testrealm"] = { professions = 5 }
+		local forgot = 0
+		ns.Scanner = ns.Scanner or {}
+		restore[#restore + 1] = swap(ns.Scanner, { ForgetPlayerPulls = function() forgot = forgot + 1 end })
 		opt("purgeGuildData").func()
+		assert.equal(1, forgot)
+		assert.same({}, gdb.lastScan)
 		assert.same({}, gdb.hashes)
 		assert.same({}, gdb.recipes)
 		assert.same({}, gdb.cooldowns)

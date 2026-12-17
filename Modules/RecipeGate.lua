@@ -229,3 +229,137 @@ function RecipeGate:IsValidOnClient(profId, recipeId, meta)
 	end
 	return true, nil
 end
+
+local release = {}
+
+local function releaseCache(idb)
+	if release.idb ~= idb or release.recipeDB ~= addon.recipeDB then
+		release = { idb = idb, recipeDB = addon.recipeDB, items = {}, recipes = {} }
+	end
+	return release
+end
+
+local function recipesMaking(cache, itemId)
+	if not cache.makers then
+		cache.makers = {}
+		for profId, recipes in pairs(addon.recipeDB or {}) do
+			for recipeId, meta in pairs(recipes) do
+				local made = meta.craftedItemId
+				if made and type(meta.reagents) == "table" and next(meta.reagents)
+				   and RecipeGate:IsValidOnClient(profId, recipeId, meta) then
+					local list = cache.makers[made] or {}
+					list[#list + 1] = meta.reagents
+					cache.makers[made] = list
+				end
+			end
+		end
+	end
+	return cache.makers[itemId]
+end
+
+local function isItemReleased(cache, itemId, visiting)
+	local top = visiting == nil
+	if top and cache.items[itemId] ~= nil then return cache.items[itemId] end
+	visiting = visiting or {}
+	if visiting[itemId] then return true end
+	visiting[itemId] = true
+
+	local answer = cache.idb:IsItemReleased(itemId)
+	if answer == nil then
+		local sources = cache.idb.GetSources and cache.idb:GetSources(itemId)
+		local makers  = not (sources and next(sources)) and recipesMaking(cache, itemId)
+		answer = true
+		if makers then
+			answer = false
+			for _, reagents in ipairs(makers) do
+				local usable = true
+				for reagentId in pairs(reagents) do
+					if not isItemReleased(cache, reagentId, visiting) then usable = false; break end
+				end
+				if usable then answer = true; break end
+			end
+		end
+	end
+
+	visiting[itemId] = nil
+	if top then cache.items[itemId] = answer end
+	return answer
+end
+
+local function releaseDB()
+	local idb = addon.GetItemDB and addon:GetItemDB()
+	if idb and idb.HasReleaseData and idb.IsItemReleased and idb:HasReleaseData() then return idb end
+	return nil
+end
+
+function RecipeGate:HasReleaseData()
+	return releaseDB() ~= nil
+end
+
+function RecipeGate:ReleasedOnly()
+	local db = addon.lib and addon.lib.db
+	return self:HasReleaseData() and db ~= nil and db.profile.releasedOnly ~= false
+end
+
+function RecipeGate:SetReleasedOnly(on)
+	addon.lib.db.profile.releasedOnly = on and true or false
+end
+
+function RecipeGate:IsReleased(profId, recipeId)
+	local idb  = releaseDB()
+	local prof = addon.recipeDB and addon.recipeDB[profId]
+	local meta = prof and prof[recipeId]
+	if not (idb and meta) then return true end
+
+	local cache = releaseCache(idb)
+	local memo  = cache.recipes[profId]
+	if not memo then memo = {}; cache.recipes[profId] = memo end
+	if memo[recipeId] ~= nil then return memo[recipeId] end
+
+	local answer = true
+	for reagentId in pairs(meta.reagents or {}) do
+		if not isItemReleased(cache, reagentId) then answer = false; break end
+	end
+	if answer and meta.craftedItemId and idb:IsItemReleased(meta.craftedItemId) == false then
+		answer = false
+	end
+	if answer and meta.itemId and idb:IsItemReleased(meta.itemId) == false then
+		local sources = addon.sourceDB and addon.sourceDB[profId] and addon.sourceDB[profId][recipeId]
+		answer = (sources and sources.trainer) and true or false
+	end
+	memo[recipeId] = answer
+	return answer
+end
+
+local function knownRecipes(profId)
+	local gdb   = addon.GetGuildDb and addon:GetGuildDb()
+	local metas = addon.recipeDB and addon.recipeDB[profId] or {}
+	local ids, crafted = {}, {}
+	for key, entry in pairs(gdb and gdb.recipes and gdb.recipes[profId] or {}) do
+		if entry.crafters and next(entry.crafters) then
+			ids[key] = true
+			if entry.spellId then
+				ids[entry.spellId] = true
+			elseif not metas[key] then
+				crafted[key] = true
+			end
+		end
+	end
+	return function(id)
+		local meta = metas[id]
+		return ids[id] or (meta and meta.craftedItemId and crafted[meta.craftedItemId]) or false
+	end
+end
+
+function RecipeGate:FilterReleased(rows, idField, profId)
+	if not self:ReleasedOnly() then return rows, 0 end
+	local known, out = {}, {}
+	for _, row in ipairs(rows) do
+		local prof, id = row.profId or profId, row[idField]
+		known[prof] = known[prof] or knownRecipes(prof)
+		if known[prof](id) or self:IsReleased(prof, id) then
+			out[#out + 1] = row
+		end
+	end
+	return out, #rows - #out
+end

@@ -290,6 +290,16 @@ local OPTIONS = {
             end,
         },
 
+        ugrNicknamesWhyOff = {
+            name   = function()
+                local loaded = type(rawget(_G, "UGR")) == "table"
+                return loaded and L["SettingsUGRNicknamesOutdated"] or L["SettingsUGRNicknamesMissing"]
+            end,
+            type   = "description",
+            order  = 3.6,
+            hidden = function() return addon:UGRNicknameAPI() ~= nil end,
+        },
+
         -- UI Language Override. "auto" follows the WoW client's GetLocale();
         -- any other value forces TOGPM's own UI strings into that locale even
         -- on a different client (in-game item / spell / NPC names still come
@@ -898,15 +908,15 @@ local OPTIONS = {
                     gdb.talents         = {}
                     gdb.factions        = {}
                     gdb.hashes          = {}
+                    gdb.lastScan        = {}
+                    if addon.Scanner and addon.Scanner.ForgetPlayerPulls then
+                        addon.Scanner:ForgetPlayerPulls()
+                    end
                     Ace.db.char.shoppingList   = {}
                     Ace.db.char.shoppingAlerts = {}
                     Ace.db.char.cooldownAlerts = {}
                 end
                 addon:Print(L["MsgGuildDataPurged"])
-                -- Drop the Browser's pre-built recipe cache or the redraw below
-                -- re-renders the just-purged data (the cache isn't keyed on the
-                -- DB, so clearing gdb alone doesn't invalidate it). Cooldowns /
-                -- Missing Recipes have no cache and reflect the empty DB directly.
                 if addon.BrowserTab and addon.BrowserTab.InvalidateCache then
                     addon.BrowserTab:InvalidateCache()
                 end

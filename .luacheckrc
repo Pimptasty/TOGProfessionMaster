@@ -93,6 +93,7 @@ read_globals = {
 	"IsTradeSkillLinked", "GetTradeSkillIcon", "GetTradeSkillNumReagents",
 	"GetTradeSkillReagentInfo", "GetCraftIcon", "GetCraftNumReagents",
 	"GetCraftReagentInfo", "GetCraftReagentItemLink",
+	"GetTradeSkillTools", "GetCraftSpellFocus",
 	"GetNumTrainerServices", "GetTrainerServiceInfo", "GetTrainerServiceCost",
 	"GetTrainerServiceItemLink", "GetTrainerServiceSkillLine", "GetTrainerServiceSkillReq",
 	-- Spell book / skills / professions. GetProfessions is TBC+; the
@@ -175,14 +176,11 @@ files["Locale"] = { ignore = { "631" } }
 files["Tests"] = {
 	std = "lua51+busted",
 	ignore = { "143/assert" },
-	-- A spec-only helper deliberately declared as a global so a later spec file
-	-- can reach it (scanner_sync_spec.lua:64). Not shipped code.
-	--
 	-- LibStub is writable HERE and read-only in shipped code, which is the
 	-- correct split: specs evict `LibStub.libs[major]` / `.minors[major]` before
 	-- reloading a library, because without that `NewLibrary` returns nil, the
 	-- file bails at `if not lib then return end`, and the test silently reuses
 	-- the PREVIOUS test's library. That eviction is the harness's documented
 	-- pattern, not a spec reaching into something it should not.
-	globals = { "Scanner_subsyncReset", "LibStub" },
+	globals = { "LibStub" },
 }

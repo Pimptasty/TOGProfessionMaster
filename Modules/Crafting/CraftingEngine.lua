@@ -858,6 +858,37 @@ function Engine:GetReagents(index)
     return out
 end
 
+local function requirementPairs(...)
+    local out = {}
+    for i = 1, select("#", ...), 2 do
+        local name, met = select(i, ...)
+        if name and name ~= "" then
+            out[#out + 1] = { name = name, met = met and true or false }
+        end
+    end
+    return out
+end
+
+function Engine:GetRequirements(index)
+    if not (index and self._sessionOpen) then return {} end
+    if self:UsesModernAPI() then
+        local out = {}
+        local get = C_TradeSkillUI.GetRecipeRequirements
+        for _, r in ipairs(get and get(index) or {}) do
+            if r.name and r.name ~= "" then
+                out[#out + 1] = { name = r.name, met = r.met and true or false }
+            end
+        end
+        return out
+    end
+    if self._isCraftWindow then
+        if not GetCraftSpellFocus then return {} end
+        return requirementPairs(GetCraftSpellFocus(index))
+    end
+    if not GetTradeSkillTools then return {} end
+    return requirementPairs(GetTradeSkillTools(index))
+end
+
 -- Resolve the live positional index for a recipeId in the open window. Indices
 -- shift with filter/expand state, so re-resolving by id right before a craft
 -- avoids DoTradeSkill / DoCraft firing on the wrong (stale) index.

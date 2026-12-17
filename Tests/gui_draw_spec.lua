@@ -344,6 +344,90 @@ describe("every tab builds against real AceGUI, with data in it", function()
 	end)
 end)
 
+describe("the Current release box on the drawn lists", function()
+	local L, savedIdb, savedBT, savedMR
+	local ELIXIR_ITEM = 3825
+	local BT_FIELDS = {
+		"_selectedProfId", "_selectedProfs", "_selectedTiers", "_viewMode", "_showAllRecipes", "_searchText",
+	}
+	local MR_FIELDS = {
+		"_scope", "_charKey", "_profId", "_includeTrainer", "_canLearnOnly", "_showAll", "_vendorOnly", "_searchText",
+	}
+
+	local function save(tab, fields)
+		local out = {}
+		for _, f in ipairs(fields) do out[f] = tab[f] end
+		return out
+	end
+	local function restore(tab, fields, saved)
+		for _, f in ipairs(fields) do tab[f] = saved[f] end
+	end
+
+	before_each(function()
+		L = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
+		savedIdb = ns._itemDB
+		savedBT, savedMR = save(ns.BrowserTab, BT_FIELDS), save(ns.MissingRecipesTab, MR_FIELDS)
+		ns._itemDB = {
+			IsReady        = function() return false end,
+			HasReleaseData = function() return true end,
+			IsItemReleased = function(_, id) if id == ELIXIR_ITEM then return false end end,
+			GetSources     = function() return {} end,
+		}
+		ns.lib.db.profile.releasedOnly = nil
+		gdb.recipes[ALCHEMY][ELIXIR] = nil
+		ns.BrowserTab:InvalidateCache()
+	end)
+
+	after_each(function()
+		ns._itemDB = savedIdb
+		restore(ns.BrowserTab, BT_FIELDS, savedBT)
+		restore(ns.MissingRecipesTab, MR_FIELDS, savedMR)
+		ns.lib.db.profile.releasedOnly = nil
+		ns.BrowserTab:InvalidateCache()
+	end)
+
+	local function has(list, field, id)
+		for _, row in ipairs(list or {}) do if row[field] == id then return true end end
+		return false
+	end
+	local function hint(tab) return tab._listSection.children[1].label:GetText() end
+
+	it("filters Professions, and says why when it hides everything", function()
+		local BT = ns.BrowserTab
+		BT._selectedProfId, BT._selectedProfs, BT._selectedTiers = ALCHEMY, nil, nil
+		BT._viewMode, BT._showAllRecipes, BT._searchText = "guild", true, ""
+		env.drawTab(BT)
+		assert.is_true(has(BT._recipes, "id", POTION))
+		assert.is_false(has(BT._recipes, "id", ELIXIR))
+		ns.RecipeGate:SetReleasedOnly(false)
+		BT:RefreshList()
+		assert.is_true(has(BT._recipes, "id", ELIXIR))
+		ns.RecipeGate:SetReleasedOnly(true)
+		BT._searchText = "Elixir"
+		BT:RefreshList()
+		assert.equal(L["AllUnreleased"], hint(BT))
+		BT._searchText = "no recipe is called this"
+		BT:RefreshList()
+		assert.equal(L["NoMatchingRecipes"], hint(BT))
+	end)
+
+	it("filters Missing Recipes, and does not claim nothing is missing when it hides everything", function()
+		local MR = ns.MissingRecipesTab
+		MR._scope, MR._charKey, MR._includeTrainer = "personal", ME, true
+		MR._canLearnOnly, MR._showAll, MR._vendorOnly, MR._searchText = false, false, false, nil
+		for _, prof in ipairs({ ALCHEMY, "all" }) do
+			MR._profId = prof
+			ns.RecipeGate:SetReleasedOnly(true)
+			env.drawTab(MR)
+			assert.equal(0, #MR._list)
+			assert.equal(L["AllUnreleased"], hint(MR))
+			ns.RecipeGate:SetReleasedOnly(false)
+			MR:RefreshList()
+			assert.is_true(has(MR._list, "spellId", ELIXIR))
+		end
+	end)
+end)
+
 describe("every tab survives an empty guild", function()
 	-- The state a brand-new install is in, and the one most likely to hit an
 	-- unguarded `#list` or a nil field.

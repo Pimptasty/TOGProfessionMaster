@@ -19,6 +19,14 @@ local L   = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
 local Scanner = {}
 addon.Scanner = Scanner
 
+local RESEND_HOLD        = 10
+local RESEND_HOLD_MAX    = 180
+local BULK_BYTES_PER_SEC = 800
+local PLAYER_PULL_WAIT   = 180
+local PLAYER_PULL_RETRY  = 1800
+local EXPIRY_JITTER      = 2
+local PLAYER_LIST_TYPE   = "crafter-hashes"
+
 --- Has `sender` gone offline since the broadcast we are answering?
 ---
 --- ONE implementation, because there were THREE and only one of them was ever
@@ -375,55 +383,13 @@ function Scanner:InitDeltaSync()
                 return
             end
             if baseline.type == "subhashes" and baseline.parent then
-                Scanner:BroadcastSubhashesToGuild(baseline.parent)
+                local buckets = baseline.keys
+                if type(buckets) ~= "table" or #buckets == 0 then buckets = nil end
+                Scanner:BroadcastSubhashesToGuild(baseline.parent, buckets)
             elseif baseline.type == "leaf-data" and type(baseline.keys) == "table" then
-                local reqGdb   = addon:GetGuildDb()
-                local myHashes = (reqGdb and reqGdb.hashes) or {}
-                for _, itemKey in ipairs(baseline.keys) do
-                    if itemKey:sub(1, 9) == "cooldown:" then
-                        -- New-framework cooldown serve: prefer-newer. The requester
-                        -- stamps its own updatedAt for this key, or -1 = "I hold nothing"
-                        -- (a MISSING stamp is treated as -1 too, so a bare-offer request
-                        -- still resolves). Serve when our copy is strictly newer than
-                        -- theirs — first acquisition works because their -1 is below any
-                        -- real timestamp. If they already hold an equal-or-newer copy
-                        -- they wouldn't have requested, so the gate never wrongly
-                        -- refuses a legitimate new-client request. This is sound ONLY
-                        -- because both sides now carry owner-minted, verbatim-adopted
-                        -- timestamps (never recomputed) — the clean break from the
-                        -- mixed-version drift that froze v1.0.0. BroadcastLeafToGuild
-                        -- no-ops when we hold no backing data.
-                        local reqStamp = tonumber(baseline.stamps and baseline.stamps[itemKey]) or -1
-                        local mine     = myHashes[itemKey]
-                        local myTs     = (mine and mine.updatedAt) or 0
-                        if myTs > reqStamp then
-                            Scanner:BroadcastLeafToGuild(itemKey)
-                        end
-                    else
-                        Scanner:BroadcastLeafToGuild(itemKey)
-                    end
-                end
-            elseif baseline.type == "player-subhashes" and baseline.profId then
-                -- Per-player drill-down under crafters:<profId>: send the per-player
-                -- hash list so the requester pulls only the players it differs on.
-                Scanner:BroadcastPlayerSubhashes(baseline.profId)
-            elseif baseline.type == "player-leaf" and baseline.profId
-                   and type(baseline.players) == "table" then
-                -- Scoped fetch: emit ONE partial crafters:<profId> leaf PER requested
-                -- player, in the order asked (the requester sorts newest-scan first).
-                -- Separate messages — rather than one combined leaf — so AceCommQueue
-                -- can interleave them with other traffic instead of one big payload
-                -- blocking the pipe head-of-line, and the requester's tab paints
-                -- incrementally as each player's leaf lands. Same total wire bytes;
-                -- better congestion behavior and UX. Each leaf rides the existing
-                -- format + merge (own-scan replace when the player IS the sender,
-                -- union otherwise — now decided cleanly per single-player leaf).
-                local profKey = "crafters:" .. tostring(baseline.profId)
-                for _, ck in ipairs(baseline.players) do
-                    if type(ck) == "string" then
-                        Scanner:BroadcastLeafToGuild(profKey, { [ck] = true })
-                    end
-                end
+                Scanner:ServeLeaves(baseline.keys)
+            elseif baseline.type == "player-leaf" and type(baseline.keys) == "table" then
+                Scanner:ServePlayers(baseline.parent, baseline.keys)
             elseif baseline.type == "sister-pull" then
                 -- A sister-guild peer is requesting our full guild dataset for
                 -- cross-guild sharing. Gate in Scanner:SisterPullGate. Respond
@@ -573,37 +539,7 @@ function Scanner:InitDeltaSync()
         -- offline transition. Mirrors the TOGBankClassic pattern from
         -- DeltaComms.lua — every send site gets a guard before dispatch.
         onSyncAccepted = function(itemKey, sender)
-            addon:DebugPrint("Scanner: onSyncAccepted itemKey=", itemKey, "sender=", sender)
-            if Scanner:PeerIsOffline(sender) then
-                addon:DebugPrint("Scanner:   -> skip RequestData -- peer offline:", sender)
-                return
-            end
-            if itemKey == "guild:cooldowns" or itemKey == "guild:accountchars"
-               or itemKey == "guild:skills" or itemKey == "guild:professions" then
-                -- Roll-up mismatch — ask for per-character sub-hashes.
-                addon:DebugPrint("Scanner:   → sending subhashes RequestData to", sender)
-                DS:RequestData(sender, { type = "subhashes", parent = itemKey })
-            elseif itemKey:sub(1, 9) == "crafters:" then
-                -- Profession mismatch. If the peer is drill-down capable (we've seen a
-                -- subsync-marked payload from them), fetch the per-player sub-hashes so
-                -- we pull only the players whose recipes differ — newest first. Else
-                -- fall back to the whole-profession leaf (legacy / old peer).
-                local profId = tonumber(itemKey:sub(10))
-                if profId and Scanner:PeerSupportsSubSync(sender) then
-                    addon:DebugPrint("Scanner:   → sending player-subhashes RequestData to", sender, "for prof", profId)
-                    DS:RequestData(sender, { type = "player-subhashes", profId = profId })
-                else
-                    addon:DebugPrint("Scanner:   → sending leaf-data RequestData to", sender, "for", itemKey)
-                    DS:RequestData(sender, { type = "leaf-data", keys = { itemKey } })
-                end
-            elseif itemKey:sub(1, 11) == "recipemeta:"
-                or itemKey:sub(1, 9)  == "cooldown:"
-                or itemKey:sub(1, 13) == "accountchars:" then
-                addon:DebugPrint("Scanner:   → sending leaf-data RequestData to", sender, "for", itemKey)
-                DS:RequestData(sender, { type = "leaf-data", keys = { itemKey } })
-            else
-                addon:DebugPrint("Scanner:   → UNRECOGNIZED itemKey shape, no QUERY sent")
-            end
+            Scanner:RequestOffered(itemKey, sender)
         end,
     })
 
@@ -2058,7 +1994,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local function GetCooldownLeft(start, duration)
-    if start < GetTime() then
+    if start <= GetTime() then
         return (start + duration) - GetTime()
     end
     -- Post-rollover case: start is from the previous epoch.
@@ -2400,6 +2336,12 @@ end
 -- Cooldown scanning
 -- ---------------------------------------------------------------------------
 
+local function steadyExpiry(held, expiresAt)
+    expiresAt = math.floor(expiresAt)
+    if held and math.abs(held - expiresAt) <= EXPIRY_JITTER then return held end
+    return expiresAt
+end
+
 function Scanner:ScanCooldowns()
     local charKey = addon:GetCharacterKey()
     local gdb     = addon:GetGuildDb()
@@ -2475,7 +2417,7 @@ function Scanner:ScanCooldowns()
     for spellId in pairs(data.transmutes) do
         if knownTransmutes[spellId] or addon.Spell.IsKnown(spellId, false) then
             if transmuteExpiry then
-                stored[spellId] = transmuteExpiry
+                stored[spellId] = steadyExpiry(stored[spellId], transmuteExpiry)
             elseif not stored[spellId] or (stored[spellId] - now) > 691200 then
                 stored[spellId] = now - 1  -- seed as Ready
             end
@@ -2493,7 +2435,7 @@ function Scanner:ScanCooldowns()
         elseif start and start > 0 and duration and duration > 1.5 then
             local remaining = GetCooldownLeft(start, duration)
             if remaining > 0 and remaining < 2592000 then
-                stored[spellId] = math.floor(now + remaining)
+                stored[spellId] = steadyExpiry(stored[spellId], now + remaining)
             end
             -- If remaining <= 0 the GCD fired; leave the existing stored entry alone
             -- so "Ready" state (past timestamp) is preserved.
@@ -2750,7 +2692,7 @@ function Scanner:ScanSaltShaker(stored, now, itemId)
     if start and start > 0 and duration and duration > 1.5 then
         local remaining = GetCooldownLeft(start, duration)
         if remaining > 0 and remaining < 345600 then
-            stored[itemId] = math.floor(now + remaining)
+            stored[itemId] = steadyExpiry(stored[itemId], now + remaining)
             addon:DebugPrint("Scanner: salt shaker on cooldown,", remaining, "s remaining")
             return
         end
@@ -2844,6 +2786,21 @@ function Scanner:_ProfSuffix(profId)
     return name and (" (" .. name .. ")") or ""
 end
 
+function Scanner:_NoteGuildSend(store, key, hash, bytes)
+    self[store] = self[store] or {}
+    local onWire = math.floor((tonumber(bytes) or 0) / BULK_BYTES_PER_SEC)
+    self[store][key] = {
+        hash = hash,
+        at   = GetServerTime(),
+        hold = math.min(RESEND_HOLD + onWire, RESEND_HOLD_MAX),
+    }
+end
+
+function Scanner:_SentRecently(store, key, hash)
+    local last = self[store] and self[store][key]
+    return (last and last.hash == hash and (GetServerTime() - last.at) < last.hold) and true or false
+end
+
 --- v0.2.0 — Broadcast a single leaf's data to the guild on the DATA channel.
 -- Called in response to a leaf-data request from a peer.  All peers on the
 -- guild channel see the broadcast; any with stale data for the same leaf
@@ -2856,25 +2813,20 @@ function Scanner:BroadcastLeafToGuild(itemKey, players)
     if not DS then return end
     if not addon:GetGuildKey() then return end  -- never broadcast no-guild data
 
-    -- Serve-side coalescing (whole-leaf only). A leaf serve is a GUILD-WIDE broadcast,
-    -- so re-sending the SAME VERSION seconds later reaches nobody new — but every peer's
-    -- request triggers its own broadcast, so a leaf that many peers want (e.g. the one
-    -- client actually holding real cooldown data in a mixed-version guild) gets spammed
-    -- to everyone over and over. Coalesce only a repeat of the SAME hash within the
-    -- window. CRITICAL: a CHANGED leaf (new hash — the owner just started/updated a
-    -- cooldown) must always go out immediately, or the coalesce swallows the very update
-    -- peers are waiting for (this stalled 2-client cooldown sync). Scoped crafter replies
-    -- (players set) legitimately vary by which players were asked, so they're exempt.
-    if not players then
-        local cgdb    = addon:GetGuildDb()
-        local curHash = cgdb and cgdb.hashes and cgdb.hashes[itemKey] and cgdb.hashes[itemKey].hash
-        local last    = self._lastLeafBroadcast and self._lastLeafBroadcast[itemKey]
-        if last and last.hash == curHash and (GetServerTime() - last.at) < 10 then
-            addon:DebugPrint("Scanner: leaf serve coalesced (same version):", itemKey)
+    local sendKey = itemKey
+    if players then
+        local names = {}
+        for ck in pairs(players) do names[#names + 1] = ck end
+        table.sort(names)
+        sendKey = itemKey .. "|" .. table.concat(names, ",")
+    else
+        local held  = addon:GetGuildDb()
+        local entry = held and held.hashes and held.hashes[itemKey]
+        if entry and self:_SentRecently("_lastLeafBroadcast", sendKey, entry.hash) then
+            addon:DebugPrint("Scanner: leaf serve coalesced (same version):", sendKey)
             return
         end
     end
-
     local payload = self:BuildLeafPayload(itemKey, players)
     if not payload then
         addon:DebugPrint("Scanner: BroadcastLeafToGuild — no content for", itemKey)
@@ -2891,13 +2843,16 @@ function Scanner:BroadcastLeafToGuild(itemKey, players)
         end
         return
     end
-    local _ok, sentBytes = DS:BroadcastData(payload, "GUILD", "BULK")
-    if not players then
-        self._lastLeafBroadcast = self._lastLeafBroadcast or {}
-        local sentLeaf = payload.leaves and payload.leaves[itemKey]
-        self._lastLeafBroadcast[itemKey] = { hash = sentLeaf and sentLeaf.hash, at = GetServerTime() }
+    local leaf     = payload.leaves[itemKey]
+    local sendHash = players and DS:ComputeHash(leaf.data) or leaf.hash
+    if self:_SentRecently("_lastLeafBroadcast", sendKey, sendHash) then
+        addon:DebugPrint("Scanner: leaf serve coalesced (same version):", sendKey)
+        return
     end
-    if DS.p2p then
+    payload.scoped = players and 1 or nil
+    local _ok, sentBytes = DS:BroadcastData(payload, "GUILD", "BULK")
+    self:_NoteGuildSend("_lastLeafBroadcast", sendKey, sendHash, sentBytes)
+    if DS.p2p and not players then
         DS.p2p:OnItemCompleted(itemKey, addon:GetCharacterKey())
     end
     addon:DebugPrint("Scanner: broadcast leaf", itemKey, players and "(scoped)" or "")
@@ -2916,7 +2871,7 @@ end
 --- v0.2.0 — Broadcast a sub-hash list for a roll-up parent.
 -- Called in response to a subhashes request.  Receiver compares per-character
 -- hashes locally and follows up with leaf-data requests for differing leaves.
-function Scanner:BroadcastSubhashesToGuild(parentItemKey)
+function Scanner:BroadcastSubhashesToGuild(parentItemKey, peerBuckets)
     local DS = self.DS
     if not DS then return end
     if not addon:GetGuildKey() then return end  -- never broadcast no-guild data
@@ -2924,17 +2879,8 @@ function Scanner:BroadcastSubhashesToGuild(parentItemKey)
     if not gdb then return end
     local HM = addon.HashManager
 
-    -- Serve-side coalescing, same idea as BroadcastLeafToGuild: a subhash list is a
-    -- GUILD-WIDE broadcast, so if several peers request the same roll-up's subhashes at
-    -- once (a login storm, or many clients whose roll-up drifted this cycle), we'd send
-    -- the whole list — 20 KB+ for guild:accountchars — once per requester. Coalesce only
-    -- when the roll-up is UNCHANGED since our last send (same parent hash): if any
-    -- underlying leaf changed, peers need the fresh list now — don't swallow it. NOTE:
-    -- this only collapses BURSTS — it does nothing for the steady ~per-minute re-requests
-    -- driven by an un-converged roll-up (that only settles once peers are on the new code).
     local curRollup = gdb.hashes and gdb.hashes[parentItemKey] and gdb.hashes[parentItemKey].hash
-    local last      = self._lastSubhashBroadcast and self._lastSubhashBroadcast[parentItemKey]
-    if last and last.hash == curRollup and (GetServerTime() - last.at) < 10 then
+    if self:_SentRecently("_lastSubhashBroadcast", parentItemKey, curRollup) then
         addon:DebugPrint("Scanner: subhash serve coalesced (unchanged):", parentItemKey)
         return
     end
@@ -2953,6 +2899,17 @@ function Scanner:BroadcastSubhashesToGuild(parentItemKey)
         return
     end
 
+    local sendKey = parentItemKey
+    if type(peerBuckets) == "table" then
+        local scope
+        subhashes, scope = HM:FilterByBuckets(subhashes, peerBuckets)
+        sendKey = parentItemKey .. "|" .. scope
+        if self:_SentRecently("_lastSubhashBroadcast", sendKey, curRollup) then
+            addon:DebugPrint("Scanner: subhash serve coalesced (same buckets):", parentItemKey)
+            return
+        end
+    end
+
     local payload = {
         charKey   = addon:GetCharacterKey(),
         guildKey  = addon:GetGuildKey(),
@@ -2960,26 +2917,15 @@ function Scanner:BroadcastSubhashesToGuild(parentItemKey)
         type      = "subhashes",
         parent    = parentItemKey,
         subhashes = subhashes,
-        subsync   = 1,   -- presence beacon (see BuildLeafPayload)
     }
     local _ok, sentBytes = DS:BroadcastData(payload, "GUILD", "BULK")
-    self._lastSubhashBroadcast = self._lastSubhashBroadcast or {}
-    self._lastSubhashBroadcast[parentItemKey] = {
-        hash = gdb.hashes and gdb.hashes[parentItemKey] and gdb.hashes[parentItemKey].hash,
-        at   = GetServerTime(),
-    }
+    self:_NoteGuildSend("_lastSubhashBroadcast", sendKey, curRollup, sentBytes)
     addon:DebugPrint("Scanner: broadcast subhashes for", parentItemKey)
     if addon.callbacks then
         addon.callbacks:Fire("SYNC_SENT", "guild", tonumber(sentBytes) or 0, "subhashes: " .. parentItemKey)
     end
 end
 
---- Respond to a player-subhashes request: broadcast the per-(player) hash list for
---- one profession so the requester diffs locally and pulls only the players whose
---- recipe set differs (newest ts first). Sibling to BroadcastSubhashesToGuild, but
---- for the optional crafters:<profId> drill-down level. GUILD broadcast so any peer
---- with a stale view of these players merges for free. Old clients never send the
---- "player-subhashes" request, so this only ever fires toward a new requester.
 function Scanner:BroadcastPlayerSubhashes(profId)
     local DS = self.DS
     if not DS then return end
@@ -2991,37 +2937,118 @@ function Scanner:BroadcastPlayerSubhashes(profId)
     for _ in pairs(players) do nPlayers = nPlayers + 1 end
     if nPlayers == 0 then
         addon:DebugPrint("Scanner: BroadcastPlayerSubhashes — no crafters for prof", profId)
-        return
+        return false
+    end
+    local entry   = gdb.hashes and gdb.hashes["crafters:" .. tostring(profId)]
+    local sendKey = "players:" .. tostring(profId)
+    if self:_SentRecently("_lastSubhashBroadcast", sendKey, entry and entry.hash) then
+        return true
     end
     local payload = {
         charKey   = addon:GetCharacterKey(),
         guildKey  = addon:GetGuildKey(),
         timestamp = GetServerTime(),
-        type      = "player-subhashes",
+        type      = PLAYER_LIST_TYPE,
         profId    = profId,
         players   = players,
-        subsync   = 1,
     }
     local _ok, sentBytes = DS:BroadcastData(payload, "GUILD", "BULK")
-    addon:DebugPrint("Scanner: broadcast player-subhashes for prof", profId, "(", nPlayers, "players )")
+    addon:DebugPrint("Scanner: broadcast", PLAYER_LIST_TYPE, "for prof", profId, "(", nPlayers, "players )")
     if addon.callbacks then
         addon.callbacks:Fire("SYNC_SENT", "guild", tonumber(sentBytes) or 0,
-            "player-subhashes: " .. profId .. self:_ProfSuffix(profId) .. " (" .. nPlayers .. " players)")
+            PLAYER_LIST_TYPE .. ": " .. profId .. self:_ProfSuffix(profId) .. " (" .. nPlayers .. " players)")
+    end
+    self:_NoteGuildSend("_lastSubhashBroadcast", sendKey, entry and entry.hash, sentBytes)
+    return true
+end
+
+function Scanner:ServeCrafters(itemKey)
+    local profId = tonumber(itemKey:match("^crafters:(%d+)$"))
+    if not (profId and self:BroadcastPlayerSubhashes(profId)) then
+        self:BroadcastLeafToGuild(itemKey)
     end
 end
 
---- Has this peer advertised per-player drill-down capability? True once we've seen
---- any payload carrying the subsync presence beacon from them (recorded in
---- OnGuildDataReceived). Until then we use the whole-profession path — so the first
---- profession from a peer syncs the legacy way and subsequent ones drill down.
---- Keyed by normalized charKey to match OnGuildDataReceived's senderKey.
-function Scanner:PeerSupportsSubSync(peerName)
-    if not peerName or not self._subsyncPeers then return false end
-    local key = peerName
-    if self.GuildRoster and self.GuildRoster.NormalizeName then
-        key = self.GuildRoster:NormalizeName(peerName) or peerName
+function Scanner:RequestOffered(itemKey, sender)
+    local DS = self.DS
+    addon:DebugPrint("Scanner: RequestOffered itemKey=", itemKey, "sender=", sender)
+    if self:PeerIsOffline(sender) then
+        addon:DebugPrint("Scanner:   -> skip RequestData -- peer offline:", sender)
+        return
     end
-    return self._subsyncPeers[key] and true or false
+    if itemKey == "guild:cooldowns" or itemKey == "guild:accountchars"
+       or itemKey == "guild:skills" or itemKey == "guild:professions" then
+        local gdb = addon:GetGuildDb()
+        DS:RequestData(sender, {
+            type   = "subhashes",
+            parent = itemKey,
+            keys   = gdb and addon.HashManager:GetBuckets(gdb, itemKey) or nil,
+        })
+    elseif itemKey:sub(1, 9) == "crafters:" then
+        DS:RequestData(sender, { type = "leaf-data", keys = { itemKey, perPlayer = 1 } })
+    elseif itemKey:sub(1, 11) == "recipemeta:"
+        or itemKey:sub(1, 9)  == "cooldown:"
+        or itemKey:sub(1, 13) == "accountchars:" then
+        DS:RequestData(sender, { type = "leaf-data", keys = { itemKey } })
+    else
+        addon:DebugPrint("Scanner:   -> unrecognized itemKey shape, no QUERY sent")
+    end
+end
+
+function Scanner:ServeLeaves(keys)
+    local gdb    = addon:GetGuildDb()
+    local hashes = (gdb and gdb.hashes) or {}
+    local stamps = type(keys.stamps) == "table" and keys.stamps or {}
+    for _, itemKey in ipairs(keys) do
+        if type(itemKey) == "string" then
+            if itemKey:sub(1, 9) == "cooldown:" then
+                local mine = hashes[itemKey]
+                if ((mine and mine.updatedAt) or 0) > (tonumber(stamps[itemKey]) or -1) then
+                    self:BroadcastLeafToGuild(itemKey)
+                end
+            elseif keys.perPlayer and itemKey:sub(1, 9) == "crafters:" then
+                self:ServeCrafters(itemKey)
+            else
+                self:BroadcastLeafToGuild(itemKey)
+            end
+        end
+    end
+end
+
+function Scanner:ServePlayers(profKey, players)
+    if type(profKey) ~= "string" or not profKey:match("^crafters:%d+$") then return end
+    for _, ck in ipairs(players) do
+        if type(ck) == "string" then
+            self:BroadcastLeafToGuild(profKey, { [ck] = true })
+        end
+    end
+end
+
+function Scanner:_PullIsHeld(pull, now)
+    if not pull then return false end
+    return (now - pull.at) < (pull.arrived and PLAYER_PULL_RETRY or PLAYER_PULL_WAIT)
+end
+
+function Scanner:_NotePlayersArrived(profId, crafters)
+    local pulls = self._playerPulls and self._playerPulls[profId]
+    if not pulls or type(crafters) ~= "table" then return end
+    for _, ckSet in pairs(crafters) do
+        if type(ckSet) == "table" then
+            for ck in pairs(ckSet) do
+                for _, pull in pairs(pulls[ck] or {}) do pull.arrived = true end
+            end
+        end
+    end
+end
+
+function Scanner:ForgetPlayerPulls()
+    self._playerPulls = nil
+end
+
+function Scanner:ForgetPullsForNewProfessions(charKey, held, current)
+    for profId, pulls in pairs(self._playerPulls or {}) do
+        if current[profId] and not (held and held[profId]) then pulls[charKey] = nil end
+    end
 end
 
 --- v0.2.0 — Build a wire payload containing one leaf's data.
@@ -3041,12 +3068,6 @@ function Scanner:BuildLeafPayload(itemKey, players)
         guildKey  = addon:GetGuildKey(),
         timestamp = now,
         leaves    = {},
-        -- Presence beacon for the optional per-player drill-down. Old clients
-        -- ignore this field; new clients record the sender as drill-down capable
-        -- (Scanner._subsyncPeers) so future crafters mismatches fetch per player
-        -- instead of the whole profession. Version-independent on purpose — works
-        -- on raw/unpackaged clients where the .toc version is @project-version@.
-        subsync   = 1,
     }
     local lastScanOut = {}
     local entry = gdb.hashes and gdb.hashes[itemKey] or nil
@@ -3650,15 +3671,6 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
     -- nil for legacy payloads without a guildKey (merge falls back to ours).
     local senderTag = data.guildKey and addon:GuildTagFromKey(data.guildKey) or nil
 
-    -- Record per-player drill-down capability. Any payload carrying the subsync
-    -- presence beacon means this peer speaks the optional crafters:<profId> player
-    -- protocol, so future profession mismatches with them fetch per player instead
-    -- of the whole leaf. Runtime-only (rebuilt as payloads arrive after a /reload).
-    if data.subsync and senderKey then
-        Scanner._subsyncPeers = Scanner._subsyncPeers or {}
-        Scanner._subsyncPeers[senderKey] = true
-    end
-
     -- Compare two hash entries on the HIGHEST REVISION BOTH ENDS ADVERTISE.
     -- Revision 1 renders a number and its string form identically, so a real
     -- difference can be invisible; revision 2 types each scalar. Shipping both
@@ -3682,9 +3694,12 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
         local toRequest = {}
         local stamps    = nil   -- per-cooldown-key DTS so the responder can gate (v0.10.11)
         for itemKey, peerEntry in pairs(data.subhashes) do
-            if type(peerEntry) == "table" and peerEntry.hash then
+            if type(itemKey) == "string" and type(peerEntry) == "table" and peerEntry.hash then
                 local mine    = localHashes[itemKey]
                 local differs = not mine or hashesDiffer(mine, peerEntry)
+                if itemKey:match("^%a+:(.+)$") == addon:GetCharacterKey() then
+                    differs = false
+                end
                 if differs and itemKey:sub(1, 9) == "cooldown:" then
                     -- "Empty" means empty by DATA, never by hash. A leftover orphan
                     -- hash (data purged, hash lingered) must NOT let us claim we hold a
@@ -3710,12 +3725,8 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                     end
                 end
                 if differs and itemKey:sub(1, 12) == "professions:" then
-                    -- Owner-authoritative professions (v1.0.3): like cooldowns, a bare
-                    -- hash difference against an equal-or-older copy is just a drifted
-                    -- peer. Pull ONLY a strictly newer version (or when we hold
-                    -- nothing), so peers don't churn re-fetching equal-age snapshots.
                     local peerTs = tonumber(peerEntry.updatedAt) or 0
-                    if mine and peerTs <= (mine.updatedAt or 0) then
+                    if peerTs <= 0 or (mine and peerTs <= (mine.updatedAt or 0)) then
                         differs = false
                     end
                 end
@@ -3749,7 +3760,8 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
             if Scanner:PeerIsOffline(sender) then
                 addon:DebugPrint("Scanner:   -> skip leaf-data RequestData -- peer offline:", sender)
             else
-                DS:RequestData(sender, { type = "leaf-data", keys = toRequest, stamps = stamps })
+                toRequest.stamps = stamps
+                DS:RequestData(sender, { type = "leaf-data", keys = toRequest })
             end
         end
         -- Complete the parent session.  Without this, P2P keeps the parent
@@ -3771,25 +3783,25 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
         return
     end
 
-    -- ── Player-subhashes response ──────────────────────────────────────────
-    -- Peer sent the per-player hash list for one profession (the optional
-    -- crafters:<profId> drill-down). Recompute our own per-player hashes, diff,
-    -- and pull only the players we differ on — newest scan first so recent
-    -- activity lands quickest. The pulled data comes back as a scoped (partial)
-    -- crafters:<profId> leaf and merges through the existing leaf path.
-    if data.type == "player-subhashes" and data.profId and type(data.players) == "table" then
-        local profId = data.profId
+    if data.type == PLAYER_LIST_TYPE and tonumber(data.profId) and type(data.players) == "table" then
+        local profId = tonumber(data.profId)
         local mine   = addon.HashManager:GetProfessionPlayerSubhashes(DS, gdb, profId)
         local diffs  = {}
+        self._playerPulls = self._playerPulls or {}
+        local pulls = self._playerPulls[profId] or {}
+        self._playerPulls[profId] = pulls
         for ck, peerEntry in pairs(data.players) do
             if type(ck) == "string" and type(peerEntry) == "table" and peerEntry.h then
-                local localEntry = mine[ck]
-                if not localEntry or localEntry.h ~= peerEntry.h then
-                    diffs[#diffs + 1] = { ck = ck, ts = tonumber(peerEntry.ts) or 0 }
+                local localHash = mine[ck] and mine[ck].h
+                if localHash ~= peerEntry.h then
+                    local pair  = tostring(localHash) .. "|" .. tostring(peerEntry.h)
+                    local tried = pulls[ck] and pulls[ck][pair]
+                    if not self:_PullIsHeld(tried, now) then
+                        diffs[#diffs + 1] = { ck = ck, ts = tonumber(peerEntry.ts) or 0, pair = pair }
+                    end
                 end
             end
         end
-        -- Newest scan first.
         table.sort(diffs, function(a, b) return a.ts > b.ts end)
         local players = {}
         for _, d in ipairs(diffs) do players[#players + 1] = d.ck end
@@ -3797,7 +3809,15 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
             if Scanner:PeerIsOffline(sender) then
                 addon:DebugPrint("Scanner:   -> skip player-leaf RequestData -- peer offline:", sender)
             else
-                DS:RequestData(sender, { type = "player-leaf", profId = profId, players = players })
+                for _, d in ipairs(diffs) do
+                    pulls[d.ck] = pulls[d.ck] or {}
+                    pulls[d.ck][d.pair] = { at = now }
+                end
+                DS:RequestData(sender, {
+                    type   = "player-leaf",
+                    parent = "crafters:" .. tostring(profId),
+                    keys   = players,
+                })
             end
         end
         -- Complete the parent crafters:<profId> session (mirrors the subhashes
@@ -3807,9 +3827,9 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
         end
         if addon.callbacks then
             addon.callbacks:Fire("SYNC_RECV", sender, bytes or 0,
-                "player-subhashes: " .. profId .. self:_ProfSuffix(profId) .. " (" .. #players .. " differ)")
+                PLAYER_LIST_TYPE .. ": " .. profId .. self:_ProfSuffix(profId) .. " (" .. #players .. " differ)")
         end
-        addon:DebugPrint("Scanner: received player-subhashes for prof", profId, "—",
+        addon:DebugPrint("Scanner: received", PLAYER_LIST_TYPE, "for prof", profId, "--",
             #players, "differing players from", sender)
         return
     end
@@ -3870,8 +3890,11 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
     local ownKey = addon:GetCharacterKey()
 
     for itemKey, leafEntry in pairs(data.leaves) do
-        if type(leafEntry) == "table" then
+        if type(itemKey) == "string" and type(leafEntry) == "table" then
             local leafData = leafEntry.data
+            if data.guildKey == addon:GetGuildKey() and itemKey:sub(1, 9) ~= "crafters:" then
+                self:_NoteGuildSend("_lastLeafBroadcast", itemKey, leafEntry.hash, bytes)
+            end
 
             if itemKey:sub(1, 9) == "cooldown:" then
                 local owner = itemKey:sub(10)
@@ -3902,7 +3925,8 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                         -- Atomic per-leaf: the owner's whole bucket is versioned by the
                         -- one token, so we replace the bucket wholesale.
                         local adopt = false
-                        if not storedHash then
+                        local held  = gdb.cooldowns[owner]
+                        if not storedHash or not (held and next(held)) then
                             adopt = true
                         elseif not storedHash.abs then
                             adopt = true   -- upgrade a legacy copy to the authoritative absolute one
@@ -4052,6 +4076,7 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                                 }
                             end
                         end
+                        self:ForgetPullsForNewProfessions(owner, gdb.skills[owner], newset)
                         gdb.skills[owner] = newset
                         -- Talent spec (v1.11.0, HashManager allProfessionSkills
                         -- `t`). Absent means the sender has none to give -- an
@@ -4155,6 +4180,7 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                         senderKey, senderClaimsOwnScan, senderTag) then
                         changedCrafters = true
                     end
+                    self:_NotePlayersArrived(profId, leafData)
                     -- Skills (per-charKey rank/max) ride along on crafters payloads
                     -- (this is also what flags the sender's authoritative own-scan
                     -- above, so it must keep being sent). It may bump the RANK of a
@@ -4168,7 +4194,8 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                             if type(sk) == "table" and type(ck) == "string" then
                                 if not gdb.skills[ck] then gdb.skills[ck] = {} end
                                 local existing = gdb.skills[ck][profId]
-                                local incomingRank = sk.skillRank or 0
+                                local incomingRank = tonumber(sk.skillRank) or 0
+                                local incomingMax  = tonumber(sk.skillMax) or incomingRank
                                 if existing then
                                     if incomingRank > (existing.skillRank or 0) then
                                         -- The ride-along carries no per-line
@@ -4176,7 +4203,7 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                                         -- professions leaf delivered.
                                         gdb.skills[ck][profId] = {
                                             skillRank = incomingRank,
-                                            skillMax  = sk.skillMax or incomingRank,
+                                            skillMax  = incomingMax,
                                             lines     = existing.lines,
                                         }
                                         changedCrafters = true
@@ -4188,7 +4215,7 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                                     -- and create the row from the ride-along.
                                     gdb.skills[ck][profId] = {
                                         skillRank = incomingRank,
-                                        skillMax  = sk.skillMax or incomingRank,
+                                        skillMax  = incomingMax,
                                     }
                                     changedCrafters = true
                                     changedChars[ck] = true
@@ -4218,7 +4245,7 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
                     end
                     touchedProfessions[profId] = true
                 end
-                if DS and DS.p2p then DS.p2p:OnItemCompleted(itemKey, sender) end
+                if DS and DS.p2p and not data.scoped then DS.p2p:OnItemCompleted(itemKey, sender) end
             end
         end
     end
@@ -4255,7 +4282,9 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
     if addon.callbacks then
         local leafKeys = {}
         for k in pairs(data.leaves) do
-            leafKeys[#leafKeys + 1] = k .. self:_ProfSuffix(tonumber(k:match("^crafters:(%d+)")))
+            if type(k) == "string" then
+                leafKeys[#leafKeys + 1] = k .. self:_ProfSuffix(tonumber(k:match("^crafters:(%d+)")))
+            end
         end
         table.sort(leafKeys)
         local changed = changedCooldowns or changedCrafters or changedAlts or changedSkills

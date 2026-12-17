@@ -701,6 +701,51 @@ local function copyEntries(hashes, prefix)
     return map
 end
 
+local BUCKET_COUNT = 64
+
+local function textHash(text)
+    local h = 5381
+    for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483647 end
+    return h
+end
+
+local function bucketOf(key)
+    return textHash(key) % BUCKET_COUNT + 1
+end
+
+local function bucketsOver(map)
+    local sums = {}
+    for i = 1, BUCKET_COUNT do sums[i] = 0 end
+    for key, entry in pairs(map) do
+        local i = bucketOf(key)
+        sums[i] = (sums[i] + textHash(key .. ":" .. tostring(entry.hashV2 or entry.hash))) % 2147483647
+    end
+    return sums
+end
+
+function HashManager:GetBuckets(gdb, parentItemKey)
+    for prefix, rollup in pairs(ROLLUP_OF) do
+        if rollup == parentItemKey then
+            return bucketsOver(copyEntries(ensureHashes(gdb), prefix))
+        end
+    end
+    return nil
+end
+
+function HashManager:FilterByBuckets(map, peerBuckets)
+    if #peerBuckets ~= BUCKET_COUNT then return map, "all" end
+    local sums, changed = bucketsOver(map), {}
+    for i = 1, BUCKET_COUNT do
+        if sums[i] ~= tonumber(peerBuckets[i]) then changed[#changed + 1] = i end
+    end
+    local wanted, out = {}, {}
+    for _, i in ipairs(changed) do wanted[i] = true end
+    for key, entry in pairs(map) do
+        if wanted[bucketOf(key)] then out[key] = entry end
+    end
+    return out, table.concat(changed, ",")
+end
+
 function HashManager:GetCooldownLevelMap(gdb)
     return copyEntries(ensureHashes(gdb), "cooldown:")
 end

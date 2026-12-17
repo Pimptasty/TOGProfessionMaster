@@ -770,6 +770,8 @@ local DREAG_TOP  = 24      -- y-offset of the reagent list (its header bar first
 -- controls block bottom offset (Craft Max button bottom:
 -- stepper -6, Craft -34, Queue -62, Craft Max -90..-114)
 local DCTRL_BOT  = 114
+local DREQ_GAP   = 4
+local DREQ_POLL  = 0.5
 local DREAG_COST_W = 132   -- per-reagent cost/source width (coin string + source tag, expands left)
 
 local function rawTip(frame, getTitle, getDesc)
@@ -1007,6 +1009,20 @@ function CraftingTab:BuildDetailPanel(parent)
     self._dpMiss:SetPoint("RIGHT", host, "TOPRIGHT", -20,
         -((self._dpReagList.headerHeight or 20) / 2))
 
+    local req = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    req:SetPoint("TOPLEFT",  host, "BOTTOMLEFT",  0, -DREQ_GAP)
+    req:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -DREQ_GAP)
+    req:SetJustifyH("LEFT")
+    req:Hide()
+    self._dpReq = req
+    local elapsed = 0
+    panel:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < DREQ_POLL then return end
+        elapsed = 0
+        if CraftingTab._dpSel and req:IsShown() then CraftingTab:RefreshRequirements() end
+    end)
+
     -- Controls (right). The stepper row sits at the TOP (no dead space above),
     -- then Craft, then Queue — all the same width (CW) so the column reads as a
     -- tidy full stack. The qty box stretches to fill the stepper row between the
@@ -1180,6 +1196,22 @@ function CraftingTab:AdoptCraftButton(craftBtn)
     return craftBtn
 end
 
+function CraftingTab:RefreshRequirements()
+    local fs = self._dpReq
+    local parts = {}
+    for _, r in ipairs(addon.CraftingEngine:GetRequirements(self._selIndex)) do
+        parts[#parts + 1] = r.met and r.name or Color("ffff4040", r.name)
+    end
+    if #parts == 0 then
+        fs:SetText("")
+        fs:Hide()
+        return 0
+    end
+    fs:SetText(Color("ffaaaaaa", L["CraftRequires"] .. ": ") .. table.concat(parts, ", "))
+    fs:Show()
+    return DREQ_GAP + math.max(fs:GetStringHeight() or 0, DREAG_H)
+end
+
 function CraftingTab:RefreshDetail()
     local panel = self._detailPanel
     if not panel then return end
@@ -1202,6 +1234,7 @@ function CraftingTab:RefreshDetail()
     if not sel then
         self._dpHint:Show()
         self._dpMiss:Hide()
+        self._dpReq:Hide()
         if self._dpCost then self._dpCost:Hide() end
         for _, w in ipairs(widgets) do w:Hide() end
         -- The regen handler returns through here when the selection is gone, and
@@ -1353,7 +1386,7 @@ function CraftingTab:RefreshDetail()
     -- Auto-size the panel to its taller column (reagents vs controls) so there's
     -- no dead space below — the recipe list above grows into the freed room.
     -- The list sized its host to its header plus its rows (fitContent).
-    local reagentsBottom = DREAG_TOP + (self._dpReagHost:GetHeight() or 0)
+    local reagentsBottom = DREAG_TOP + (self._dpReagHost:GetHeight() or 0) + self:RefreshRequirements()
     -- Enchanting shows only the single Enchant button (top of the column), so its
     -- controls block is short; trade skills use the full stepper/Craft/Max/Queue.
     local ctrlBottom = isEnchant and 30 or DCTRL_BOT

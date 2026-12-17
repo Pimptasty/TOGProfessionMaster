@@ -2061,6 +2061,22 @@ function addon.GUI.ToolbarCheckbox(owner, key, parent, opts)
     return slot, rec
 end
 
+function addon.GUI.ToolbarReleasedOnly(owner, parent, onChange)
+    if not addon.RecipeGate:HasReleaseData() then return nil end
+    return addon.GUI.ToolbarCheckbox(owner, "releasedOnly", parent, {
+        aligned  = true,
+        width    = 150,
+        label    = L["CurrentRelease"],
+        get      = function() return addon.RecipeGate:ReleasedOnly() end,
+        set      = function(on)
+            addon.RecipeGate:SetReleasedOnly(on)
+            onChange()
+        end,
+        tipTitle = L["CurrentRelease"],
+        tipBody  = L["CurrentReleaseDesc"],
+    })
+end
+
 --- A toolbar number stepper: the library's (- / box / +), labelled like the
 --- dropdowns. The stepper keeps its value across draws, as the menus and
 --- check boxes do, so a redraw while the player is typing in it neither

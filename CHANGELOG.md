@@ -6,6 +6,90 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.18.0] (2026-12-17) - Current release filter, crafting stations, quieter guild sync
+
+### New Features
+
+- **Current release checkbox on the Professions and Missing Recipes tabs**
+  (operator, 2026-12-15), as Dibs has. One shared setting, on by default. It
+  hides a recipe when a material, the item it makes, or its only scroll is not
+  out yet in ItemDB's release data; a crafted material counts as out when some
+  recipe for it that is valid on this client can be made. A recipe anyone in the
+  guild data knows always shows, whether it is stored under its spell or under
+  the item it makes, and the share export is not filtered. When the box hides
+  every row, both tabs say so and how to see them. Only ItemDB's WoW Forever
+  data carries release information, so the box appears only there. Location:
+  `Modules/RecipeGate.lua` (`IsReleased`, `FilterReleased`),
+  `GUI/SharedWidgets.lua` (`ToolbarReleasedOnly`), `GUI/BrowserTab.lua`,
+  `GUI/MissingRecipesTab.lua`; specs in `Tests/recipegate_spec.lua` and, against
+  the real Forever data, `Tests/foreverrelease_spec.lua`.
+- **The Crafting tab names the station and tools a recipe needs** (operator,
+  2026-12-15): a "Requires:" line under the reagents, such as a loom or sewing
+  machine, with anything you don't have or aren't standing near in red. It
+  re-checks twice a second while shown, so it turns white as you walk up. The
+  client supplies the list: `GetTradeSkillTools`, `GetCraftSpellFocus` for the
+  Enchanting window, `C_TradeSkillUI.GetRecipeRequirements` on WoW Forever.
+  Location: `Modules/Crafting/CraftingEngine.lua` (`GetRequirements`),
+  `GUI/CraftingTab.lua` (`RefreshRequirements`); specs in
+  `Tests/craftingtab_draw_spec.lua`.
+
+### Bug Fixes
+
+- **Spellcloth and Shadowcloth showed each other's icon on the Cooldowns tab**
+  (peer review from TOGTools, 2026-12-16). The icon overrides mapped spell 31373
+  to item 24272 and spell 36686 to item 24271; ItemDB names 24271 Spellcloth and
+  24272 Shadowcloth in every flavour and locale. Swapped. Location:
+  `Data/CooldownIds.lua` (`ICON_OVERRIDES`).
+- **Guild sync sent far more than it needed to** (field reading from TOGTools,
+  2026-12-15: about 565 sync messages a minute on one client). DeltaSync's
+  request format carries only `hash`, `version`, `keys`, `type` and `parent`,
+  so the profession, player list and cooldown stamps UPM put beside them never
+  arrived: per-player requests went unanswered and every profession difference
+  ended in the whole crafter list going out to the guild. Those values now
+  travel inside `keys` and `parent`. A crafters request is answered with the
+  per-player hash list, and only the players that differ are then pulled.
+  Roll-up requests carry 64 bucket sums (`HashManager:GetBuckets`,
+  `FilterByBuckets`), so the answer lists only the buckets that differ. The
+  same data is not sent again while the last copy is still leaving the client,
+  including when a guildmate just sent it. A client no longer pulls its own
+  character's leaves, and a cooldown expiry that re-reads within 2 seconds of
+  the held one keeps the held value. Payloads no longer carry the `subsync`
+  marker: a released version that saw it asked with a `player-subhashes`
+  request whose profession DeltaSync drops, and nobody could answer. Without it
+  that version asks for the whole profession and gets the whole list. The
+  per-player list goes out as a `crafter-hashes` message, which released
+  versions ignore. Answering for one player, or hearing such an answer meant
+  for someone else (marked `scoped`), no longer closes our own open request for
+  that profession. A `crafter-hashes` message whose profession is not a number
+  is ignored, a leaf or sub-hash whose key is not text is skipped, and a skill
+  rank that is not a number counts as zero, instead of raising an error that
+  dropped the rest of the message. Location:
+  `Scanner.lua` (`RequestOffered`, `ServeLeaves`, `ServeCrafters`,
+  `ServePlayers`), `Modules/HashManager.lua`; specs in
+  `Tests/scanner_sync_spec.lua`, `Tests/scanner_broadcast_spec.lua`.
+- **A player's recipes that never arrived are asked for again** after 3
+  minutes. When they arrive and the copies still differ the wait is 30
+  minutes, and it ends early when that player's newer profession list adds the
+  profession.
+- **A cooldown scanned in the same frame it started** was read as not running
+  until the next scan, because its start time equalled the clock. Location:
+  `Scanner.lua` (`GetCooldownLeft`).
+- **Purge guild data now also forgets old scan times and pending pulls**, so
+  crafters fetched again after a purge are not refused as having dropped the
+  profession. Location: `GUI/Settings.lua`.
+
+### Improvements
+
+- **The greyed-out "Show Ultimate Guild Roster nicknames" option now says why**
+  (Discord report, 2026-12-15). `UGR.API` first ships in the Ultimate Guild
+  Roster release after 0.28.0, so v1.17.0 greyed the box out for everyone with
+  no explanation. A line under it now says whether Ultimate Guild Roster is not
+  loaded or needs an update, and goes away once nicknames are shared. Location:
+  `GUI/Settings.lua` (`ugrNicknamesWhyOff`), `Locale/enUS.lua`; specs in
+  `Tests/settings_spec.lua`.
+
+---
+
 ## [v1.17.0] (2026-12-15) - Ultimate Guild Roster nicknames, login cleanup no longer runs too long
 
 ### New Features
@@ -1647,185 +1731,6 @@
 
 ---
 
-## [v1.3.1] (2026-10-07) - The CurseForge app installs LibDBIcon again; Missing Recipes shows recipe names
-
-### Bug Fixes
-
-- **The CurseForge app stopped installing LibDBIcon on every client except WoW
-  Forever.** The copy of LibDBIcon bundled for the Forever TOC still had the
-  packager's `@curseforge-project-slug: libdbicon-1-0@` marker on line 1. The
-  BigWigs packager scans every packaged `.lua` for that marker and lists the
-  slug as an embedded library for the whole upload, which overrides
-  `.pkgmeta`'s `required-dependencies` (release.sh 1880-1890). So the upload told
-  CurseForge LibDBIcon was embedded, and the app did not install the standalone
-  addon that the Era, TBC, Wrath, Cata, Mists and Retail TOCs need before they
-  can load. The marker is removed, and `Tests/loadorder_spec.lua` (PKG-EMBED-001)
-  now fails if either Forever-embedded file carries one. Found by
-  TOGBankClassic's and Peer Review's audits (inbox 5503f91c, 5d7eaf86). Whether
-  the v1.3.0 file on CurseForge shows LibDBIcon as embedded was not checked on
-  the site. Location: `Libs/LibDBIcon-1.0/LibDBIcon-1.0.lua`.
-- **Missing Recipes cut recipe names to about ten characters and the window
-  could not be widened** (Discord, 2026-10-07: "I cannot read what the recipe is
-  without scrolling over it and there is no way to move columns to the right to
-  read it"). The tab was locked at 720x500 to match Cooldowns, and Sources took
-  a fixed 180 px for a word like "Drop". Recipe is the list's auto-width column,
-  so it got only what was left over. The tab is now resizable and shares the
-  saved size of Professions, Crafting and Profit Planner, and Sources sizes to
-  its widest text (`autoFit`, minimum 60), so the space goes to Recipe. Three
-  specs in `Tests/missingrecipes_spec.lua`. Verified in game (operator,
-  2026-10-07: "the rows are indeed much wider"). Location:
-  `GUI/MissingRecipesTab.lua`, `GUI/MainWindow.lua` (comments).
-- **The shopping list on the Professions tab could draw as an empty box with a
-  scrollbar** (operator, 2026-10-07: "i can't see the stuff on my shopping list
-  anymore", one recipe on the list). Since the move to the LibAceGUIWidgets
-  RowList in v1.2.0, the section was sized to exactly its rows plus the
-  InlineGroup's 40 px of chrome. The client snaps anchors to whole pixels, so the
-  row area could come out a fraction short. The RowList floors height / row
-  height, so one row became zero, and a longer list lost its last row. The
-  section now gets 2 px of slack (`SL_SLACK`). A new spec in
-  `Tests/browserdetail_spec.lua` takes half a pixel off the content and
-  requires the one row to still draw; it fails without the slack. The diagnosis
-  is read from the code and fits the screenshot, but not yet confirmed in game.
-  Location: `GUI/BrowserTab.lua`.
-
 ---
 
-## [v1.3.0] (2026-10-04) - Retail support; WoW Forever's borrowed ProfessionDB values are shown as unconfirmed
-
-### New Features
-
-- **Retail (operator, 2026-10-04: "lets add retail support, i belive PDB was
-  updated enough for that").** A new `TOGProfessionMaster_Mainline.toc`
-  (Interface 120005 / 120007 / 120100) loads the same files with the same
-  dependencies as every other TOC; each required library already lists those
-  interfaces, and LibProfessionDB MINOR 13 ships its own Retail data tree.
-  Retail runs the C_TradeSkillUI scan and craft path built for WoW Forever.
-  `addon.isRetail` (Interface 100000+, the bound LibProfessionDB uses) makes
-  Jewelcrafting, Inscription and Archaeology available and hides First Aid.
-  Retail has no single expansion skill cap, so `addon.SKILL_CAP` is nil there
-  and the Guild tab shows the scanned max. Retail recipes carry a per-expansion
-  `skillLine`, and their skill numbers are on that line's scale: the new
-  `addon:GetRecipeSkillRank` reads the local character's rank for that line
-  live (`C_TradeSkillUI.GetProfessionInfoBySkillLineID`) for "Can learn now" and
-  the scroll tooltip's Requires line, and answers "unknown" (no gate) for
-  another character, whose per-line ranks are not synced yet. The profession
-  registry refresh no longer requires `GetNumSkillLines`, which Retail lacks;
-  `GetProfessions` serves. `wow-version-replication.ps1` now also replicates to
-  `_retail_`. Loads and scans in game (operator, 2026-10-04: "retail opens now
-  without errors, i was able to populate my retail data in"). Location: `TOGProfessionMaster_Mainline.toc`,
-  `Compat.lua`, `TOGProfessionMaster.lua`, `Scanner.lua`, `GUI/GuildTab.lua`,
-  `GUI/MissingRecipesTab.lua`, `GUI/SharedWidgets.lua`, `Modules/CommTest.lua`,
-  `Tests/compat_spec.lua`, `Tests/loadorder_spec.lua`.
-- **Retail: every character's per-expansion skill syncs, so alts are gated too.**
-  A profession record may carry `lines` (`[skillLine] = { skillRank, skillMax }`),
-  recorded by the owner's window scan from `C_TradeSkillUI.GetChildProfessionInfos`
-  and sent as an optional `l` field on the owner's existing `professions:` leaf,
-  re-minted by the owner only (peers adopt the hash as before). Only a Retail
-  scan writes `lines`, so a Classic client's payload and minted hash are
-  unchanged, and the v1.2.0 reader ignores `l`. `GetRecipeSkillRank` answers
-  another character's synced line rank. Four writers that rebuilt a profession
-  record from scratch now keep its `lines`. On Retail the profession-level rank
-  has one writer, the profession registry (`GetProfessionInfo`); the window scan
-  no longer overwrites it with the open line's rank, which would have flipped
-  the record and re-minted the leaf whenever the two differed. Location: `Scanner.lua`,
-  `Modules/HashManager.lua`, `Compat.lua`, `Tests/retaillines_spec.lua`.
-
-### Bug Fixes
-
-- **Retail: recipe names had no quality colour, and "Can learn now" could hide
-  every recipe (operator, in game 2026-10-04).** Newer Retail recipes ship from
-  ProfessionDB with only their plans' `itemId` and no `craftedItemId` (1229652
-  Blood Knight's Mercy), so the row had no crafted item to colour by;
-  `GetRecipeCraftedItemId` now falls back to the client's
-  `C_TradeSkillUI.GetRecipeSchematic(id, false).outputItemID`, cached per recipe
-  (ProfessionDB asked for the field). `ItemLink.QualityHex` also reads Retail's
-  `|cnIQ<n>:` link colour and a quality string with or without its `|c`. And with
-  no profession window open, Retail's `GetProfessionInfoBySkillLineID` answers
-  skill 0 for a line the character has (`/run` in game printed 0), which "Can
-  learn now" read as a rank; `GetRecipeSkillRank` now treats 0 as unknown and
-  falls back to the rank recorded at the last scan. Location:
-  `TOGProfessionMaster.lua`, `GUI/SharedWidgets.lua`, `Compat.lua`,
-  `Tests/compat_spec.lua`.
-- **Retail: a scan of one expansion could strip the others' recipes.** The
-  merge removed the character from EVERY recipe of the profession before
-  re-adding what the scan listed, and whether Retail's recipe list covers every
-  expansion line or only the open one is not verified. A Retail scan now removes
-  the character only from recipes on the lines it actually covered (the recipe
-  DB's `skillLine`, else `GetTradeSkillLineForRecipe`); an unlearned recipe on a
-  scanned line is still removed. A re-scan listing a recipe whose line cannot be
-  placed no longer reports a change and redraws every time. Classic and Forever
-  are unchanged. Location: `Scanner.lua`, `Tests/retaillines_spec.lua`.
-
-- **WoW Forever: a skill value ProfessionDB borrowed from Vanilla anchored the
-  orange skill-up tier (LibProfessionDB MINOR 13 notice, thread 9ac3ba2a).** The
-  tiers are unanchored when `difficulty[1] == 1` and `requiredSkill` is absent
-  OR borrowed (`IsBorrowed(id, "requiredSkill")`), feature-detected so older
-  ProfessionDB builds behave as before. The recipe id now reaches every
-  `FormatSkillTiers` call. The Missing Recipes skill sort used the raw first
-  tier, so placeholder tiers sorted as skill 1; it now uses the same learn-skill
-  rule as the "Can learn now" gate. Location: `TOGProfessionMaster.lua`,
-  `Modules/Crafting/CraftingEngine.lua`, `GUI/CraftingTab.lua`,
-  `GUI/MissingRecipesTab.lua`, `GUI/SharedWidgets.lua`, `Tests/borrowed_spec.lua`.
-
-- **Missing Recipes said "Unknown" for recipes ItemDB knows where to get
-  (operator, 2026-10-04: "itemdb has a lot of the drop info, and you're showing
-  it as unkown").** The Sources cell read only ProfessionDB's sources, and Retail
-  ships none, so a row whose [Where] listed a quest and a vendor said "Unknown".
-  When ProfessionDB has no sources for a recipe, the cell now names the kinds of
-  place LibItemDB knows for its scroll -- the same rows [Where] opens, with the
-  same faction filter -- mapped to the usual labels (Drop and Boss as Drop,
-  Vendor, Quest, Crafted, Object as Container), and the Sources sort uses the
-  same text. Worked out once per row. Location: `GUI/MissingRecipesTab.lua`,
-  `Tests/missingrecipes_spec.lua`.
-
-### Improvements
-
-- **Borrowed values are shown and marked unconfirmed (operator's direction via
-  ProfessionDB).** The Requires line reads "(85, unconfirmed)", and the recipe
-  Sources heading and Missing Recipes source text say "unconfirmed" when
-  ProfessionDB borrowed them. A recipe hidden only by a borrowed "never
-  implemented" flag is no longer hidden. Location: `GUI/SharedWidgets.lua`,
-  `GUI/MissingRecipesTab.lua`, `Modules/RecipeGate.lua`, `Locale/enUS.lua`,
-  `Tests/recipegate_spec.lua`.
-- **A recipe shown only on a borrowed "never implemented" flag says so.** Its
-  Professions and Missing Recipes rows and the detail panel header read
-  "Name (unconfirmed)", and its tooltip adds "Unconfirmed: this recipe may not
-  exist in this version of the game." -- outside the recipe-detail block, so the
-  "never" setting cannot hide it. `RecipeGate:IsUnconfirmed` and the gate read
-  the flag through one helper, so a recipe the gate let through on a borrowed
-  flag is always the one marked. Location: `Modules/RecipeGate.lua`,
-  `GUI/BrowserTab.lua`, `GUI/MissingRecipesTab.lua`, `GUI/SharedWidgets.lua`,
-  `Locale/enUS.lua`, `Tests/borrowed_spec.lua`, `Tests/browserdetail_spec.lua`.
-- **The Professions and Guild tabs build their lists with less work.** Three
-  `openperf_spec` budgets failed in the 2026-10-04 run (the All-professions
-  list build 349 ms, the Browser cold draw up to 526 ms, both against 250 ms).
-  Profiled, not guessed: the guild-tag hash ran 541 times per build and is now
-  cached per guild key (registration still runs every call); each crafter's
-  display name and online state is resolved once per build instead of once per
-  recipe; the crafter sorts no longer build a comparator per recipe; the search
-  text is one `table.concat`; and the Guild tab's counts ask the guild-scope
-  check once per character instead of once per recipe-crafter pair (~37k calls
-  for ~700 characters). Same output, specs unchanged. Location:
-  `TOGProfessionMaster.lua`, `GUI/BrowserTab.lua`, `GUI/GuildTab.lua`.
-- **The perf budgets measure TOGPM, not the machine.** On Windows `os.clock` is
-  wall time (Microsoft's CRT `clock()` "doesn't strictly conform to ISO C"), so
-  one sample includes whatever else the box is doing: across 2026-10-04's runs
-  the same Profit Planner draw read 27 to 1089 ms. `Tests/wowapi` moves from
-  `515873b` to `99111aa` (WoWAPITesting `953768d`: `bit` 5-12x faster, and
-  `wow.bestTime`, inbox 0822420a). Every repeatable budget now gates on the
-  fastest of five runs; `RebuildOnFirstLoad`, which works only on its first call,
-  is timed five times on a fresh copy of the tables it writes. The other login
-  stages mutate the database and still run once. The wire budget times every
-  crafters leaf once and re-times only the worst five times: five passes over
-  every leaf ran the file past the runner's 60 s limit under load. Even best of
-  five cannot beat a machine pinned for the whole run (the Professions draw read
-  402 ms at 100% CPU, 72 ms on a quieter run), so the budgets moved out of the
-  default suite: `Tests/openperf_spec.lua` is now `Tests/perf/openperf.lua`,
-  outside the runner's `*_spec.lua` pattern, and `.writ-suites.json` declares it
-  as its own suite to run on purpose (WoWAPITesting's answer, inbox d53bb661).
-  The same file suppresses `.busted`, which must never be run directly. Location:
-  `Tests/openperf_spec.lua`, `Tests/wowapi`.
-
----
-
-Older versions (v0.0.1 to v1.2.0) are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
+Older versions (v0.0.1 to v1.3.1) are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).

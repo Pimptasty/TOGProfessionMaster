@@ -437,6 +437,98 @@ describe("the detail panel's reagent list", function()
 	end)
 end)
 
+describe("the detail panel's crafting station line", function()
+	local E, tools, realModern, realT
+
+	before_each(function()
+		E = ns.CraftingEngine
+		tools = { [2] = { "Loom", nil, "Blacksmith Hammer", 1, n = 4 } }
+		realModern, realT = E.UsesModernAPI, _G.C_TradeSkillUI
+		local function read(i)
+			local t = tools[i]
+			if t then return unpack(t, 1, t.n) end
+		end
+		_G.GetTradeSkillTools = read
+		_G.GetCraftSpellFocus = function(i)
+			if i == 2 then return "Runed Copper Rod", false end
+		end
+	end)
+
+	after_each(function()
+		_G.GetTradeSkillTools, _G.GetCraftSpellFocus = nil, nil
+		E.UsesModernAPI, _G.C_TradeSkillUI = realModern, realT
+		E._isCraftWindow = false
+	end)
+
+	local function pick(index)
+		env.drawTab(CT)
+		CT._selIndex = index
+		CT:RefreshDetail()
+		assert.equal(index, CT._selIndex)
+	end
+
+	it("names what the recipe needs, red for what is not there", function()
+		pick(2)
+		assert.is_true(CT._dpReq:IsShown())
+		assert.equal("|cffaaaaaaRequires: |r|cffff4040Loom|r, Blacksmith Hammer", CT._dpReq:GetText())
+	end)
+
+	it("is hidden for a recipe that needs no station, and with nothing selected", function()
+		pick(2)
+		CT._selIndex = 3
+		CT:RefreshDetail()
+		assert.is_false(CT._dpReq:IsShown())
+		pick(2)
+		CT._selIndex = nil
+		CT:RefreshDetail()
+		assert.is_false(CT._dpReq:IsShown())
+	end)
+
+	it("turns white when the player walks up to the station", function()
+		pick(2)
+		tools[2] = { "Loom", 1, n = 2 }
+		CT._detailPanel:GetScript("OnUpdate")(CT._detailPanel, 0.6)
+		assert.equal("|cffaaaaaaRequires: |rLoom", CT._dpReq:GetText())
+	end)
+
+	it("adds its height to the panel", function()
+		_G.GetTradeSkillTools = nil
+		RECIPES[2].reagents[3] = { name = "A", need = 1, have = 1 }
+		for i = 4, 9 do RECIPES[2].reagents[i] = { name = "R" .. i, need = 1, have = 1 } end
+		pick(2)
+		local without = CT._detailH
+		_G.GetTradeSkillTools = function() return "Loom", 1 end
+		CT:RefreshDetail()
+		local with = CT._detailH
+		for i = 9, 3, -1 do RECIPES[2].reagents[i] = nil end
+		assert.is_true(with >= without + 17, ("without %s, with %s"):format(without, with))
+	end)
+
+	it("reads the Craft window's own call for Enchanting", function()
+		E._isCraftWindow = true
+		assert.same({ { name = "Runed Copper Rod", met = false } }, E:GetRequirements(2))
+		assert.same({}, E:GetRequirements(3))
+	end)
+
+	it("reads C_TradeSkillUI by recipe id on WoW Forever", function()
+		E.UsesModernAPI = function() return true end
+		local asked
+		_G.C_TradeSkillUI = { GetRecipeRequirements = function(id)
+			asked = id
+			return { { name = "Sewing Machine", type = 0, met = false }, { name = "Scissors", type = 1, met = true } }
+		end }
+		assert.same({ { name = "Sewing Machine", met = false }, { name = "Scissors", met = true } },
+			E:GetRequirements(3915))
+		assert.equal(3915, asked)
+	end)
+
+	it("is empty with no profession open or on a client without the call", function()
+		_G.GetTradeSkillTools = nil
+		assert.same({}, E:GetRequirements(2))
+		assert.same({}, E:GetRequirements(nil))
+	end)
+end)
+
 -- The Enchant button is LibAceGUIWidgets' overlay button (MINOR 48). Offline
 -- nothing runs OnUpdate, so the panel's new rect or strata is handed to it the
 -- way its own watcher would, through its public Sync.

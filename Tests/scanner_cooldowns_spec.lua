@@ -371,15 +371,21 @@ describe("_ProfSuffix", function()
 	end)
 end)
 
-describe("PeerSupportsSubSync", function()
-	it("is false until a peer's payload has announced it", function()
-		S._subsyncPeers = nil
-		assert.is_false(S:PeerSupportsSubSync("Bob-Testrealm") or false)
+describe("ScanSaltShaker expiry jitter", function()
+	local function scanWith(held, duration)
+		local stored = { [15846] = held }
+		_G.C_Container = _G.C_Container or {}
+		_G.C_Container.GetItemCooldown = function() return GetTime(), duration end
+		S:ScanSaltShaker(stored, NOW, 15846)
+		return stored[15846]
+	end
+
+	it("keeps the stored expiry when a rescan lands a second either side", function()
+		assert.equal(NOW + 1001, scanWith(NOW + 1001, 1000))
+		assert.equal(NOW + 999, scanWith(NOW + 999, 1000))
 	end)
 
-	it("is true once the beacon has been seen", function()
-		S._subsyncPeers = { ["Bob-Testrealm"] = true }
-		assert.is_true(S:PeerSupportsSubSync("Bob-Testrealm"))
-		S._subsyncPeers = nil
+	it("takes a genuinely new expiry", function()
+		assert.equal(NOW + 1000, scanWith(NOW + 500, 1000))
 	end)
 end)

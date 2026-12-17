@@ -418,6 +418,150 @@ describe("RecipeGate — never-implemented recipes", function()
 	end)
 end)
 
+describe("RecipeGate -- Current release", function()
+	local savedIdb, savedSources, savedIsForever, released, sources, hasData
+	local PLAIN, NEEDS_UNRELEASED, CRAFTS_UNRELEASED, SCROLL_OUT, SCROLL_TRAINER = 1, 2, 3, 4, 5
+	local NEEDS_INTERMEDIATE, MAKES_INTERMEDIATE, LOOP_A, LOOP_B, NEEDS_LOOP = 6, 7, 8, 9, 10
+	local GATED, INTERMEDIATE, GATED_PRODUCT, GATED_SCROLL = 900, 901, 902, 903
+
+	before_each(function()
+		savedIdb, savedSources, savedIsForever = ns._itemDB, ns.sourceDB, ns.IsForeverClient
+		ns.IsForeverClient = function() return true end
+		released = { [GATED] = false, [GATED_PRODUCT] = false, [GATED_SCROLL] = false }
+		sources, hasData = {}, true
+		ns._itemDB = {
+			IsReady        = function() return false end,
+			HasReleaseData = function() return hasData end,
+			IsItemReleased = function(_, id) return released[id] end,
+			GetSources     = function(_, id) return sources[id] or {} end,
+		}
+		env.resetDb()
+		ns.lib.db.profile.releasedOnly = nil
+		env.setRecipeDB({ [ALCHEMY] = {
+			[PLAIN]              = { reagents = { [10] = 1 }, craftedItemId = 11 },
+			[NEEDS_UNRELEASED]   = { reagents = { [10] = 1, [GATED] = 2 }, craftedItemId = 12 },
+			[CRAFTS_UNRELEASED]  = { reagents = { [10] = 1 }, craftedItemId = GATED_PRODUCT },
+			[SCROLL_OUT]         = { reagents = { [10] = 1 }, craftedItemId = 13, itemId = GATED_SCROLL },
+			[SCROLL_TRAINER]     = { reagents = { [10] = 1 }, craftedItemId = 14, itemId = GATED_SCROLL },
+			[NEEDS_INTERMEDIATE] = { reagents = { [INTERMEDIATE] = 1 }, craftedItemId = 15 },
+			[MAKES_INTERMEDIATE] = { reagents = { [GATED] = 1 }, craftedItemId = INTERMEDIATE },
+			[LOOP_A]             = { reagents = { [21] = 1 }, craftedItemId = 20 },
+			[LOOP_B]             = { reagents = { [20] = 1 }, craftedItemId = 21 },
+			[NEEDS_LOOP]         = { reagents = { [20] = 1 }, craftedItemId = 22 },
+		} })
+		ns.sourceDB = { [ALCHEMY] = { [SCROLL_TRAINER] = { trainer = { 1 } }, [SCROLL_OUT] = { drop = { 1 } } } }
+	end)
+
+	after_each(function()
+		ns._itemDB, ns.sourceDB, ns.IsForeverClient = savedIdb, savedSources, savedIsForever
+		ns.lib.db.profile.releasedOnly = nil
+	end)
+
+	local function shown()
+		local rows = {}
+		for id = 1, 10 do rows[id] = { spellId = id } end
+		local out = {}
+		for _, row in ipairs(ns.RecipeGate:FilterReleased(rows, "spellId", ALCHEMY)) do out[#out + 1] = row.spellId end
+		return out
+	end
+
+	it("hides recipes whose material, product or only scroll is not out, and is on by default", function()
+		assert.is_true(ns.RecipeGate:ReleasedOnly())
+		assert.same({ PLAIN, SCROLL_TRAINER, LOOP_A, LOOP_B, NEEDS_LOOP }, shown())
+	end)
+
+	it("keeps a crafted material that also has a known place it comes from", function()
+		sources[INTERMEDIATE] = { { instance = "Somewhere" } }
+		assert.is_true(ns.RecipeGate:IsReleased(ALCHEMY, NEEDS_INTERMEDIATE))
+	end)
+
+	it("shows everything once switched off, and remembers it", function()
+		ns.RecipeGate:SetReleasedOnly(false)
+		assert.is_false(ns.lib.db.profile.releasedOnly)
+		assert.equal(10, #shown())
+		ns.RecipeGate:SetReleasedOnly(true)
+		assert.equal(5, #shown())
+	end)
+
+	it("always shows a recipe somebody already knows", function()
+		ns:GetGuildDb().recipes[ALCHEMY] = { [NEEDS_UNRELEASED] = { crafters = { [ME] = true } },
+			[SCROLL_OUT] = { crafters = {} } }
+		assert.same({ PLAIN, NEEDS_UNRELEASED, SCROLL_TRAINER, LOOP_A, LOOP_B, NEEDS_LOOP }, shown())
+	end)
+
+	it("recognises a known recipe stored under its crafted item or carrying its spell id", function()
+		ns:GetGuildDb().recipes[ALCHEMY] = {
+			[12]  = { crafters = { [ME] = true } },
+			[777] = { spellId = CRAFTS_UNRELEASED, crafters = { [ME] = true } },
+			[13]  = { crafters = {} },
+		}
+		assert.same({ PLAIN, NEEDS_UNRELEASED, CRAFTS_UNRELEASED, SCROLL_TRAINER, LOOP_A, LOOP_B, NEEDS_LOOP }, shown())
+	end)
+
+	it("does not read a spell-id key as a crafted item id", function()
+		ns.recipeDB[ALCHEMY][NEEDS_UNRELEASED].craftedItemId = PLAIN
+		ns:GetGuildDb().recipes[ALCHEMY] = { [PLAIN] = { crafters = { [ME] = true } } }
+		assert.same({ PLAIN, SCROLL_TRAINER, LOOP_A, LOOP_B, NEEDS_LOOP }, shown())
+	end)
+
+	it("does not count a recipe this game version lacks as a way to make a material", function()
+		local row = { reagents = { [10] = 1 }, craftedItemId = INTERMEDIATE }
+		ns.recipeDB[ALCHEMY][11] = row
+		assert.is_true(ns.RecipeGate:IsReleased(ALCHEMY, NEEDS_INTERMEDIATE))
+		row.season = 1
+		env.setRecipeDB({ [ALCHEMY] = ns.recipeDB[ALCHEMY] })
+		assert.is_false(ns.RecipeGate:IsReleased(ALCHEMY, NEEDS_INTERMEDIATE))
+	end)
+
+	it("says how many rows it hid", function()
+		local rows = { { spellId = PLAIN }, { spellId = NEEDS_UNRELEASED } }
+		assert.equal(1, (select(2, ns.RecipeGate:FilterReleased(rows, "spellId", ALCHEMY))))
+		ns.RecipeGate:SetReleasedOnly(false)
+		assert.equal(0, (select(2, ns.RecipeGate:FilterReleased(rows, "spellId", ALCHEMY))))
+	end)
+
+	it("hides nothing without release data, an ItemDB, or an ItemDB that has the question", function()
+		hasData = false
+		assert.is_false(ns.RecipeGate:ReleasedOnly())
+		assert.equal(10, #shown())
+		ns._itemDB = {}
+		assert.equal(10, #shown())
+		ns._itemDB = false
+		assert.equal(10, #shown())
+		assert.is_true(ns.RecipeGate:IsReleased(ALCHEMY, NEEDS_UNRELEASED))
+	end)
+
+	it("treats a recipe missing from the recipe data as released", function()
+		assert.is_true(ns.RecipeGate:IsReleased(ALCHEMY, 12345))
+		assert.is_true(ns.RecipeGate:IsReleased(99999, PLAIN))
+	end)
+
+	it("filters the Missing Recipes rows and leaves the export alone", function()
+		ns.isVanilla, ns.isTBC = false, true
+		ns:GetGuildDb().skills[ME] = { [ALCHEMY] = { skillRank = 300, skillMax = 300 } }
+		local saved = { MR._scope, MR._charKey, MR._includeTrainer, MR._canLearnOnly, MR._showAll }
+		MR._scope, MR._charKey, MR._includeTrainer, MR._canLearnOnly, MR._showAll = "char", ME, true, false, false
+		local full, rows = MR._BuildMissingList(ME, ALCHEMY, true, false, false, "char"), MR:BuildFor(ALCHEMY)
+		MR._scope, MR._charKey, MR._includeTrainer, MR._canLearnOnly, MR._showAll = unpack(saved, 1, 5)
+		assert.equal(10, #full)
+		assert.equal(5, #rows)
+	end)
+
+	it("adds the toolbar box only where there is release data, bound to the one shared switch", function()
+		local GUI = env.aceGUI()
+		local toolbar, changed = GUI:Create("SimpleGroup"), 0
+		local slot, rec = ns.GUI.ToolbarReleasedOnly({}, toolbar, function() changed = changed + 1 end)
+		assert.is_truthy(slot)
+		assert.is_true(rec.opts.get())
+		rec.opts.set(false)
+		assert.equal(1, changed)
+		assert.is_false(ns.RecipeGate:ReleasedOnly())
+		hasData = false
+		assert.is_nil(ns.GUI.ToolbarReleasedOnly({}, toolbar, function() end))
+		GUI:Release(toolbar)
+	end)
+end)
+
 -- The Missing Recipes tab end-to-end, because that is where the leak was seen.
 describe("Missing Recipes applies the shared gate", function()
 	it("does not offer Netherweave bandages to an Era First Aid character", function()

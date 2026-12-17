@@ -30,8 +30,14 @@ local NOW = 1000000
 -- HashManager, and faking those hashes would let a convergence bug pass.
 local function recorder()
 	local real = env.deltaSync()
-	local r = { requests = {}, completed = {} }
-	r.RequestData = function(_, peer, req) r.requests[#r.requests + 1] = { peer = peer, req = req } end
+	local r = { requests = {}, completed = {}, casts = {} }
+	r.RequestData = function(_, peer, req)
+		r.requests[#r.requests + 1] = { peer = peer, req = real:DeserializeBaseline(real:SerializeBaseline(req)) }
+	end
+	r.BroadcastData = function(_, payload)
+		r.casts[#r.casts + 1] = payload
+		return true, 200
+	end
 	r.p2p = { OnItemCompleted = function(_, key, peer)
 		r.completed[#r.completed + 1] = { key = key, peer = peer }
 	end }
@@ -49,13 +55,6 @@ setup(function()
 	S  = env.loadModule("Scanner.lua").Scanner
 end)
 
--- LOCAL, and declared before the before_each that calls it. It was a global
--- function until 2026-10-04, which kept this file's Scanner copy (and through
--- it a LibGuildRoster instance) reachable from _G for the rest of the run.
-local function subsyncReset()
-	S._subsyncPeers = nil
-end
-
 before_each(function()
 	env.install()
 	env.serverTime = NOW
@@ -65,7 +64,8 @@ before_each(function()
 	DS = recorder()
 	S.DS = DS
 	S.GuildRoster = ns.Scanner and ns.Scanner.GuildRoster
-	subsyncReset()
+	S:ForgetPlayerPulls()
+	S._lastLeafBroadcast, S._lastSubhashBroadcast = nil, nil
 end)
 
 describe("BuildLeafPayload — cooldowns", function()
@@ -104,9 +104,9 @@ describe("BuildLeafPayload — cooldowns", function()
 		assert.is_nil(leaf.data[999])
 	end)
 
-	it("carries the presence beacon so peers know we speak drill-down", function()
+	it("sends no presence beacon, which makes a released client send a request DeltaSync strips", function()
 		gdb.cooldowns[OWNER] = { [17187] = NOW + 60 }
-		assert.equal(1, S:BuildLeafPayload("cooldown:" .. OWNER).subsync)
+		assert.is_nil(S:BuildLeafPayload("cooldown:" .. OWNER).subsync)
 	end)
 end)
 
@@ -226,11 +226,6 @@ describe("OnGuildDataReceived — gates", function()
 		assert.is_nil(gdb.cooldowns[OWNER])
 	end)
 
-	it("records a peer as drill-down capable from its beacon", function()
-		S:OnGuildDataReceived("Bob", { charKey = OWNER, subsync = 1, leaves = {} })
-		assert.is_true(S._subsyncPeers[OWNER])
-	end)
-
 	it("merges incoming scan times, newest wins", function()
 		gdb.lastScan[OWNER] = { cooldowns = 500 }
 		S:OnGuildDataReceived("Bob", {
@@ -240,6 +235,82 @@ describe("OnGuildDataReceived — gates", function()
 		})
 		assert.equal(500, gdb.lastScan[OWNER].cooldowns)   -- ours was newer
 		assert.equal(900, gdb.lastScan[OWNER].skills)
+	end)
+
+	it("still merges a released client's payload that carries the retired subsync marker", function()
+		S:OnGuildDataReceived("Bob", {
+			charKey = OWNER,
+			subsync = 1,
+			leaves = { ["cooldown:" .. OWNER] = { data = { [17187] = NOW + 60 }, abs = 1, hash = 1, updatedAt = 9 } },
+		})
+		assert.equal(NOW + 60, gdb.cooldowns[OWNER][17187])
+		assert.equal(0, #DS.requests)
+	end)
+
+	it("skips a leaf whose key is not text and still merges the good one beside it", function()
+		S:OnGuildDataReceived("Bob", {
+			charKey = OWNER,
+			leaves = {
+				[1] = { data = {}, hash = 1, updatedAt = 9 },
+				["cooldown:" .. OWNER] = { data = { [17187] = NOW + 60 }, abs = 1, hash = 1, updatedAt = 9 },
+			},
+		})
+		assert.equal(NOW + 60, gdb.cooldowns[OWNER][17187])
+	end)
+
+	it("reads a ride-along skill rank that arrives as text, and treats a garbled one as zero", function()
+		gdb.skills[OWNER] = { [ALCHEMY] = { skillRank = 100, skillMax = 150 } }
+		local function deliver(rank, max)
+			S:OnGuildDataReceived("Bob", {
+				charKey = OWNER,
+				leaves = { ["crafters:" .. ALCHEMY] = { data = { [2330] = { [OWNER] = true } }, hash = 1, updatedAt = 9 } },
+				skills = { [ALCHEMY] = { [OWNER] = { skillRank = rank, skillMax = max } } },
+			})
+		end
+		deliver("250", "300")
+		assert.same({ skillRank = 250, skillMax = 300 }, gdb.skills[OWNER][ALCHEMY])
+		deliver({}, {})
+		assert.same({ skillRank = 250, skillMax = 300 }, gdb.skills[OWNER][ALCHEMY])
+	end)
+
+	it("skips a sub-hash whose key is not text and still asks for the good one beside it", function()
+		S:OnGuildDataReceived("Bob", {
+			charKey = OWNER, type = "subhashes", parent = "guild:cooldowns",
+			subhashes = {
+				[1] = { hash = 2, updatedAt = 10 },
+				["cooldown:" .. OWNER] = { hash = 2, updatedAt = 10 },
+			},
+		})
+		assert.equal(1, #DS.requests)
+		assert.equal(1, #DS.requests[1].req.keys)
+		assert.equal("cooldown:" .. OWNER, DS.requests[1].req.keys[1])
+	end)
+
+	it("ignores a per-player list whose profession is not a number", function()
+		local list = {
+			charKey = OWNER, type = "crafter-hashes", profId = { ALCHEMY },
+			players = { [OWNER] = { h = 999999, ts = 100 } },
+		}
+		S:OnGuildDataReceived("Bob", list)
+		assert.equal(0, #DS.requests)
+		assert.equal(0, #DS.completed)
+		assert.is_nil(S._playerPulls)
+		list.profId = ALCHEMY
+		S:OnGuildDataReceived("Bob", list)
+		assert.equal(1, #DS.requests)
+		assert.equal(1, #DS.completed)
+		assert.is_table(S._playerPulls)
+	end)
+
+	it("reads a per-player list whose profession arrives as text", function()
+		S:OnGuildDataReceived("Bob", {
+			charKey = OWNER, type = "crafter-hashes", profId = tostring(ALCHEMY),
+			players = { [OWNER] = { h = 999999, ts = 100 } },
+		})
+		assert.equal(1, #DS.requests)
+		assert.equal("crafters:" .. ALCHEMY, DS.requests[1].req.parent)
+		assert.is_table(S._playerPulls[ALCHEMY][OWNER])
+		assert.is_nil(S._playerPulls[tostring(ALCHEMY)])
 	end)
 end)
 
@@ -355,7 +426,8 @@ describe("OnGuildDataReceived — subhashes diff", function()
 			["cooldown:B"] = { hash = 2, updatedAt = 10 },   -- new to us
 		})
 		assert.equal(1, #DS.requests)
-		assert.same({ "cooldown:B" }, DS.requests[1].req.keys)
+		assert.equal("leaf-data", DS.requests[1].req.type)
+		assert.same({ "cooldown:B", stamps = { ["cooldown:B"] = -1 } }, DS.requests[1].req.keys)
 	end)
 
 	it("stamps -1 for a cooldown we hold NO data for", function()
@@ -363,14 +435,14 @@ describe("OnGuildDataReceived — subhashes diff", function()
 		-- is current, so it stays silent and we never receive the data.
 		gdb.hashes["cooldown:B"] = { hash = 7, updatedAt = 5000, abs = true }
 		subhashes({ ["cooldown:B"] = { hash = 9, updatedAt = 10 } })
-		assert.equal(-1, DS.requests[1].req.stamps["cooldown:B"])
+		assert.equal(-1, DS.requests[1].req.keys.stamps["cooldown:B"])
 	end)
 
 	it("stamps our own updatedAt when we DO hold an authoritative copy", function()
 		gdb.cooldowns.B = { [17187] = NOW }
 		gdb.hashes["cooldown:B"] = { hash = 7, updatedAt = 5000, abs = true }
 		subhashes({ ["cooldown:B"] = { hash = 9, updatedAt = 9000 } })
-		assert.equal(5000, DS.requests[1].req.stamps["cooldown:B"])
+		assert.equal(5000, DS.requests[1].req.keys.stamps["cooldown:B"])
 	end)
 
 	it("does not chase a cooldown copy that is no newer than ours", function()
@@ -425,19 +497,96 @@ describe("OnGuildDataReceived — player subhashes", function()
 	it("pulls the differing players, newest scan first", function()
 		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = ns:GetCurrentGuildTag() } } }
 		S:OnGuildDataReceived("Bob", {
-			charKey = OWNER, type = "player-subhashes", profId = ALCHEMY,
+			charKey = OWNER, type = "crafter-hashes", profId = ALCHEMY,
 			players = {
 				[OWNER]            = { h = 999999, ts = 100 },   -- differs
 				["Late-Testrealm"] = { h = 888888, ts = 900 },   -- differs, newer
 			},
 		})
 		assert.equal(1, #DS.requests)
-		assert.same({ "Late-Testrealm", OWNER }, DS.requests[1].req.players)
+		assert.same({ "Late-Testrealm", OWNER }, DS.requests[1].req.keys)
+		assert.equal("player-leaf", DS.requests[1].req.type)
+		assert.equal("crafters:" .. ALCHEMY, DS.requests[1].req.parent)
+	end)
+
+	local function offerBob(hash)
+		S:OnGuildDataReceived("Bob", {
+			charKey = OWNER, type = "crafter-hashes", profId = ALCHEMY,
+			players = { [OWNER] = { h = hash or 999999, ts = 100 } },
+		})
+	end
+
+	it("asks again for a player whose recipes never arrived, after three minutes", function()
+		offerBob()
+		env.serverTime = NOW + 179
+		offerBob()
+		assert.equal(1, #DS.requests)
+		env.serverTime = NOW + 180
+		offerBob()
+		assert.equal(2, #DS.requests)
+	end)
+
+	it("waits half an hour when they arrived and the two copies still differ", function()
+		offerBob()
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["crafters:" .. ALCHEMY] = { data = { [999999] = { [OWNER] = true } }, hash = 1, updatedAt = 1 },
+		} })
+		env.serverTime = NOW + 1799
+		offerBob()
+		assert.equal(1, #DS.requests)
+		env.serverTime = NOW + 1800
+		offerBob()
+		assert.equal(2, #DS.requests)
+	end)
+
+	it("asks at once when the player has changed, or after the pulls are forgotten", function()
+		offerBob()
+		offerBob(777777)
+		assert.equal(2, #DS.requests)
+		S:ForgetPlayerPulls()
+		offerBob(777777)
+		assert.equal(3, #DS.requests)
+	end)
+
+	it("asks at once for a refused player when their newer profession list arrives", function()
+		gdb.skills[OWNER]   = { [182] = { skillRank = 1, skillMax = 75 } }
+		gdb.lastScan[OWNER] = { professions = 100 }
+		gdb.hashes["professions:" .. OWNER] = { hash = 1, updatedAt = 100 }
+		local leaf = { ["crafters:" .. ALCHEMY] = {
+			data = { [2330] = { [OWNER] = ns:GetCurrentGuildTag() } }, hash = 1, updatedAt = 1,
+		} }
+		offerBob()
+		S:OnGuildDataReceived("Bob", { charKey = "Relay-Testrealm", leaves = leaf })
+		local row = gdb.recipes[ALCHEMY] and gdb.recipes[ALCHEMY][2330]
+		assert.is_nil(row and row.crafters[OWNER])
+		offerBob()
+		assert.equal(1, #DS.requests)
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["professions:" .. OWNER] = {
+			data = { ["171"] = { r = 5, m = 75 } }, hash = 2, updatedAt = 200,
+		} } })
+		offerBob()
+		assert.equal(2, #DS.requests)
+		S:OnGuildDataReceived("Bob", { charKey = "Relay-Testrealm", leaves = leaf })
+		assert.equal(ns:GetCurrentGuildTag(), gdb.recipes[ALCHEMY][2330].crafters[OWNER])
+	end)
+
+	it("keeps waiting when the newer profession list only raises a skill level", function()
+		gdb.skills[OWNER]   = { [ALCHEMY] = { skillRank = 5, skillMax = 75 } }
+		gdb.lastScan[OWNER] = { professions = 100 }
+		gdb.hashes["professions:" .. OWNER] = { hash = 1, updatedAt = 100 }
+		offerBob()
+		assert.equal(1, #DS.requests)
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["professions:" .. OWNER] = {
+			data = { ["171"] = { r = 6, m = 75 } }, hash = 2, updatedAt = 200,
+		} } })
+		assert.equal(6, gdb.skills[OWNER][ALCHEMY].skillRank)
+		offerBob()
+		assert.equal(1, #DS.requests)
 	end)
 
 	it("completes the profession's parent session", function()
 		S:OnGuildDataReceived("Bob", {
-			charKey = OWNER, type = "player-subhashes", profId = ALCHEMY, players = {},
+			charKey = OWNER, type = "crafter-hashes", profId = ALCHEMY, players = {},
 		})
 		assert.equal("crafters:" .. ALCHEMY, DS.completed[1].key)
 	end)
@@ -451,10 +600,117 @@ describe("OnGuildDataReceived — player subhashes", function()
 		env.roster({ { name = "Testchar", isOnline = true } })
 		S.GuildRoster = ns.Scanner.GuildRoster
 		S:OnGuildDataReceived("Bob", {
-			charKey = OWNER, type = "player-subhashes", profId = ALCHEMY,
+			charKey = OWNER, type = "crafter-hashes", profId = ALCHEMY,
 			players = { [OWNER] = { h = 999999, ts = 100 } },
 		})
 		assert.equal(0, #DS.requests)
+	end)
+end)
+
+describe("requests over the real DeltaSync wire format", function()
+	local KEY = "crafters:" .. ALCHEMY
+	local TAG
+	local function wire() return DS.requests[#DS.requests].req end
+
+	before_each(function()
+		TAG = ns:GetCurrentGuildTag()
+		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = TAG, [ME] = TAG } } }
+		gdb.cooldowns[OWNER] = { [17187] = NOW + 60 }
+		gdb.hashes["cooldown:" .. OWNER] = { hash = 111, updatedAt = 50, abs = true }
+	end)
+
+	it("a crafters offer is answered with the per-player list", function()
+		S:RequestOffered(KEY, "Bob")
+		assert.same({ KEY, perPlayer = 1 }, wire().keys)
+		S:ServeLeaves(wire().keys)
+		assert.equal(1, #DS.casts)
+		assert.equal("crafter-hashes", DS.casts[1].type)
+	end)
+
+	it("a released client's plain crafters request still gets the whole list", function()
+		S:ServeLeaves({ KEY })
+		assert.same({ [OWNER] = TAG, [ME] = TAG }, DS.casts[1].leaves[KEY].data[2330])
+	end)
+
+	it("a player pull is answered with only those players", function()
+		S:OnGuildDataReceived("Bob", {
+			charKey = OWNER, type = "crafter-hashes", profId = ALCHEMY,
+			players = { [OWNER] = { h = 1, ts = 1 } },
+		})
+		S:ServePlayers(wire().parent, wire().keys)
+		assert.equal(1, #DS.casts)
+		assert.same({ [OWNER] = TAG }, DS.casts[1].leaves[KEY].data[2330])
+	end)
+
+	it("answering a player pull leaves our own request for that profession open", function()
+		S:ServePlayers(KEY, { OWNER })
+		assert.equal(1, #DS.casts)
+		assert.equal(0, #DS.completed)
+		S:ServeLeaves({ KEY })
+		assert.equal(2, #DS.casts)
+		assert.equal(KEY, DS.completed[1].key)
+	end)
+
+	it("a one-player reply to somebody else leaves our own request open, a whole list closes it", function()
+		S:ServePlayers(KEY, { OWNER })
+		local reply = DS.casts[1]
+		reply.charKey = OWNER
+		S:OnGuildDataReceived("Bob", reply)
+		assert.equal(0, #DS.completed)
+		S:ServeLeaves({ KEY })
+		local whole = DS.casts[2]
+		whole.charKey = OWNER
+		assert.is_nil(whole.scoped)
+		S:OnGuildDataReceived("Bob", whole)
+		assert.equal(2, #DS.completed)
+		assert.same({ key = KEY, peer = "Bob" }, DS.completed[2])
+	end)
+
+	it("ignores a player pull for anything but a profession", function()
+		S:ServePlayers("cooldown:" .. OWNER, { OWNER })
+		S:ServePlayers(nil, { OWNER })
+		S:ServePlayers(KEY, { 42 })
+		assert.equal(0, #DS.casts)
+	end)
+
+	it("a roll-up offer carries our buckets", function()
+		S:RequestOffered("guild:cooldowns", "Bob")
+		assert.equal("subhashes", wire().type)
+		assert.equal("guild:cooldowns", wire().parent)
+		assert.same(ns.HashManager:GetBuckets(gdb, "guild:cooldowns"), wire().keys)
+	end)
+
+	it("a single-leaf offer asks for that leaf, and an unknown one asks for nothing", function()
+		S:RequestOffered("cooldown:" .. OWNER, "Bob")
+		assert.same({ "cooldown:" .. OWNER }, wire().keys)
+		S:RequestOffered("guild:bananas", "Bob")
+		assert.equal(1, #DS.requests)
+	end)
+
+	it("asks nothing of a peer who has gone offline", function()
+		env.roster({ { name = "Testchar", isOnline = true } })
+		S.GuildRoster = ns.Scanner.GuildRoster
+		S:RequestOffered(KEY, "Bob")
+		assert.equal(0, #DS.requests)
+	end)
+
+	it("serves a cooldown only to a requester whose copy is older", function()
+		local leaf = "cooldown:" .. OWNER
+		S:ServeLeaves({ leaf, stamps = { [leaf] = 50 } })
+		assert.equal(0, #DS.casts)
+		S:ServeLeaves({ leaf, stamps = { [leaf] = 49 } })
+		assert.equal(1, #DS.casts)
+	end)
+
+	it("holds one player's repeat even when another player's recipes changed", function()
+		S:ServePlayers(KEY, { OWNER })
+		gdb.recipes[ALCHEMY][2331] = { crafters = { [ME] = TAG } }
+		gdb.hashes[KEY] = { hash = 5, updatedAt = 5 }
+		S:ServePlayers(KEY, { OWNER })
+		assert.equal(1, #DS.casts)
+		gdb.recipes[ALCHEMY][2331].crafters[OWNER] = TAG
+		S:ServePlayers(KEY, { OWNER })
+		assert.equal(2, #DS.casts)
 	end)
 end)
 

@@ -90,6 +90,8 @@
         "GetCraftNumReagents",
         "GetCraftReagentInfo",
         "GetCraftReagentItemLink",
+        "GetTradeSkillTools",
+        "GetCraftSpellFocus",
         "IsTradeSkillLinked",
         "ExpandTradeSkillSubClass",
         "CollapseTradeSkillSubClass",

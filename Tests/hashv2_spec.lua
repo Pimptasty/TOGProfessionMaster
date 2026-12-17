@@ -215,8 +215,8 @@ describe("comparison picks the highest revision both ends advertise", function()
 	end)
 
 	it("two updated peers compare on revision 2", function()
-		-- V1 agrees but V2 differs — a real difference revision 1 cannot see.
-		assert.same({ "cooldown:X" }, subhashes({ hash = 100, hashV2 = 999, updatedAt = 20 }))
+		assert.same({ "cooldown:X", stamps = { ["cooldown:X"] = 10 } },
+			subhashes({ hash = 100, hashV2 = 999, updatedAt = 20 }))
 	end)
 
 	it("and stay silent when revision 2 agrees", function()
@@ -226,7 +226,8 @@ describe("comparison picks the highest revision both ends advertise", function()
 	end)
 
 	it("falls back to revision 1 against a peer that sends no V2", function()
-		assert.same({ "cooldown:X" }, subhashes({ hash = 999, updatedAt = 20 }))
+		assert.same({ "cooldown:X", stamps = { ["cooldown:X"] = 10 } },
+			subhashes({ hash = 999, updatedAt = 20 }))
 		assert.same({}, subhashes({ hash = 100, updatedAt = 20 }))
 	end)
 

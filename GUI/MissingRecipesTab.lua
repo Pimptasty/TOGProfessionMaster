@@ -850,14 +850,17 @@ local function ProfessionsFor(charKey)
     return GetProfessionsForCharacter(charKey)
 end
 
--- The rows for the tab's current selection and one profession.
 function MissingRecipesTab:BuildFor(profId)
-    if self._scope ~= "guild" then
-        if self._charKey == ALL_CHARS then return CombinedMissingList(profId, self._includeTrainer) end
-        if IsShared(self._charKey) then return SharedMissingList(self._charKey, profId) end
+    local rows
+    if self._scope ~= "guild" and self._charKey == ALL_CHARS then
+        rows = CombinedMissingList(profId, self._includeTrainer)
+    elseif self._scope ~= "guild" and IsShared(self._charKey) then
+        rows = SharedMissingList(self._charKey, profId)
+    else
+        rows = BuildMissingList(self._charKey, profId, self._includeTrainer,
+                                self._canLearnOnly, self._showAll, self._scope)
     end
-    return BuildMissingList(self._charKey, profId, self._includeTrainer,
-                            self._canLearnOnly, self._showAll, self._scope)
+    return addon.RecipeGate:FilterReleased(rows, "spellId", profId)
 end
 
 -- The share window (addon.GUI.ShareDialog, shared with the Recipes tab).
@@ -1177,8 +1180,8 @@ function MissingRecipesTab:DrawScope(container)
     if ownChar then
         filterBox("showAll", "_showAll", 110, "MissingShowAll", "MissingShowAllDesc")
     end
-    -- "Vendor only" -- every view: it narrows to scrolls to go and buy.
     filterBox("vendorOnly", "_vendorOnly", 120, "MissingVendorOnly", "MissingVendorOnlyDesc")
+    addon.GUI.ToolbarReleasedOnly(self, toolbar, function() self:RefreshList() end)
 
     -- ---- Result section ----------------------------------------------------
     -- Takes the rest of the tab's height. It holds either a hint label or the
@@ -2048,6 +2051,7 @@ function MissingRecipesTab:FillList()
     end
 
     local fullList
+    local unreleased = 0
     if self._profId == "all" then
         -- Aggregate every profession in the current scope into one list, tagging
         -- each entry with its profId/name so the row can show a [Profession]
@@ -2059,8 +2063,9 @@ function MissingRecipesTab:FillList()
         fullList = {}
         for _, pid in ipairs(profIds) do
             if addon.recipeDB and addon.recipeDB[pid] then
-                local sub   = self:BuildFor(pid)
+                local sub, hidden = self:BuildFor(pid)
                 local pname = addon.PROF_NAMES[pid] or tostring(pid)
+                unreleased = unreleased + hidden
                 for _, e in ipairs(sub) do
                     e.profId   = pid
                     e.profName = pname
@@ -2076,7 +2081,7 @@ function MissingRecipesTab:FillList()
             section:AddChild(lbl)
             return
         end
-        fullList = self:BuildFor(self._profId)
+        fullList, unreleased = self:BuildFor(self._profId)
     end
 
     -- Apply search filter using GetItemInfo — its first return IS the item
@@ -2128,7 +2133,8 @@ function MissingRecipesTab:FillList()
     if #list == 0 then
         local empty = AceGUI:Create("InteractiveLabel")
         local msg = (self._scope == "guild") and L["MissingGuildNoneFound"] or L["MissingNoneFound"]
-        empty:SetText("|c" .. brand .. msg .. "|r")
+        local allHidden = #fullList == 0 and unreleased > 0
+        empty:SetText(allHidden and L["AllUnreleased"] or "|c" .. brand .. msg .. "|r")
         empty:SetFullWidth(true)
         section:AddChild(empty)
         return

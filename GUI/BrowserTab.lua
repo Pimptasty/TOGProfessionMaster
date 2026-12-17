@@ -1015,6 +1015,8 @@ function BrowserTab:Draw(container)
                 .. "still needs to cover."),
     })
 
+    addon.GUI.ToolbarReleasedOnly(self, toolbar, function() self:RefreshList() end)
+
     -- Copy the shopping list to another account or a friend, or paste one in.
     -- On the toolbar rather than the list's own section, because that section
     -- only exists while the list has something on it, and an empty list is
@@ -1887,13 +1889,16 @@ function BrowserTab:FillList()
     local crafter = self:FocusedCrafter()
     local recipes = FilterTiers(crafter and self:FilterByCrafter(full, crafter)
                                 or FilterList(full, self._searchText), self._selectedTiers)
+    local unreleased
+    recipes, unreleased = addon.RecipeGate:FilterReleased(recipes, "id")
     local _crafters = 0
     for _, e in ipairs(full) do _crafters = _crafters + (e.crafters and #e.crafters or 0) end
     addon:DebugPrint("BrowserTab:FillList — prof=", self._selectedProfId,
         "fullList=", #full, "afterSearch=", #recipes, "totalCrafters=", _crafters)
     if #recipes == 0 then
         local lbl = AceGUI:Create("Label")
-        lbl:SetText(self._searchText ~= "" and L["NoMatchingRecipes"] or L["NoDataYet"])
+        lbl:SetText(unreleased > 0 and L["AllUnreleased"]
+            or self._searchText ~= "" and L["NoMatchingRecipes"] or L["NoDataYet"])
         lbl:SetFullWidth(true)
         section:AddChild(lbl)
         return

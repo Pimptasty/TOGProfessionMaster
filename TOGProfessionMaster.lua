@@ -579,6 +579,7 @@ local SETTINGS_DEFAULTS = {
         -- The setting stays, for anyone who wants to hide unreleased content
         -- deliberately; it is now opt-in rather than opt-out.
         tbcAnniversaryPhase = 4,
+        releasedOnly = true,
 
         -- UI Language Override. "auto" = follow the WoW client's GetLocale().
         -- Other values map to a locale code in addon.Locales (populated by

@@ -217,6 +217,30 @@ describe("item tooltip: one toggle per line", function()
 		assert.is_false(opt("tooltipShowIds").get())
 	end)
 
+	it("offers a 5 to 25 slider for the crafter name limit, 10 by default", function()
+		local o = opt("tooltipMaxCrafters")
+		assert.equal("range", o.type)
+		assert.equal(5, o.min)
+		assert.equal(25, o.max)
+		assert.equal(1, o.step)
+		ns.lib.db.profile.tooltipMaxCrafters = nil
+		assert.equal(10, o.get())
+		local defaults = ns.SETTINGS_DEFAULTS or ns.lib.db.defaults.profile
+		assert.equal(ns.Tooltip.MAX_CRAFTERS_DEFAULT, defaults.tooltipMaxCrafters)
+		o.set(nil, 17)
+		assert.equal(17, ns.lib.db.profile.tooltipMaxCrafters)
+		assert.equal(17, o.get())
+		ns.lib.db.profile.tooltipMaxCrafters = nil
+	end)
+
+	it("greys out the crafter name limit while crafters are off", function()
+		local o = opt("tooltipMaxCrafters")
+		ns.lib.db.profile.tooltipShowCrafters = false
+		assert.is_true(o.disabled())
+		ns.lib.db.profile.tooltipShowCrafters = nil
+		assert.is_false(o.disabled())
+	end)
+
 	it("greys out the recipe parts only while recipe details are Never", function()
 		ns.lib.db.profile.tooltipRecipeDetails = "never"
 		for key in pairs(RECIPE_PARTS) do assert.is_true(opt(key).disabled(), key) end

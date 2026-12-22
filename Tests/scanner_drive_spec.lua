@@ -123,6 +123,107 @@ describe("the craft window (Enchanting on Vanilla/TBC)", function()
 	end)
 end)
 
+describe("scans with a sync host running", function()
+	after_each(function()
+		S.DS = nil
+	end)
+
+	it("re-hashes the profession a trade-skill scan wrote", function()
+		S.DS = env.deltaSync()
+		S:ScanTradeSkillInto(ME)
+		assert.is_table(gdb.hashes["crafters:" .. ALCHEMY])
+	end)
+
+	it("re-hashes the profession a craft-window scan wrote", function()
+		env.tradeSkillSession("Enchanting", RECIPES)
+		S.DS = env.deltaSync()
+		S:ScanCraftSkillInto(ME)
+		assert.is_table(gdb.hashes["crafters:333"])
+	end)
+
+	it("records nothing for a craft window it cannot name", function()
+		env.tradeSkillSession("Basket Weaving", RECIPES)
+		S:ScanCraftSkillInto(ME)
+		assert.is_nil(gdb.skills[ME])
+		env.tradeSkillSession("Enchanting", RECIPES)
+		S:ScanCraftSkillInto(ME)
+		assert.is_table(gdb.skills[ME])
+	end)
+end)
+
+describe("profession window events", function()
+	local calls, inCombat, saved
+
+	local function stubScanner(names)
+		for _, name in ipairs(names) do
+			saved[name] = S[name]
+			S[name] = function(_, arg) calls[#calls + 1] = arg and (name .. ":" .. tostring(arg)) or name end
+		end
+	end
+
+	before_each(function()
+		calls, inCombat, saved = {}, false, {}
+		_G.UnitAffectingCombat = function() return inCombat end
+		stubScanner({ "ScanTradeSkillInto", "ScanModernTradeSkillInto", "ScanCraftSkillInto",
+			"ScanCooldowns", "DetectSpecializations", "ScheduleBroadcast" })
+	end)
+
+	after_each(function()
+		for name, fn in pairs(saved) do S[name] = fn end
+	end)
+
+	it("scans the craft window, cooldowns and broadcasts out of combat", function()
+		S:OnCraftEvent()
+		assert.same({ "ScanCraftSkillInto:" .. ME, "ScanCooldowns", "ScheduleBroadcast" }, calls)
+	end)
+
+	it("leaves the craft window alone in combat", function()
+		inCombat = true
+		S:OnCraftEvent()
+		S:OnTradeSkillEvent()
+		assert.same({}, calls)
+	end)
+
+	describe("on WoW Forever", function()
+		local linked, npc, realModern
+
+		before_each(function()
+			linked, npc = false, false
+			realModern = ns.HasModernTradeSkillAPI
+			ns.HasModernTradeSkillAPI = function() return true end
+			_G.C_TradeSkillUI = {
+				IsTradeSkillLinked = function() return linked end,
+				IsNPCCrafting      = function() return npc end,
+			}
+		end)
+
+		after_each(function()
+			ns.HasModernTradeSkillAPI = realModern
+			_G.C_TradeSkillUI = nil
+		end)
+
+		it("scans the player's own window", function()
+			S:OnTradeSkillEvent()
+			assert.same({ "ScanModernTradeSkillInto:" .. ME, "ScanCooldowns", "DetectSpecializations",
+				"ScheduleBroadcast" }, calls)
+		end)
+
+		it("ignores someone else's linked window and an NPC's crafting window", function()
+			linked = true
+			S:OnTradeSkillEvent()
+			linked, npc = false, true
+			S:OnTradeSkillEvent()
+			assert.same({}, calls)
+		end)
+
+		it("scans when the client cannot say whether the window is linked", function()
+			_G.C_TradeSkillUI = {}
+			S:OnTradeSkillEvent()
+			assert.equal("ScanModernTradeSkillInto:" .. ME, calls[1])
+		end)
+	end)
+end)
+
 describe("gathering professions", function()
 	it("records a gathering skill that has no craft window", function()
 		-- Herbalism has no recipes, so the skill line is the only signal it

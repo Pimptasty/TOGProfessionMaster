@@ -235,20 +235,3 @@ describe("BackfillBogusRecipeNames", function()
 	end)
 end)
 
-describe("MergeRecipeMetaIntoGdb", function()
-	it("ignores a malformed payload", function()
-		local ok = pcall(function() S:MergeRecipeMetaIntoGdb(gdb, ALCHEMY, "nope") end)
-		assert.is_true(ok)
-	end)
-
-	it("creates the profession table on demand", function()
-		S:MergeRecipeMetaIntoGdb(gdb, ALCHEMY, { [2330] = { name = "Minor Healing Potion" } })
-		assert.is_true(gdb.recipes[ALCHEMY] ~= nil)
-	end)
-
-	it("never disturbs the crafters list, which lives on its own leaf", function()
-		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { ["Bob-Testrealm"] = "tag" } } }
-		S:MergeRecipeMetaIntoGdb(gdb, ALCHEMY, { [2330] = { name = "Minor Healing Potion" } })
-		assert.equal("tag", gdb.recipes[ALCHEMY][2330].crafters["Bob-Testrealm"])
-	end)
-end)

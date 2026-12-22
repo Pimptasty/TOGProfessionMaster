@@ -71,6 +71,14 @@ describe("NEW_RECIPE_LEARNED", function()
 		assert.equal(0, #fired)
 	end)
 
+	it("re-hashes the profession when a sync host is running", function()
+		S.DS = env.deltaSync()
+		local learned = S:RecordLearnedRecipe(TAILORING, BOLT)
+		S.DS = nil
+		assert.is_true(learned)
+		assert.is_table(gdb.hashes["crafters:" .. TAILORING])
+	end)
+
 	it("does not refresh again for a recipe already recorded", function()
 		assert.is_true(S:OnRecipeLearned(BOLT))
 		assert.is_false(S:OnRecipeLearned(BOLT))

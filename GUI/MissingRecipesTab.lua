@@ -2094,7 +2094,7 @@ function MissingRecipesTab:FillList()
     -- row's hover (ShowRowTooltip) calls GetItemInfo and warms the cache, so
     -- the search matches more scroll names as more of them get cached.
     local list = fullList
-    local filter = (self._searchText or ""):lower()
+    local filter = addon.SearchFold(self._searchText)
     if filter ~= "" then
         list = {}
         for _, entry in ipairs(fullList) do
@@ -2106,10 +2106,8 @@ function MissingRecipesTab:FillList()
             -- only by a trainer.
             local name = (entry.itemId and addon.Item.GetInfo(entry.itemId))
                          or addon.Spell.GetInfo(entry.spellId)
-            local nameHit = type(name) == "string" and name:lower():find(filter, 1, true)
-            -- Also match the effect text ("+5 Weapon Damage", "+12 Agility")
-            -- so e.g. "5 damage" / "agility" find the right recipes.
-            local effHit = entry.effect and entry.effect:lower():find(filter, 1, true)
+            local nameHit = type(name) == "string" and addon.SearchFold(name):find(filter, 1, true)
+            local effHit = entry.effect and addon.SearchFold(entry.effect):find(filter, 1, true)
             if nameHit or effHit then
                 list[#list + 1] = entry
             end

@@ -154,9 +154,8 @@ function External:Import()
         addon:DebugPrint("External: wrote", written, "member(s) from UGRHelper")
         local DS = Scanner.DS
         if DS then
-            for profId in pairs(touched) do addon.HashManager:InvalidateProfession(DS, gdb, profId) end
             addon.HashManager:InvalidateMembersSkills(DS, gdb, members)
-            Scanner:ScheduleBroadcast()
+            addon.HashManager:QueueProfessions(DS, gdb, touched, function() Scanner:ScheduleBroadcast() end)
         end
         if addon.BrowserTab and addon.BrowserTab.InvalidateCache then addon.BrowserTab:InvalidateCache() end
         if addon.callbacks then addon.callbacks:Fire("GUILD_DATA_UPDATED", nil, { recipes = true }) end

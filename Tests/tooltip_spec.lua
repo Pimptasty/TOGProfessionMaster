@@ -225,7 +225,86 @@ describe("crafters line", function()
 		assert.is_true(bob < zed, "online crafters not sorted by name")
 		assert.is_true(zed < al, "offline crafter listed before an online one")
 	end)
+end)
 
+describe("crafters line: name limit", function()
+	local function guildOf(count, offlineFrom)
+		local members = { { name = "Testchar", isOnline = true } }
+		for i = 1, count do
+			local name = string.format("Crafter%02d", i)
+			members[#members + 1] = { name = name, isOnline = not (offlineFrom and i >= offlineFrom) }
+		end
+		env.roster(members)
+		for i = 1, count do crafter(string.format("Crafter%02d-Testrealm", i)) end
+	end
+
+	local function shown(text)
+		local n = 0
+		for _ in text:gmatch("Crafter%d%d") do n = n + 1 end
+		return n
+	end
+
+	after_each(function() Ace.db.profile.tooltipMaxCrafters = nil end)
+
+	it("lists 10 names by default and then says and more!", function()
+		guildOf(12)
+		Ace.db.profile.tooltipMaxCrafters = nil
+		local t = fakeTooltip(POTION)
+		Tooltip.Tooltip.AppendCrafters(t, POTION)
+		local text = allText(t)
+		assert.equal(10, shown(text))
+		assert.is_truthy(text:find("Crafter10", 1, true))
+		assert.is_nil(text:find("Crafter11", 1, true))
+		assert.is_truthy(text:find("and more!", 1, true))
+	end)
+
+	it("adds no and more! when the list fits", function()
+		guildOf(10)
+		local t = fakeTooltip(POTION)
+		Tooltip.Tooltip.AppendCrafters(t, POTION)
+		assert.equal(10, shown(allText(t)))
+		assert.is_nil(allText(t):find("and more!", 1, true))
+	end)
+
+	it("follows the player's setting", function()
+		guildOf(12)
+		Ace.db.profile.tooltipMaxCrafters = 5
+		local t = fakeTooltip(POTION)
+		Tooltip.Tooltip.AppendCrafters(t, POTION)
+		assert.equal(5, shown(allText(t)))
+		assert.is_truthy(allText(t):find("and more!", 1, true))
+	end)
+
+	it("keeps the online crafters when it cuts the list", function()
+		guildOf(12, 3)
+		Ace.db.profile.tooltipMaxCrafters = 5
+		local t = fakeTooltip(POTION)
+		Tooltip.Tooltip.AppendCrafters(t, POTION)
+		local text = allText(t)
+		assert.is_truthy(text:find("Crafter01", 1, true))
+		assert.is_truthy(text:find("Crafter02", 1, true))
+	end)
+
+	it("clamps a saved value outside 5 to 25", function()
+		Ace.db.profile.tooltipMaxCrafters = 2
+		assert.equal(5, ns.Tooltip.MaxCrafterNames())
+		Ace.db.profile.tooltipMaxCrafters = 99
+		assert.equal(25, ns.Tooltip.MaxCrafterNames())
+		Ace.db.profile.tooltipMaxCrafters = "junk"
+		assert.equal(10, ns.Tooltip.MaxCrafterNames())
+		Ace.db.profile.tooltipMaxCrafters = 7.4
+		assert.equal(7, ns.Tooltip.MaxCrafterNames())
+	end)
+
+	it("counts every crafter in the IDs line, not only the names shown", function()
+		guildOf(12)
+		local t = fakeTooltip(POTION)
+		Tooltip.Tooltip.AppendCrafters(t, POTION)
+		assert.is_truthy(allText(t):find("crafters=12", 1, true))
+	end)
+end)
+
+describe("crafters line", function()
 	it("reads the item through TooltipUtil on a frame with no GetItem (WoW Forever)", function()
 		-- The quest-reward tooltip raised "attempt to call a nil value" in game
 		-- 2026-09-27; the modern engine keeps the item in GameTooltipDataMixin.

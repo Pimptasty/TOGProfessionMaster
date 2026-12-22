@@ -161,6 +161,32 @@ describe("ReadPlayerTalentSpec", function()
 		}
 		assert.same({ a = "Affliction", ai = 1, o = "Demonology", oi = 2, g = 1 }, ns.ReadPlayerTalentSpec())
 	end)
+
+	it("Forever: reads the active spec from the loaded talent config when the client names it", function()
+		_G.C_SpecializationInfo = {
+			GetActiveSpecGroup = function(_, _) return 1 end,
+			GetCombatConfigIDForSpecGroup = function(_) return 11 end,
+		}
+		_G.C_ClassTalents = { GetActiveConfigID = function() return 33 end }
+		_G.C_Traits = {
+			GetConfigInfo = function(configID) return { treeIDs = { configID } } end,
+			GetGroupDisplayInfoByTreeID = function(_)
+				return { { groupID = 1, displayName = "Affliction" }, { groupID = 2, displayName = "Demonology" } }
+			end,
+			GetGroupCurrencyInfo = function(configID, _)
+				local a, d = 30, 5
+				if configID == 33 then a, d = 2, 40 end
+				return { { traitNodeGroupID = 1, currencyInfos = { { spent = a } } },
+				         { traitNodeGroupID = 2, currencyInfos = { { spent = d } } } }
+			end,
+		}
+		assert.same({ a = "Demonology", ai = 2, g = 1 }, ns.ReadPlayerTalentSpec())
+	end)
+
+	it("answers nil when the client has specialization info but no family this reads", function()
+		_G.C_SpecializationInfo = { IsInitialized = function() return true end }
+		assert.is_nil(ns.ReadPlayerTalentSpec())
+	end)
 end)
 
 -- ---------------------------------------------------------------------------

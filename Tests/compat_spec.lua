@@ -225,6 +225,17 @@ describe("container shim", function()
 		assert.is_nil(compatAt(11508):GetContainerItemInfo(0, 1))
 	end)
 
+	it("reads slot counts and links through the old globals", function()
+		_G.C_Container = nil
+		local savedSlots, savedLink = _G.GetContainerNumSlots, _G.GetContainerItemLink
+		_G.GetContainerNumSlots = function(bag) return bag == 1 and 16 or 0 end
+		_G.GetContainerItemLink = function(bag, slot) return bag .. ":" .. slot end
+		local ns = compatAt(11508)
+		assert.equal(16, ns:GetContainerNumSlots(1))
+		assert.equal("2:3", ns:GetContainerItemLink(2, 3))
+		_G.GetContainerNumSlots, _G.GetContainerItemLink = savedSlots, savedLink
+	end)
+
 	it("reports the bag count, defaulting when the constant is absent", function()
 		_G.C_Container = nil
 		_G.NUM_BAG_SLOTS = nil
@@ -366,6 +377,38 @@ describe("item API resolver", function()
 	end)
 end)
 
+describe("SearchFold", function()
+	local ns
+
+	before_each(function()
+		ns = compatAt(11508)
+	end)
+
+	it("lower-cases plain text and passes it through", function()
+		assert.equal("helena handbasket", ns.SearchFold("Helena Handbasket"))
+	end)
+
+	it("folds accented letters, upper and lower case, to their plain letter", function()
+		assert.equal("helena", ns.SearchFold("H\195\171lena"))
+		assert.equal("eelin", ns.SearchFold("\195\137\195\169lin"))
+		assert.equal("aeroo", ns.SearchFold("\195\134r\195\152\195\182"))
+		assert.equal("strasse", ns.SearchFold("Stra\195\159e"))
+		assert.equal("thorn", ns.SearchFold("\195\158orn"))
+		assert.equal("oesz", ns.SearchFold("\197\147\197\160\197\190"))
+		assert.equal("yy", ns.SearchFold("\195\189\195\191"))
+	end)
+
+	it("leaves characters it has no plain letter for untouched", function()
+		assert.equal("a\195\151b", ns.SearchFold("A\195\151B"))
+		assert.equal("\197\129", ns.SearchFold("\197\129"))
+	end)
+
+	it("answers an empty string for nil and stringifies anything else", function()
+		assert.equal("", ns.SearchFold(nil))
+		assert.equal("42", ns.SearchFold(42))
+	end)
+end)
+
 describe("tooltip anchoring", function()
 	local ns, owned
 
@@ -495,6 +538,23 @@ describe("the spell API helpers", function()
 		wow.spells[5] = { name = "x", icon = 1234, link = "|Hspell:5|h[x]|h" }
 		assert.equal(1234, (ns.Spell.GetTexture(5)))
 		assert.equal("|Hspell:5|h[x]|h", ns.Spell.GetLink(5))
+	end)
+
+	it("falls back to the bare texture and link globals on a client with no C_Spell", function()
+		_G.C_Spell = nil
+		_G.GetSpellTexture = function(id) return id * 10 end
+		_G.GetSpellLink = function(id) return "|Hspell:" .. id .. "|h" end
+		assert.equal(50, (ns.Spell.GetTexture(5)))
+		assert.equal("|Hspell:5|h", ns.Spell.GetLink(5))
+	end)
+
+	it("answers nil or false when the client has neither spell API", function()
+		_G.C_Spell, _G.C_SpellBook = nil, nil
+		_G.GetSpellInfo, _G.GetSpellTexture, _G.GetSpellLink, _G.IsSpellKnown = nil, nil, nil, nil
+		assert.is_nil((ns.Spell.GetInfo(5)))
+		assert.is_nil((ns.Spell.GetTexture(5)))
+		assert.is_nil((ns.Spell.GetLink(5)))
+		assert.is_false(ns.Spell.IsKnown(5, false))
 	end)
 
 	it("answers IsKnown through C_SpellBook, for the player and the pet bank", function()
@@ -947,6 +1007,64 @@ describe("TOGBankClassic integration", function()
 			assert.equal("Zed", added.bank)
 		end)
 
+		it("refuses a quantity under one and never places the order", function()
+			installLimited(50, nil, true)
+			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
+			send(0)
+			assert.is_nil(added)
+			assert.is_truthy(said[#said]:find("Quantity must be at least 1.", 1, true))
+		end)
+
+		it("refuses to send with no banker chosen", function()
+			installBank({
+				Abe = { items = { { ID = 2589, Count = 10 } } },
+				Zed = { items = { { ID = 2589, Count = 30 } } },
+			}, { "Abe", "Zed" })
+			_G.TOGBankClassic_Options = { GetMaxRequestPercent = function() return 50 end }
+			added = nil
+			_G.TOGBankClassic_Guild.AddRequest = function(_, req) added = req return true end
+			said = {}
+			_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) said[#said + 1] = msg end }
+			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
+			dialog().selectedBank = nil
+			send(1)
+			assert.is_nil(added)
+			assert.is_truthy(said[#said]:find("Please select a banker.", 1, true))
+		end)
+
+		it("names the item Unknown when neither the caller nor the client knows its name", function()
+			installLimited(50, nil, true)
+			local savedCItem = _G.C_Item
+			_G.C_Item = setmetatable({ GetItemNameByID = function() return nil end }, { __index = savedCItem })
+			ns.Bank.ShowRequestDialog(2589, nil)
+			send(1)
+			_G.C_Item = savedCItem
+			assert.equal("Unknown", added.item)
+		end)
+
+		it("opens below the frame the caller anchored it to", function()
+			installLimited(50, nil, true)
+			local owner = CreateFrame("Frame", nil, UIParent)
+			owner:Show()
+			ns.Bank.ShowRequestDialog(2589, "Linen Cloth", nil, owner)
+			local _, relativeTo = dialog():GetPoint(1)
+			assert.equal(owner, relativeTo)
+		end)
+
+		it("opens beside the main window when no anchor is given", function()
+			installLimited(50, nil, true)
+			local main = CreateFrame("Frame", nil, UIParent)
+			main:Show()
+			local savedMain = rawget(ns, "MainWindow")
+			local escapeChild
+			ns.MainWindow = { frame = { frame = main }, AddEscapeChild = function(_, d) escapeChild = d end }
+			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
+			ns.MainWindow = savedMain
+			local _, relativeTo = dialog():GetPoint(1)
+			assert.equal(main, relativeTo)
+			assert.equal(dialog(), escapeChild)
+		end)
+
 		it("says so when only view-only bankers hold the item", function()
 			installLimited(50, nil, true)
 			_G.TOGBankClassic_Guild.IsViewOnlyBank = function() return true end
@@ -1148,6 +1266,20 @@ describe("TOGBankClassic integration", function()
 			installBank({ Abe = { items = { { ID = 2589, Count = 7 } } } }, { "Abe" })
 			ns.Bank.AddStatusLines({ _bankItemId = 2589 })
 			assert.same({}, lines)
+		end)
+
+		it("gives the same per-banker lines as one text block for a list button's tip", function()
+			installStale({ Abe = { items = { { ID = 2589, Count = 7 } } },
+			               Zed = { items = { { ID = 2589, Count = 3 } } } },
+			             { "Abe", "Zed" }, { Abe = "current", Zed = "behind" })
+			assert.equal("|cff00ff00" .. DOT .. "|r Abe (7) - |cff00ff00Current|r\n"
+				.. "|cffff0000" .. DOT .. "|r Zed (3) - |cffff0000Behind|r", ns.Bank.StatusText(2589))
+		end)
+
+		it("gives no text block when there is no item or no banker state", function()
+			assert.is_nil(ns.Bank.StatusText(nil))
+			installBank({ Abe = { items = { { ID = 2589, Count = 7 } } } }, { "Abe" })
+			assert.is_nil(ns.Bank.StatusText(2589))
 		end)
 	end)
 end)

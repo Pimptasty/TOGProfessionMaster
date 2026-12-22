@@ -149,9 +149,8 @@ local function memberSkill(charKey, profId)
     return nil
 end
 
--- Does `text` (lower-cased) occur in this label, ignoring colour codes?
 local function textHit(label, text)
-    return label ~= nil and tostring(label):lower():find(text, 1, true) ~= nil
+    return label ~= nil and addon.SearchFold(label):find(text, 1, true) ~= nil
 end
 
 --- Does the search text match this CHARACTER? A plain, case-insensitive
@@ -492,9 +491,8 @@ function GuildTab:DrawFilterBar(parent)
         onChanged   = function(text)
             -- A focused member holds until the player types something else.
             if (text or "") ~= (f.rawText or "") then f.member = nil end
-            -- Shown back as typed on the next draw; matched lower-cased.
             f.rawText = text or ""
-            f.text = strtrim(f.rawText):lower()
+            f.text = addon.SearchFold(strtrim(f.rawText))
             if self._drawToken == token then self:Update() end
         end,
     })
@@ -801,7 +799,7 @@ function GuildTab:FocusMember(charKey)
     local f = self._filter
     f.member   = charKey
     f.rawText  = charKey:match("^(.-)%-") or charKey
-    f.text     = f.rawText:lower()
+    f.text     = addon.SearchFold(f.rawText)
     f.minSkill, f.maxSkill = nil, nil
 end
 

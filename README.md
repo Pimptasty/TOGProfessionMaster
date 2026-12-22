@@ -69,7 +69,9 @@ On WoW Forever, the **Ultimate Guild Roster Helper** app downloads every guild m
 
 **Crafter Online Alerts** — Chat ping when a guildmate who can craft something on your shopping list comes online.
 
-**Item Tooltips** — Hover any item in your bags, the AH, a vendor, or a chat link, and you'll see which guildmates know how to craft it, with their skill rank and online status.
+**Accent-free search** — Every search box ignores accents, so typing "Helena" finds "Hëlena".
+
+**Item Tooltips** — Hover any item in your bags, the AH, a vendor, or a chat link, and you'll see which guildmates know how to craft it, with their skill rank and online status. Online crafters come first, and the list stops at 10 names with "and more!"; Settings > Item tooltip has a slider to show anywhere from 5 to 25.
 
 **Recipe details on every tooltip** — Hover a recipe scroll, or the item it makes, anywhere in the game: skill-up difficulty in the game's own tier colours, where the recipe comes from (trainer, drop, vendor, quest, container; on WoW Forever, the Merchant's Favor vendor by name with the recipe's price), and a red **Unlearned** list of which of *your* characters could still learn it, with their skill rank and specialisation. The source data is keyed by the recipe rather than by a scroll item, so it answers for the roughly one recipe in three that is trainer-taught and has no scroll at all — 74.9% of Vanilla recipes, against 44.6% for an item-keyed lookup. **This renders even if you run RecipeMaster**, and that is deliberate as of v1.0.7. UPM's block is not a duplicate of RM's: only UPM tells you which of *your own* characters could still learn the recipe, and which guildmates can craft it. Standing down to avoid overlapping two rows also withheld the rows nothing else in the game provides. A setting reverts to the old behaviour (RM owns the game's tooltips, UPM fills in the ones RM can't see) or switches the block off entirely.
 

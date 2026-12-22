@@ -498,6 +498,7 @@ local SETTINGS_DEFAULTS = {
         -- no crafters line appeared), for pasting into Wowhead or a bug report.
         -- Useful when you need it, noise on every tooltip when you do not.
         tooltipShowCrafters = true,
+        tooltipMaxCrafters  = 10,
         tooltipShowIds      = false,
 
         -- `tooltipMaxWidth` was here and is GONE, along with the whole

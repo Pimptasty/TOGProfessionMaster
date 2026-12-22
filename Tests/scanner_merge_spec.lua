@@ -364,14 +364,27 @@ describe("ReconcileCraftersAgainstSkills", function()
 		assert.equal(HOME, gdb.recipes[171][2330].crafters["Bob-Realm"])
 	end)
 
-	it("invalidates the profession hash for each profession it pruned", function()
-		local gdb = gdbWith({ [171] = { [2330] = { crafters = { ["Alice-Realm"] = HOME } } } })
+	it("queues the profession hash for each profession it pruned, hashed on later frames", function()
+		local HM = ns.HashManager
+		HM._profQueue, HM._drainFrame = nil, nil
+		local gdb = gdbWith({
+			[171] = { [2330] = { crafters = { ["Alice-Realm"] = HOME } } },
+			[197] = { [3914] = { crafters = { ["Alice-Realm"] = HOME } } },
+		})
 		gdb.skills["Alice-Realm"]   = {}
 		gdb.lastScan["Alice-Realm"] = { professions = 500 }
 		Scanner.DS = env.deltaSync()
 		Scanner:ReconcileCraftersAgainstSkills(gdb, "Alice-Realm")
-		Scanner.DS = nil
+		assert.is_table(HM._profQueue)
+		assert.is_nil(gdb.hashes["crafters:171"])
+		assert.is_nil(gdb.hashes["crafters:197"])
+		HM:DrainProfessionQueue()
 		assert.is_true(gdb.hashes["crafters:171"] ~= nil)
+		assert.is_nil(gdb.hashes["crafters:197"])
+		HM:DrainProfessionQueue()
+		Scanner.DS = nil
+		assert.is_true(gdb.hashes["crafters:197"] ~= nil)
+		assert.is_nil(HM._profQueue)
 	end)
 
 	it("guards against a missing database or owner", function()
@@ -433,5 +446,30 @@ describe("ResolveProfessionId", function()
 	it("returns nil for nothing and for an unknown name", function()
 		assert.is_nil(Scanner:ResolveProfessionId(nil))
 		assert.is_nil(Scanner:ResolveProfessionId("Basket Weaving"))
+	end)
+end)
+
+describe("ProfessionName", function()
+	after_each(function()
+		_G.C_TradeSkillUI = nil
+	end)
+
+	it("takes the client's own name for the skill line", function()
+		_G.C_TradeSkillUI = { GetTradeSkillDisplayName = function() return "Alchimie" end }
+		assert.equal("Alchimie", Scanner.ProfessionName(171))
+	end)
+
+	it("falls back to the English name when the client has none or answers nothing", function()
+		_G.C_TradeSkillUI = nil
+		assert.equal("Alchemy", Scanner.ProfessionName(171))
+		_G.C_TradeSkillUI = { GetTradeSkillDisplayName = function() return "" end }
+		assert.equal("Enchanting", Scanner.ProfessionName(333))
+		_G.C_TradeSkillUI = { GetTradeSkillDisplayName = function() error("no such line") end }
+		assert.equal("Alchemy", Scanner.ProfessionName(171))
+	end)
+
+	it("answers nil for an id it cannot name", function()
+		assert.is_nil(Scanner.ProfessionName(999999))
+		assert.equal("Alchemy", Scanner.ProfessionName(171))
 	end)
 end)

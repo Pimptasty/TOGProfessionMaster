@@ -6,6 +6,99 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.19.0] (2026-12-22) - Crafter name limit on item tooltips, accent-free search
+
+### New Features
+
+- **Crafter name limit on item tooltips** (Discord request, Natsu, 2026-12-17).
+  The `[UPM]` crafters line listed every guild crafter of the item with no
+  limit, about 150 names on a common craft. It now lists the first 10 and ends
+  with "and more!". The limit is a new Settings slider, "Most crafter names on
+  a tooltip", from 5 to 25; AceConfig's range control carries a text box that
+  stays in step with the slider. It greys out while the crafters line is off.
+  Online crafters are still sorted first, so the cut keeps them. The IDs line's
+  `crafters=N` count still counts every crafter. The limit and its 5/25/10
+  bounds live in `addon.Tooltip.MaxCrafterNames`, which clamps and rounds a
+  saved value; Settings reads the same constants, and a spec pins the AceDB
+  default to them. Locations: `Compat.lua`, `Tooltip.lua`, `GUI/Settings.lua`,
+  `TOGProfessionMaster.lua`, `Locale/enUS.lua`.
+- **Searches ignore accents** (Discord request, Vishiswaz, 2026-12-18: typing
+  "Helena" should find "Hëlena", in every Ultimate addon). Every search box --
+  Professions, Crafting, Missing Recipes, Guild and Profit Planner -- now runs
+  both the typed text and the searched text through `addon.SearchFold`, which
+  lower-cases and maps the accented Latin-1 letters (plus Œ/œ, Š/š, Ž/ž, Ÿ) to
+  their plain letters (`ë` -> `e`, `ß` -> `ss`, `Æ` -> `ae`, `Þ` -> `th`).
+  Letters with no plain equivalent are left as they are. The fold works on
+  UTF-8 byte pairs with a lookup table, so text with no accents passes through
+  after one `find`. The other two reports in the same Discord batch (the
+  Relations row alignment and the relation picker's autofill) are Ultimate
+  Guild Roster's member info pane and were forwarded there. Locations:
+  `Compat.lua`, `GUI/BrowserTab.lua`, `GUI/CraftingTab.lua`,
+  `GUI/MissingRecipesTab.lua`, `GUI/GuildTab.lua`, `GUI/AHProfitTab.lua`.
+
+### Bug Fixes
+
+- **"Script ran too long" after an Ultimate Guild Roster Helper import**
+  (DeltaSync peer review, inbox d5c1a9c5, from a player report in
+  #lib-deltasync, 2026-12-19). `External:Import` runs inside LibGuildRoster's
+  `OnRosterReady` callback and re-hashed every profession it touched back to
+  back in that one frame; each crafters hash walks the whole profession, so a
+  large guild ran past the script time limit inside DeltaSync's hash and the
+  import stopped part-way, leaving later professions' hashes stale. The
+  professions now go to `HashManager:QueueProfessions`, which hashes one
+  profession per frame from its own OnUpdate frame and calls the broadcast once
+  the queue is empty. A profession already queued is not queued twice, so
+  imports that land before the queue drains hash it once; a queue left from
+  another guild's data is dropped. It is driven by OnUpdate rather than chained
+  `C_Timer.After` calls (writ refuses a timer callback that re-arms a timer),
+  and not by `addon.Warmer`, whose `Clear` empties the whole queue when the
+  recipe browser re-warms and would drop a pending hash. DeltaSync's faster
+  hash, in its next release, cuts each profession's cost further. The same
+  back-to-back hashing ran in two more places that can touch every profession
+  at once: merging a guildmate's synced data (`Scanner:OnGuildDataReceived`)
+  and pruning a dropped profession's crafters
+  (`Scanner:ReconcileCraftersAgainstSkills`). Both now queue their professions
+  too. The scan and learned-recipe paths hash one profession per event and are
+  left as they are. Locations: `Modules/HashManager.lua`,
+  `Modules/ExternalSources.lua`, `Scanner.lua`.
+
+- **The WoW Forever current-release spec could not load ItemDB 1.18.0.** It
+  named `SourcesImenso.lua` and `SourceNamesImenso.lua`, which ItemDB v1.18.0
+  removed, so the whole file failed to load. The list now matches ItemDB's
+  Forever TOC (adding `ItemPlacesLearned.lua`), and the spec checks each file it
+  loads against `ItemDB_Camelot.toc` / `ProfessionDB_Camelot.toc`, so the next
+  removal names the file instead of failing at `loadfile`. Location:
+  `Tests/foreverrelease_spec.lua`.
+
+### Improvements
+
+- **`Compat.lua` is at 100% line coverage** (was 95.84%, 24 lines). New
+  specs cover the old container globals, the bare spell texture / link
+  fallbacks and the no-spell-API answers, the WoW Forever talent read through
+  `C_ClassTalents.GetActiveConfigID`, a specialization API with no family it
+  reads, `Bank.StatusText`, and the bank request dialog's quantity-under-one
+  and no-banker refusals, its "Unknown" item name, and its two anchor
+  placements. Locations: `Tests/compat_spec.lua`, `Tests/talents_api_spec.lua`.
+- **`Scanner.lua` is at 100% line coverage** (was 84.55%, 330 lines). New
+  specs cover the sync host's callbacks (refused-send reporting, request
+  routing including an allied guild's pull, delivery, guild-only mode, the P2P
+  probes), the version-check recount and its 3-30 second clamp, the ten-minute
+  catch-up broadcast, `/togpm status` and `/togpm dsstatus`, the WoW Forever
+  and craft-window event paths, the salt shaker's second look, the trainer
+  scan's item-link and name fallbacks, the spellbook name cache, the
+  clock-rollover cooldown read, the two-read profession drop, Retail child
+  lines, the allied-guild payload, and the merge's legacy skills leaf,
+  ride-along ranks and specialisations, relayed alt groups and
+  relay-fabricated profession lists. `MergeRecipeMetaIntoGdb`, which nothing
+  had called since the recipemeta leaf was retired in v0.7.0, is removed with
+  its three specs (spec removal approved by the operator). Locations: `Tests/scanner_host_spec.lua`
+  (new), `Tests/scanner_sync_spec.lua`, `Tests/scanner_cooldowns_spec.lua`,
+  `Tests/scanner_drive_spec.lua`, `Tests/scanner_learn_spec.lua`,
+  `Tests/scanner_trainer_spec.lua`, `Tests/scanner_scan_spec.lua`,
+  `Tests/scanner_merge_spec.lua`, `Tests/retaillines_spec.lua`.
+
+---
+
 ## [v1.18.0] (2026-12-17) - Current release filter, crafting stations, quieter guild sync
 
 ### New Features

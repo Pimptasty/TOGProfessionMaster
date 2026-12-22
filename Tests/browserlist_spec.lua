@@ -315,6 +315,12 @@ describe("FilterList", function()
 		assert.equal(0, #B._FilterList(full, "zzz"))
 	end)
 
+	it("ignores accents in the query", function()
+		full[#full + 1] = { name = "Elixir", searchText = "elixir helena" }
+		assert.equal(1, #B._FilterList(full, "H\195\171lena"))
+		assert.equal(1, #B._FilterList(full, "helena"))
+	end)
+
 	it("treats a row with no search text as unmatchable", function()
 		assert.equal(0, #B._FilterList({ { name = "x" } }, "x"))
 	end)

@@ -607,6 +607,284 @@ describe("OnGuildDataReceived — player subhashes", function()
 	end)
 end)
 
+describe("OnGuildDataReceived — profession merges", function()
+	local TAILORING = 197
+	local HM, TAG, fired
+	local listener = {}
+
+	before_each(function()
+		HM = ns.HashManager
+		HM._profQueue, HM._drainFrame = nil, nil
+		TAG = ns:GetCurrentGuildTag()
+		env.setRecipeDB({
+			[ALCHEMY]   = { [2330] = { name = "Minor Healing Potion", craftedItemId = 118 } },
+			[TAILORING] = { [3914] = { name = "Brown Linen Pants", craftedItemId = 4343 } },
+		})
+		fired = {}
+		ns.RegisterCallback(listener, "GUILD_DATA_UPDATED", function(_, charKey, scopes)
+			fired[#fired + 1] = { charKey = charKey, scopes = scopes }
+		end)
+	end)
+
+	after_each(function()
+		ns.UnregisterCallback(listener, "GUILD_DATA_UPDATED")
+		HM._profQueue, HM._drainFrame = nil, nil
+	end)
+
+	local function crafters(profId, recipeId, extra)
+		local payload = {
+			charKey = OWNER,
+			leaves = { ["crafters:" .. profId] = { data = { [recipeId] = { [OWNER] = TAG } }, hash = 1, updatedAt = 1 } },
+		}
+		for k, v in pairs(extra or {}) do payload[k] = v end
+		S:OnGuildDataReceived("Bob", payload)
+	end
+
+	it("hashes the professions a payload touched on later frames, one per frame", function()
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["crafters:" .. ALCHEMY]   = { data = { [2330] = { [OWNER] = TAG } }, hash = 1, updatedAt = 1 },
+			["crafters:" .. TAILORING] = { data = { [3914] = { [OWNER] = TAG } }, hash = 1, updatedAt = 1 },
+		} })
+		assert.equal(TAG, gdb.recipes[ALCHEMY][2330].crafters[OWNER])
+		assert.same({ ALCHEMY, TAILORING }, HM._profQueue.order)
+		assert.is_nil(gdb.hashes["crafters:" .. ALCHEMY])
+		HM:DrainProfessionQueue()
+		assert.is_table(gdb.hashes["crafters:" .. ALCHEMY])
+		assert.is_nil(gdb.hashes["crafters:" .. TAILORING])
+		HM:DrainProfessionQueue()
+		assert.is_table(gdb.hashes["crafters:" .. TAILORING])
+	end)
+
+	it("prunes a profession the owner's newer snapshot dropped, and says recipes changed", function()
+		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = TAG } } }
+		gdb.skills[OWNER] = { [ALCHEMY] = { skillRank = 300, skillMax = 300 } }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["professions:" .. OWNER] = {
+			data = { ["182"] = { r = 75, m = 75 } }, hash = 2, updatedAt = 200,
+		} } })
+		assert.is_nil(gdb.recipes[ALCHEMY][2330].crafters[OWNER])
+		assert.is_true(HM._profQueue.pending[ALCHEMY])
+		assert.is_true(fired[#fired].scopes.recipes)
+		HM:DrainProfessionQueue()
+		assert.is_table(gdb.hashes["crafters:" .. ALCHEMY])
+	end)
+
+	it("takes a higher gathering rank from an old client's skills leaf", function()
+		gdb.skills[OWNER] = { [182] = { skillRank = 100, skillMax = 300, lines = { 7 } } }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["skills:" .. OWNER] = {
+			data = { ["182"] = { r = 150, m = 300 }, ["186"] = { r = 50, m = 75 }, bad = { r = 9 } },
+			hash = 3, updatedAt = 30,
+		} } })
+		assert.same({ skillRank = 150, skillMax = 300, lines = { 7 } }, gdb.skills[OWNER][182])
+		assert.same({ skillRank = 50, skillMax = 75 }, gdb.skills[OWNER][186])
+		assert.is_true(fired[#fired].scopes.skills)
+		assert.equal("skills:" .. OWNER, DS.completed[#DS.completed].key)
+	end)
+
+	it("keeps the higher rank it holds against an old client's lower one", function()
+		gdb.skills[OWNER] = { [182] = { skillRank = 200, skillMax = 300 } }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["skills:" .. OWNER] = {
+			data = { ["182"] = { r = "garbled" } }, hash = 3, updatedAt = 30,
+		} } })
+		assert.same({ skillRank = 200, skillMax = 300 }, gdb.skills[OWNER][182])
+		assert.equal(0, #fired)
+	end)
+
+	it("ignores an old client's skills leaf once it holds the owner's snapshot", function()
+		gdb.lastScan[OWNER] = { professions = 100 }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = { ["skills:" .. OWNER] = {
+			data = { ["182"] = { r = 150, m = 300 } }, hash = 3, updatedAt = 30,
+		} } })
+		assert.is_nil(gdb.skills[OWNER])
+		assert.equal("skills:" .. OWNER, DS.completed[#DS.completed].key)
+	end)
+
+	it("creates a ride-along skill row for a character with no snapshot", function()
+		crafters(ALCHEMY, 2330, { skills = { [ALCHEMY] = { ["Old-Testrealm"] = { skillRank = 120 } } } })
+		assert.same({ skillRank = 120, skillMax = 120 }, gdb.skills["Old-Testrealm"][ALCHEMY])
+	end)
+
+	it("does not resurrect a profession a character's snapshot left out", function()
+		gdb.lastScan["Old-Testrealm"] = { professions = 100 }
+		crafters(ALCHEMY, 2330, { skills = { [ALCHEMY] = { ["Old-Testrealm"] = { skillRank = 120 } } } })
+		assert.is_nil(gdb.skills["Old-Testrealm"][ALCHEMY])
+	end)
+
+	it("records a ride-along specialisation and skips malformed ones", function()
+		gdb.specializations = nil
+		crafters(ALCHEMY, 2330, { specializations = { [ALCHEMY] = {
+			[OWNER] = 28672, [42] = 28675, ["Bad-Testrealm"] = "x",
+		} } })
+		assert.same({ [OWNER] = { [ALCHEMY] = 28672 } }, gdb.specializations)
+		local before = #fired
+		crafters(ALCHEMY, 2330, { specializations = { [ALCHEMY] = { [OWNER] = 28672 } } })
+		assert.equal(before, #fired)
+	end)
+end)
+
+describe("OnGuildDataReceived — edge cases", function()
+	it("drops everything when there is no guild database", function()
+		local realGetGuildDb = ns.GetGuildDb
+		ns.GetGuildDb = function() return nil end
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["cooldown:" .. OWNER] = { data = { [17187] = NOW + 60 }, abs = 1, hash = 1, updatedAt = 9 },
+		} })
+		ns.GetGuildDb = realGetGuildDb
+		assert.is_nil(gdb.cooldowns[OWNER])
+		assert.equal(0, #DS.completed)
+	end)
+
+	it("never asks a peer for our own leaves", function()
+		S:OnGuildDataReceived("Bob", {
+			charKey = OWNER, type = "subhashes", parent = "guild:cooldowns",
+			subhashes = {
+				["cooldown:" .. ME]    = { hash = 2, updatedAt = 10 },
+				["cooldown:" .. OWNER] = { hash = 2, updatedAt = 10 },
+			},
+		})
+		assert.same({ "cooldown:" .. OWNER }, { DS.requests[1].req.keys[1], DS.requests[1].req.keys[2] })
+	end)
+
+	it("ignores an old relative-format cooldown leaf", function()
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["cooldown:" .. OWNER] = { data = { [17187] = 3600 }, hash = 1, updatedAt = 9 },
+		} })
+		assert.is_nil(gdb.cooldowns[OWNER])
+		assert.equal("cooldown:" .. OWNER, DS.completed[1].key)
+	end)
+
+	it("takes an alt group it has no hash for, and redraws only when the members changed", function()
+		local fired = 0
+		local listener = {}
+		ns.RegisterCallback(listener, "GUILD_DATA_UPDATED", function() fired = fired + 1 end)
+		gdb.altClaims[OWNER] = { "Alt-Testrealm", OWNER }
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["accountchars:" .. OWNER] = { data = { OWNER, "Alt-Testrealm", 7 }, hash = 5, updatedAt = 50 },
+		} })
+		local sameGroup = fired
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["accountchars:" .. OWNER] = { data = { OWNER, "Other-Testrealm" }, hash = 6, updatedAt = 60 },
+		} })
+		ns.UnregisterCallback(listener, "GUILD_DATA_UPDATED")
+		assert.equal(0, sameGroup)
+		assert.equal(1, fired)
+		assert.same({ OWNER, "Other-Testrealm" }, gdb.altClaims[OWNER])
+		assert.equal(6, gdb.hashes["accountchars:" .. OWNER].hash)
+	end)
+
+	it("never adopts a profession list a relay made up, one with no owner timestamp", function()
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["professions:" .. OWNER] = { data = { ["171"] = { r = 1, m = 75 } }, hash = 9, updatedAt = 0 },
+		} })
+		assert.is_nil(gdb.skills[OWNER])
+		assert.is_nil(gdb.lastScan[OWNER])
+		S:OnGuildDataReceived("Bob", { charKey = OWNER, leaves = {
+			["professions:" .. OWNER] = { data = { ["171"] = { r = 1, m = 75 } }, hash = 9, updatedAt = 5 },
+		} })
+		assert.equal(1, gdb.skills[OWNER][ALCHEMY].skillRank)
+	end)
+end)
+
+describe("BuildLeafPayload — scan times", function()
+	it("piggybacks the owner's alt-group and gathering scan times", function()
+		gdb.altClaims[OWNER] = { OWNER }
+		gdb.skills[OWNER] = { [182] = { skillRank = 150, skillMax = 300 } }
+		gdb.lastScan[OWNER] = { accountchars = 11, skills = 22, cooldowns = 33 }
+		assert.same({ [OWNER] = { accountchars = 11 } }, S:BuildLeafPayload("accountchars:" .. OWNER).lastScan)
+		assert.same({ [OWNER] = { skills = 22 } }, S:BuildLeafPayload("skills:" .. OWNER).lastScan)
+	end)
+end)
+
+describe("BroadcastSubhashesToGuild", function()
+	it("sends one answer for a repeat ask about the same buckets", function()
+		gdb.cooldowns[OWNER] = { [17187] = NOW + 60 }
+		gdb.hashes["cooldown:" .. OWNER] = { hash = 7, updatedAt = 5, abs = true }
+		local buckets = ns.HashManager:GetBuckets(gdb, "guild:cooldowns")
+		S:BroadcastSubhashesToGuild("guild:cooldowns", buckets)
+		S:BroadcastSubhashesToGuild("guild:cooldowns", buckets)
+		assert.equal(1, #DS.casts)
+		assert.equal("subhashes", DS.casts[1].type)
+	end)
+end)
+
+describe("allied-guild data", function()
+	local TAG
+	local OTHER = "ffffff"
+
+	before_each(function()
+		TAG = ns:GetCurrentGuildTag()
+		env.guild.model.canViewOfficerNote = true
+		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = TAG, ["Ally-Otherrealm"] = OTHER } } }
+		gdb.recipes[182] = { [9999] = { crafters = { ["Ally-Otherrealm"] = OTHER } } }
+		gdb.recipes[333] = { [7777] = {} }
+	end)
+
+	it("shares nothing until an allied guild is configured", function()
+		assert.is_nil(S:BuildFullGuildPayload())
+	end)
+
+	it("shares nothing while guildless", function()
+		ns:SetSisterGuilds("Alpha")
+		env.guildName = nil
+		local p = S:BuildFullGuildPayload()
+		env.guildName = "Testguild"
+		assert.is_nil(p)
+	end)
+
+	it("shares only our own guild's crafters, with their ranks, specialisations and scan times", function()
+		ns:SetSisterGuilds("Alpha")
+		gdb.hashes["crafters:" .. ALCHEMY] = { hash = 55, updatedAt = 66 }
+		gdb.skills[OWNER] = { [ALCHEMY] = { skillRank = 280, skillMax = 300, lines = { 1 } } }
+		gdb.skills["Ally-Otherrealm"] = { [ALCHEMY] = { skillRank = 1, skillMax = 75 } }
+		gdb.specializations[OWNER] = { [ALCHEMY] = 28672 }
+		gdb.lastScan[OWNER] = { [ALCHEMY] = 444, cooldowns = 5 }
+		local p = S:BuildFullGuildPayload()
+		assert.equal(ME, p.charKey)
+		assert.equal(ns:GetGuildKey(), p.guildKey)
+		assert.equal(NOW, p.timestamp)
+		assert.same({ ["crafters:" .. ALCHEMY] = {
+			data = { [2330] = { [OWNER] = true } }, hash = 55, updatedAt = 66,
+		} }, p.leaves)
+		assert.same({ [ALCHEMY] = { [OWNER] = { skillRank = 280, skillMax = 300 } } }, p.skills)
+		assert.same({ [ALCHEMY] = { [OWNER] = 28672 } }, p.specializations)
+		assert.same({ [OWNER] = { [ALCHEMY] = 444 } }, p.lastScan)
+	end)
+
+	it("sends zero stamps and no ride-alongs when it holds no hash, rank, specialisation or scan time", function()
+		ns:SetSisterGuilds("Alpha")
+		local p = S:BuildFullGuildPayload()
+		assert.equal(0, p.leaves["crafters:" .. ALCHEMY].hash)
+		assert.equal(0, p.leaves["crafters:" .. ALCHEMY].updatedAt)
+		assert.is_nil(p.skills)
+		assert.is_nil(p.specializations)
+		assert.is_nil(p.lastScan)
+	end)
+
+	it("shares nothing when it holds no crafter of our own", function()
+		ns:SetSisterGuilds("Alpha")
+		gdb.recipes[ALCHEMY][2330].crafters[OWNER] = nil
+		assert.is_nil(S:BuildFullGuildPayload())
+	end)
+
+	it("asks an allied peer with our guild and our allied-guild list as proof", function()
+		ns:SetSisterGuilds("Alpha")
+		S:RequestSisterData("Ally-Otherrealm")
+		assert.equal(1, #DS.requests)
+		assert.equal("Ally-Otherrealm", DS.requests[1].peer)
+		assert.equal("sister-pull", DS.requests[1].req.type)
+		assert.equal(ns:GetGuildKey(), DS.requests[1].req.parent)
+		assert.same(ns:GetSisterGuildKeySet(), DS.requests[1].req.keys)
+	end)
+
+	it("asks nobody without a peer or a sync host", function()
+		S:RequestSisterData(nil)
+		S:RequestSisterData("")
+		S.DS = nil
+		S:RequestSisterData("Ally-Otherrealm")
+		S.DS = DS
+		assert.equal(0, #DS.requests)
+	end)
+end)
+
 describe("requests over the real DeltaSync wire format", function()
 	local KEY = "crafters:" .. ALCHEMY
 	local TAG

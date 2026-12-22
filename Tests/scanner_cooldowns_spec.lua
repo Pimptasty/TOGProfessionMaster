@@ -84,6 +84,16 @@ describe("ScanCooldowns", function()
 		assert.equal(NOW + 3600, gdb.cooldowns[ME][spellId])
 	end)
 
+	it("reads a cooldown that started before the client clock wrapped round", function()
+		local spellId = plainCooldown()
+		_G.GetSpellCooldown = function(id)
+			if id ~= spellId then return 0, 0 end
+			return (2 ^ 32) / 1000 - 100, 86400
+		end
+		S:ScanCooldowns()
+		assert.equal(NOW + 86400 - 100 - UPTIME, gdb.cooldowns[ME][spellId])
+	end)
+
 	it("seeds a known idle cooldown as Ready", function()
 		local spellId = plainCooldown()
 		env.wow.knownSpells[spellId] = true   -- read through C_SpellBook
@@ -304,6 +314,106 @@ describe("ScanSaltShaker", function()
 	end)
 end)
 
+describe("OnBagCooldownEvent", function()
+	local SHAKER = 15846
+	local shakerRemaining, owned, broadcasts, fired
+	local realBroadcast, realVanilla
+	local listener = {}
+
+	before_each(function()
+		_G.C_Container = nil
+		shakerRemaining, owned, broadcasts, fired = nil, 1, 0, {}
+		env.itemAPI("GetItemCount", function() return owned end)
+		env.itemAPI("GetItemCooldown", function()
+			if not shakerRemaining then return 0, 0 end
+			return cooldownPair(shakerRemaining)
+		end)
+		realBroadcast, realVanilla = S.ScheduleBroadcast, ns.isVanilla
+		S.ScheduleBroadcast = function() broadcasts = broadcasts + 1 end
+		ns.isVanilla = true
+		S._saltRescanPending = nil
+		ns.RegisterCallback(listener, "GUILD_DATA_UPDATED", function(_, charKey, scopes)
+			fired[#fired + 1] = { charKey = charKey, scopes = scopes }
+		end)
+	end)
+
+	after_each(function()
+		ns.UnregisterCallback(listener, "GUILD_DATA_UPDATED")
+		S.ScheduleBroadcast, ns.isVanilla = realBroadcast, realVanilla
+		S._saltRescanPending = nil
+		S.DS = nil
+	end)
+
+	it("knows the salt shaker by its item id", function()
+		assert.equal(SHAKER, data.saltShakerItem)
+	end)
+
+	it("does nothing outside Classic Era", function()
+		ns.isVanilla = false
+		shakerRemaining = 3600
+		S:OnBagCooldownEvent()
+		assert.is_nil(gdb.cooldowns[ME])
+		assert.equal(0, broadcasts)
+	end)
+
+	it("does nothing for a character without a salt shaker", function()
+		owned = 0
+		shakerRemaining = 3600
+		S:OnBagCooldownEvent()
+		assert.is_nil(gdb.cooldowns[ME] and gdb.cooldowns[ME][SHAKER])
+		assert.equal(0, broadcasts)
+	end)
+
+	it("records a running cooldown and broadcasts it, with no second look", function()
+		shakerRemaining = 3600
+		S:OnBagCooldownEvent()
+		assert.equal(NOW + 3600, gdb.cooldowns[ME][SHAKER])
+		assert.equal(1, broadcasts)
+		assert.is_falsy(S._saltRescanPending)
+	end)
+
+	it("looks again a second later when the cooldown was not readable yet, and commits it", function()
+		S.DS = env.deltaSync()
+		S:OnBagCooldownEvent()
+		assert.equal(NOW - 1, gdb.cooldowns[ME][SHAKER])
+		assert.is_true(S._saltRescanPending)
+		local before = broadcasts
+		shakerRemaining = 3600
+		env.wow.flushTimers()
+		assert.equal(NOW + 3600, gdb.cooldowns[ME][SHAKER])
+		assert.is_false(S._saltRescanPending)
+		assert.equal(before + 1, broadcasts)
+		assert.is_table(gdb.hashes["cooldown:" .. ME])
+		assert.equal(ME, fired[#fired].charKey)
+		assert.same({ cooldowns = true }, fired[#fired].scopes)
+	end)
+
+	it("says nothing after the second look when the shaker is still ready", function()
+		S:OnBagCooldownEvent()
+		local before, firedBefore = broadcasts, #fired
+		env.wow.flushTimers()
+		assert.equal(before, broadcasts)
+		assert.equal(firedBefore, #fired)
+		assert.equal(NOW - 1, gdb.cooldowns[ME][SHAKER])
+	end)
+
+	it("schedules one second look for a burst of bag cooldown events", function()
+		local scans = 0
+		local realScan = S.ScanSaltShaker
+		S.ScanSaltShaker = function(self, ...)
+			scans = scans + 1
+			return realScan(self, ...)
+		end
+		S:OnBagCooldownEvent()
+		S:OnBagCooldownEvent()
+		S:OnBagCooldownEvent()
+		local fromEvents = scans
+		env.wow.flushTimers()
+		S.ScanSaltShaker = realScan
+		assert.equal(fromEvents + 1, scans)
+	end)
+end)
+
 describe("BackfillReagentItemIds", function()
 	it("resolves a missing item id from the reagent's link", function()
 		gdb.recipes[171] = { [2330] = { reagents = {
@@ -319,6 +429,31 @@ describe("BackfillReagentItemIds", function()
 		env.itemAPI("GetItemInfoInstant", function(name) return name == "Peacebloom" and 2447 or nil end)
 		S:BackfillReagentItemIds()
 		assert.equal(2447, gdb.recipes[171][2330].reagents[1].itemId)
+	end)
+
+	it("counts a reagent it could not resolve, and says so", function()
+		gdb.recipes[171] = { [2330] = { reagents = { { name = "Nothing Known" }, { name = "Peacebloom" } } } }
+		env.itemAPI("GetItemInfoInstant", function(name) return name == "Peacebloom" and 2447 or nil end)
+		env.itemAPI("GetItemInfo", function() return nil end)
+		local said = {}
+		local realPrint = ns.Print
+		ns.Print = function(_, msg) said[#said + 1] = msg end
+		S:BackfillReagentItemIds()
+		ns.Print = realPrint
+		assert.is_nil(gdb.recipes[171][2330].reagents[1].itemId)
+		assert.equal(2447, gdb.recipes[171][2330].reagents[2].itemId)
+		assert.same({ "Backfill: checked=2 fixed=1 missed=1" }, said)
+	end)
+
+	it("says so when there is no guild database to heal", function()
+		local said = {}
+		local realPrint, realGetGuildDb = ns.Print, ns.GetGuildDb
+		ns.Print = function(_, msg) said[#said + 1] = msg end
+		ns.GetGuildDb = function() return nil end
+		S:BackfillReagentItemIds()
+		ns.Print, ns.GetGuildDb = realPrint, realGetGuildDb
+		assert.equal(1, #said)
+		assert.is_truthy(said[1]:find("no guild DB available", 1, true))
 	end)
 
 	it("leaves an already-resolved reagent alone", function()

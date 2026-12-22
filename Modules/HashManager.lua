@@ -550,6 +550,47 @@ function HashManager:InvalidateProfession(DS, gdb, profId)
     setEntry(hashes, "crafters:" .. key, hash, maxTs, hashV2)
 end
 
+function HashManager:QueueProfessions(DS, gdb, profIds, onDrained)
+    local q = self._profQueue
+    if not q or q.gdb ~= gdb or q.DS ~= DS then
+        q = { DS = DS, gdb = gdb, pending = {}, order = {}, done = {} }
+        self._profQueue = q
+    end
+    local added = {}
+    for profId in pairs(profIds) do
+        if not q.pending[profId] then
+            q.pending[profId] = true
+            added[#added + 1] = profId
+        end
+    end
+    table.sort(added)
+    for _, profId in ipairs(added) do q.order[#q.order + 1] = profId end
+    if onDrained then q.done[#q.done + 1] = onDrained end
+    if not self._drainFrame then
+        self._drainFrame = CreateFrame("Frame")
+        self._drainFrame:Hide()
+        self._drainFrame:SetScript("OnUpdate", function() self:DrainProfessionQueue() end)
+    end
+    self._drainFrame:Show()
+end
+
+function HashManager:DrainProfessionQueue()
+    local q = self._profQueue
+    if not q then
+        if self._drainFrame then self._drainFrame:Hide() end
+        return
+    end
+    local profId = table.remove(q.order, 1)
+    if profId then
+        q.pending[profId] = nil
+        self:InvalidateProfession(q.DS, q.gdb, profId)
+    end
+    if q.order[1] then return end
+    self._profQueue = nil
+    self._drainFrame:Hide()
+    for _, fn in ipairs(q.done) do fn() end
+end
+
 -- ---------------------------------------------------------------------------
 -- First-load rebuild + v0.1.x → v0.2.0 hash migration
 --

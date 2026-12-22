@@ -6,6 +6,7 @@
 
 local _, addon = ...
 local Ace = addon.lib
+local L   = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -241,29 +242,23 @@ local function AppendCraftersAndIds(tooltip, itemID)
     local showIds      = (profile and profile.tooltipShowIds == true) or false
     if not showCrafters and not showIds then return end
 
-    -- ---- Crafters line (existing) -----------------------------------
-    -- Lists every guild crafter who can make this item, online-first.
-    -- BOP filter applies here only: BOPs can't be traded/mailed so the
-    -- crafters list isn't actionable. IDs line below DOES fire for BOP
-    -- items though — useful for debugging "why does TOGPM not show this
-    -- item?" (paste the IDs into Wowhead, confirm whether a recipe exists
-    -- in the addon's data, etc.).
     local crafters = nil
     if showCrafters and not IsBOP(itemID) then
         crafters = FindCrafters(itemID)
     end
     if crafters then
+        local limit = addon.Tooltip.MaxCrafterNames()
         local parts = {}
-        for _, c in ipairs(crafters) do
+        for i, c in ipairs(crafters) do
+            if i > limit then break end
             local col = c.online and ONLINE_COLOR or OFFLINE_COLOR
             parts[#parts + 1] = col .. c.name .. RESET_COLOR
         end
-        -- |n embeds the blank line inside a single AddLine so it can't be
-        -- reordered by the tooltip's internal build order.
-        tooltip:AddLine("|n" .. HEADER_COLOR .. "[UPM]" .. RESET_COLOR .. " " .. table.concat(parts, ", "),
-            1, 1, 1, true)
-        -- The recipe and vendor blocks read this and skip their own "TOGPM"
-        -- heading, so one tooltip carries one brand label, not two.
+        local text = table.concat(parts, ", ")
+        if #crafters > limit then
+            text = text .. " " .. HEADER_COLOR .. L["TooltipCraftersAndMore"] .. RESET_COLOR
+        end
+        tooltip:AddLine("|n" .. HEADER_COLOR .. "[UPM]" .. RESET_COLOR .. " " .. text, 1, 1, 1, true)
         tooltip._togpmBranded = true
     end
 

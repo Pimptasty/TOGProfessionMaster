@@ -302,7 +302,7 @@ end
 -- what runs on every keystroke now: no DB reads, no visibility gate, no tooltip
 -- scans — those all happened once when the full list was built and cached.
 local function FilterList(full, searchText)
-    local filter = searchText and searchText:lower() or ""
+    local filter = addon.SearchFold(searchText)
     if filter == "" then return full end
     local terms = {}
     for t in filter:gmatch("%S+") do terms[#terms + 1] = t end
@@ -659,7 +659,7 @@ local function BuildFullList(profId, viewMode, opts)
                         local s = c.search or c.name
                         if s then parts[#parts + 1] = s:lower() end
                     end
-                    local hay = table.concat(parts, " ")
+                    local hay = addon.SearchFold(table.concat(parts, " "))
                     local itemLink = craftedItemId and select(2, addon.Item.GetInfo(craftedItemId))
                     -- Learn skill for the tier filter: authoritative requiredSkill
                     -- when shipped, else the orange (difficulty[1]) breakpoint

@@ -782,14 +782,6 @@ hooksecurefunc(Ace, "OnPlayerEnteringWorld", function(_self, _event, isInitialLo
     if isInitialLogin or isReloadingUi then
         local t0 = addon.Perf.now()
         Scanner:InitDeltaSync()
-        -- One-time scrub of obsolete-marker names cached in gdb.recipes by
-        -- pre-v0.5.5 versions of the addon (before the MergeCraftersIntoGdb /
-        -- BackfillBogusRecipeNames / MergeRecipeMetaIntoGdb guards). Runs
-        -- BEFORE the backfill schedule so the backfill sees the cleared
-        -- names and repopulates them via GetSpellInfo. Without this, the
-        -- guards prevent NEW pollution but the OLD pollution (Heavy Copper
-        -- Ring stored as "59 TEST Green Shaman Chest", JC designs stored as
-        -- "ZZOLD Design: ...", etc.) persists in SavedVariables forever.
         Scanner:ScrubObsoleteRecipeNames()
         addon.Perf.markIfSlow("Login: DeltaSync init + first-load hash rebuild + name scrub",
             addon.Perf.now() - t0)
@@ -2311,23 +2303,21 @@ function Scanner:ReconcileCraftersAgainstSkills(gdb, ownerKey)
         return false
     end
     local snap = gdb.skills and gdb.skills[ownerKey]
+    local pruned = {}
     local changed = false
     for profId, profRecipes in pairs(gdb.recipes) do
         if not (snap and snap[profId]) then
-            local profChanged = false
             for _, rd in pairs(profRecipes) do
                 if rd.crafters and rd.crafters[ownerKey] then
                     rd.crafters[ownerKey] = nil
-                    profChanged = true
-                end
-            end
-            if profChanged then
-                changed = true
-                if self.DS then
-                    addon.HashManager:InvalidateProfession(self.DS, gdb, profId)
+                    pruned[profId] = true
+                    changed = true
                 end
             end
         end
+    end
+    if changed and self.DS then
+        addon.HashManager:QueueProfessions(self.DS, gdb, pruned)
     end
     return changed
 end
@@ -3434,71 +3424,6 @@ function Scanner:RebuildAltGroups(gdb)
     gdb.altGroups = view
 end
 
---- Merge recipe metadata for one profession (incoming from a recipemeta:<profId>
---- leaf payload).  Preserves richest non-nil per field.  Reagents merge per
---- entry via mergeReagents so peers with partial reagent data don't wipe
---- richer data on receive.  Crafters set is left untouched — that lives in
---- the crafters:<profId> leaf.
-function Scanner:MergeRecipeMetaIntoGdb(gdb, profId, meta)
-    if type(meta) ~= "table" then return end
-    if not gdb.recipes[profId] then gdb.recipes[profId] = {} end
-    local profRecipes = gdb.recipes[profId]
-    for recipeId, rd in pairs(meta) do
-        if type(rd) == "table" then
-            -- Cross-guildmate poison containment: if the sender's gdb is
-            -- still carrying a Blizzard internal/dev/QA name (TEST / ZZOLD /
-            -- DEPRECATED / [PH]) from a pre-v0.5.5 stub, do NOT propagate it
-            -- into ours. Treat the incoming name as missing — the local
-            -- BackfillBogusRecipeNames pass will populate from GetSpellInfo.
-            -- Without this guard, ONE poisoned client's broadcast re-infects
-            -- everyone via MergeRecipeMetaIntoGdb every time they sync.
-            local incomingName = rd.name
-            if isObsoleteItemName(incomingName) then incomingName = nil end
-            local existing = profRecipes[recipeId]
-            if not existing then
-                profRecipes[recipeId] = {
-                    name       = cleanRecipeName(incomingName, rd.itemLink, rd.recipeLink),
-                    icon       = rd.icon,
-                    isSpell    = rd.isSpell and true or false,
-                    spellId    = rd.spellId,
-                    itemLink   = asString(rd.itemLink),
-                    recipeLink = asString(rd.recipeLink),
-                    reagents   = mergeReagents(nil, rd.reagents),
-                    crafters   = {},
-                }
-            else
-                -- Self-heal: if the stored name is a "? <id>" placeholder OR
-                -- an obsolete-marker leftover from a pre-v0.5.5 cache, replace
-                -- it with whatever the new payload (or our existing links)
-                -- can produce.
-                if isBogusName(existing.name) or isObsoleteItemName(existing.name) then
-                    local clean = cleanRecipeName(incomingName,
-                        rd.itemLink   or existing.itemLink,
-                        rd.recipeLink or existing.recipeLink)
-                    if not isBogusName(clean) and not isObsoleteItemName(clean) then
-                        existing.name = clean
-                    else
-                        existing.name = nil  -- let backfill repopulate via GetSpellInfo
-                    end
-                elseif incomingName and not existing.name then
-                    existing.name = incomingName
-                end
-                if rd.icon    and not existing.icon    then existing.icon    = rd.icon    end
-                if rd.isSpell ~= nil and existing.isSpell == nil then
-                    existing.isSpell = rd.isSpell and true or false
-                end
-                if rd.spellId and not existing.spellId then existing.spellId = rd.spellId end
-                if asString(rd.itemLink)   and not existing.itemLink   then existing.itemLink   = rd.itemLink   end
-                if asString(rd.recipeLink) and not existing.recipeLink then existing.recipeLink = rd.recipeLink end
-                if type(rd.reagents) == "table" then
-                    local merged = mergeReagents(existing.reagents, rd.reagents)
-                    if merged then existing.reagents = merged end
-                end
-            end
-        end
-    end
-end
-
 --- Merge incoming crafters set for one profession into gdb.recipes[profId].
 --- @param senderClaimsOwnScan  true if the sender authoritatively claims this
 ---                             is their own scan output for this profession.
@@ -4264,12 +4189,8 @@ function Scanner:OnGuildDataReceived(sender, data, bytes)
         end
     end
 
-    -- Recompute hashes for any professions touched (covers both recipemeta
-    -- and crafters leaves; InvalidateProfession handles both leaves at once).
-    if DS then
-        for profId in pairs(touchedProfessions) do
-            addon.HashManager:InvalidateProfession(DS, gdb, profId)
-        end
+    if DS and next(touchedProfessions) then
+        addon.HashManager:QueueProfessions(DS, gdb, touchedProfessions)
     end
 
     -- Record sync time so /togpm status reflects "we heard from this peer".

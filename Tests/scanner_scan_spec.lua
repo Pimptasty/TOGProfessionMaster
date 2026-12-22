@@ -136,6 +136,19 @@ describe("ScanGatheringProfessions", function()
 		assert.is_nil(gdb.skills[ME][182])
 	end)
 
+	it("confirms a missing profession on its own, three seconds later", function()
+		gdb.skills[ME] = { [182] = { skillRank = 225, skillMax = 300 } }
+		setSkills({ { name = "Alchemy", rank = 300, max = 300 } })
+		S._dropConfirmTimer = nil
+		S:ScanGatheringProfessions()
+		assert.is_truthy(S._dropConfirmTimer)
+		assert.is_table(gdb.skills[ME][182])
+		env.wow.flushTimers()
+		assert.is_nil(S._dropConfirmTimer)
+		assert.is_nil(gdb.skills[ME][182])
+		assert.is_table(gdb.skills[ME][171])
+	end)
+
 	it("forgets the candidate when the profession comes back", function()
 		-- The self-correcting half: a partial read flags it, the next full read
 		-- clears the flag, so it is never deleted.

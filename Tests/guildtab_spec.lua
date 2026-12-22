@@ -336,6 +336,13 @@ describe("the filter strip", function()
 		assert.is_false(GT:NameMatches(MATE))
 	end)
 
+	it("matches a name with accents when the search has none", function()
+		crafts(BS, 2018, "H\195\171lena-Testrealm")
+		GT._filter.text = ns.SearchFold("Helena")
+		assert.is_true(GT:NameMatches("H\195\171lena-Testrealm"))
+		assert.is_false(GT:NameMatches(MATE))
+	end)
+
 	it("does not match on the realm", function()
 		GT._filter.text = "testrealm"
 		assert.is_nil(bsNode())

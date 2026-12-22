@@ -36,6 +36,7 @@ before_each(function()
 		[ALCHEMY] = { [POTION] = { name = "Minor Healing Potion" } },
 	})
 	Scanner.DS = nil
+	HM._profQueue, HM._drainFrame = nil, nil
 	-- `recipes` are the armory's own ids (2359 is Bolt of Linen Cloth's) and
 	-- must be ignored; only `spells` is read.
 	members = {
@@ -64,6 +65,14 @@ after_each(function()
 end)
 
 local function gdb() return ns:GetGuildDb() end
+
+local function drain()
+	for _ = 1, 100 do
+		if not HM._profQueue then return end
+		env.wow.advanceTime(env.wow.tickInterval)
+	end
+	error("the profession hash queue never drained")
+end
 
 local function crafter(spellId, ck)
 	local rd = gdb().recipes[TAILOR] and gdb().recipes[TAILOR][spellId]
@@ -182,6 +191,7 @@ describe("a changed profession is detected on import", function()
 		fetched[ACALY] = FETCHED + 60
 		Scanner.DS = DS
 		External:Import()
+		drain()
 		assert.is_nil(gdb().skills[ACALY][ALCHEMY])
 		assert.is_nil(gdb().recipes[ALCHEMY][POTION].crafters[ACALY])
 		assert.same({ skillRank = 1, skillMax = 75 }, gdb().skills[ACALY][MINING])
@@ -200,6 +210,8 @@ describe("imported data rides the normal sync", function()
 		local realSchedule = Scanner.ScheduleBroadcast
 		Scanner.ScheduleBroadcast = function() scheduled = true end
 		External:Import()
+		assert.is_false(scheduled)
+		drain()
 		Scanner.ScheduleBroadcast = realSchedule
 		assert.is_true(scheduled)
 		assert.are_not.equal(before, HM:ComputeCraftersHash(DS, gdb(), TAILOR))
@@ -230,6 +242,71 @@ describe("imported data rides the normal sync", function()
 		assert.is_true(calls <= 4, "roll-up hashes: " .. calls)
 		assert.equal(HM:ComposeRollup(DS, gdb(), "professions:"), gdb().hashes["guild:professions"].hash)
 		assert.equal(HM:ComposeRollup(DS, gdb(), "skills:"), gdb().hashes["guild:skills"].hash)
+	end)
+
+	it("hashes the imported professions one per frame, never all in the roster callback", function()
+		members[ACALY] = {
+			{ profId = TAILOR, skillRank = 125, skillMax = 150, spells = { BOLT } },
+			{ profId = ALCHEMY, skillRank = 60, skillMax = 75, spells = { POTION } },
+		}
+		Scanner.DS = DS
+		local realSchedule, realInvalidate = Scanner.ScheduleBroadcast, HM.InvalidateProfession
+		local hashed = {}
+		Scanner.ScheduleBroadcast = function() end
+		HM.InvalidateProfession = function(self, ...)
+			hashed[#hashed + 1] = select(3, ...)
+			return realInvalidate(self, ...)
+		end
+		External:Import()
+		local inCallback = #hashed
+		HM:DrainProfessionQueue()
+		local afterOneFrame = #hashed
+		drain()
+		Scanner.ScheduleBroadcast, HM.InvalidateProfession = realSchedule, realInvalidate
+		assert.equal(0, inCallback)
+		assert.equal(1, afterOneFrame)
+		assert.same({ ALCHEMY, TAILOR }, hashed)
+		assert.equal(HM:ComputeCraftersHash(DS, gdb(), ALCHEMY), gdb().hashes["crafters:" .. ALCHEMY].hash)
+		assert.equal(HM:ComputeCraftersHash(DS, gdb(), TAILOR), gdb().hashes["crafters:" .. TAILOR].hash)
+	end)
+
+	it("hashes a profession once when imports land before the queue drains", function()
+		Scanner.DS = DS
+		local realSchedule, realInvalidate = Scanner.ScheduleBroadcast, HM.InvalidateProfession
+		local hashed, broadcasts = 0, 0
+		Scanner.ScheduleBroadcast = function() broadcasts = broadcasts + 1 end
+		HM.InvalidateProfession = function(self, ...)
+			hashed = hashed + 1
+			return realInvalidate(self, ...)
+		end
+		External:Import()
+		members[ACALY][1].spells = { VEST }
+		fetched[ACALY] = FETCHED + 60
+		External:Import()
+		drain()
+		Scanner.ScheduleBroadcast, HM.InvalidateProfession = realSchedule, realInvalidate
+		assert.equal(1, hashed)
+		assert.equal(2, broadcasts)
+		assert.equal(HM:ComputeCraftersHash(DS, gdb(), TAILOR), gdb().hashes["crafters:" .. TAILOR].hash)
+	end)
+
+	it("drops a queue left over from another guild's data", function()
+		Scanner.DS = DS
+		local other = { recipes = {}, hashes = {}, lastScan = {}, skills = {} }
+		HM:QueueProfessions(DS, other, { [ALCHEMY] = true }, function() error("old guild's callback ran") end)
+		External:Import()
+		drain()
+		assert.is_nil(other.hashes["crafters:" .. ALCHEMY])
+		assert.equal(HM:ComputeCraftersHash(DS, gdb(), TAILOR), gdb().hashes["crafters:" .. TAILOR].hash)
+	end)
+
+	it("stops ticking once nothing is queued", function()
+		Scanner.DS = DS
+		External:Import()
+		drain()
+		assert.is_false(HM._drainFrame:IsShown())
+		HM:DrainProfessionQueue()
+		assert.is_false(HM._drainFrame:IsShown())
 	end)
 
 	it("a guildmate without the source stores it from that payload", function()

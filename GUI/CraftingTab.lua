@@ -618,7 +618,8 @@ local function passesFilter(self, e)
         local cid = e.link and tonumber(e.link:match("item:(%d+)"))
         local tt  = cid and addon:GetItemTooltipSearchText(cid)
         if tt then hay = hay .. " " .. tt end
-        for term in self._search:lower():gmatch("%S+") do
+        hay = addon.SearchFold(hay)
+        for term in addon.SearchFold(self._search):gmatch("%S+") do
             if not hay:find(term, 1, true) then return false end
         end
     end

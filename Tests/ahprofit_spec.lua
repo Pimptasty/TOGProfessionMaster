@@ -144,6 +144,12 @@ describe("ApplyFilters — search", function()
 		assert.same({ "Arcanite Bar" }, filtered({ search = "ARCANITE" }, ROWS))
 	end)
 
+	it("ignores accents on either side", function()
+		local rows = { { recipe = "Runecloth Bag", profession = "Tailoring", crafters = "H\195\171lena" } }
+		assert.same({ "Runecloth Bag" }, filtered({ search = "helena" }, rows))
+		assert.same({ "Arcanite Bar" }, filtered({ search = "\195\161rcanite" }, ROWS))
+	end)
+
 	it("an empty search is not a filter", function()
 		assert.equal(3, #filtered({ search = "" }, ROWS))
 	end)

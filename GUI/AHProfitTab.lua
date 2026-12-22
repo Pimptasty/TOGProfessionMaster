@@ -308,7 +308,7 @@ end
 function ProfitTab:ApplyFilters(rows)
     local filter = self:GetFilter(self._mode)
     local out = {}
-    local search = (filter.search or ""):lower()
+    local search = addon.SearchFold(filter.search)
     for _, row in ipairs(rows or {}) do
         local ok = true
         -- Multi-select profession filter. An explicit (non-nil) selection set
@@ -348,8 +348,8 @@ function ProfitTab:ApplyFilters(rows)
                 tostring(row.profession or ""),
                 tostring(row.crafters or ""),
                 tostring(srcLabel or ""),
-            }, " "):lower()
-            ok = hay:find(search, 1, true) ~= nil
+            }, " ")
+            ok = addon.SearchFold(hay):find(search, 1, true) ~= nil
         end
         if ok then
             out[#out + 1] = row

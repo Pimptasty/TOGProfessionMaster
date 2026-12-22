@@ -659,6 +659,52 @@ function addon.Tooltip.Owner(frame)
     GameTooltip:SetOwner(frame, anchor)
 end
 
+addon.Tooltip.MAX_CRAFTERS_MIN     = 5
+addon.Tooltip.MAX_CRAFTERS_MAX     = 25
+addon.Tooltip.MAX_CRAFTERS_DEFAULT = 10
+
+function addon.Tooltip.MaxCrafterNames()
+    local T = addon.Tooltip
+    local db = addon.lib and addon.lib.db
+    local n = tonumber(db and db.profile and db.profile.tooltipMaxCrafters)
+    if not n then return T.MAX_CRAFTERS_DEFAULT end
+    n = math.floor(n + 0.5)
+    if n < T.MAX_CRAFTERS_MIN then return T.MAX_CRAFTERS_MIN end
+    if n > T.MAX_CRAFTERS_MAX then return T.MAX_CRAFTERS_MAX end
+    return n
+end
+
+local SEARCH_FOLD = {}
+do
+    local function utf8(cp)
+        return string.char(0xC0 + math.floor(cp / 64), 0x80 + cp % 64)
+    end
+    local ranges = {
+        { 0xC0, 0xC5, "a" }, { 0xC6, 0xC6, "ae" }, { 0xC7, 0xC7, "c" },
+        { 0xC8, 0xCB, "e" }, { 0xCC, 0xCF, "i" }, { 0xD0, 0xD0, "d" },
+        { 0xD1, 0xD1, "n" }, { 0xD2, 0xD6, "o" }, { 0xD8, 0xD8, "o" },
+        { 0xD9, 0xDC, "u" }, { 0xDD, 0xDD, "y" }, { 0xDE, 0xDE, "th" },
+        { 0xDF, 0xDF, "ss" },
+        { 0xE0, 0xE5, "a" }, { 0xE6, 0xE6, "ae" }, { 0xE7, 0xE7, "c" },
+        { 0xE8, 0xEB, "e" }, { 0xEC, 0xEF, "i" }, { 0xF0, 0xF0, "d" },
+        { 0xF1, 0xF1, "n" }, { 0xF2, 0xF6, "o" }, { 0xF8, 0xF8, "o" },
+        { 0xF9, 0xFC, "u" }, { 0xFD, 0xFD, "y" }, { 0xFE, 0xFE, "th" },
+        { 0xFF, 0xFF, "y" },
+        { 0x152, 0x153, "oe" }, { 0x160, 0x161, "s" }, { 0x178, 0x178, "y" },
+        { 0x17D, 0x17E, "z" },
+    }
+    for _, r in ipairs(ranges) do
+        for cp = r[1], r[2] do SEARCH_FOLD[utf8(cp)] = r[3] end
+    end
+end
+
+function addon.SearchFold(s)
+    if s == nil then return "" end
+    s = tostring(s):lower()
+    if not s:find("[\195\197]") then return s end
+    return (s:gsub("[\195\197][\128-\191]", SEARCH_FOLD))
+end
+
 -- (Tooltip.AnchorFrame, the popup-beside-a-row placement, was retired for
 -- LibAceGUIWidgets' AnchorPopup -- see the Cooldowns tab's group popup.)
 

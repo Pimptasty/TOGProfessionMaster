@@ -297,6 +297,32 @@ describe("RecordSkillLines -- the owner records its lines", function()
 		assert.equal(40, gdb.skills[ME][SMITH].skillRank)
 	end)
 
+	it("keeps child lines under the client's base line and skips the rest", function()
+		local BASE = 9164
+		gdb.skills[ME] = { [SMITH] = { skillRank = 40, skillMax = 100 } }
+		_G.C_TradeSkillUI = { GetChildProfessionInfos = function() return {
+			{ professionID = KHAZ,   skillLevel = 40, maxSkillLevel = 100, parentProfessionID = BASE },
+			{ professionID = DRAGON, skillLevel = 90, maxSkillLevel = 100, parentProfessionID = 1234 },
+			{ professionID = SMITH,  skillLevel = 1,  maxSkillLevel = 1 },
+			{ professionID = 0,      skillLevel = 1,  maxSkillLevel = 1 },
+			"not a line",
+		} end }
+		assert.is_true(S:RecordSkillLines(gdb, ME, SMITH, nil, BASE))
+		assert.same({ [KHAZ] = { skillRank = 40, skillMax = 100 } }, gdb.skills[ME][SMITH].lines)
+	end)
+
+	it("records nothing from an open window that is not a child line", function()
+		gdb.skills[ME] = { [SMITH] = { skillRank = 40, skillMax = 100 } }
+		_G.C_TradeSkillUI = {}
+		assert.is_false(S:RecordSkillLines(gdb, ME, SMITH,
+			{ professionID = KHAZ, skillLevel = 40, maxSkillLevel = 100 }, SMITH))
+		assert.is_false(S:RecordSkillLines(gdb, ME, SMITH, nil, SMITH))
+		assert.is_nil(gdb.skills[ME][SMITH].lines)
+		assert.is_true(S:RecordSkillLines(gdb, ME, SMITH,
+			{ professionID = KHAZ, skillLevel = 40, maxSkillLevel = 100, parentProfessionID = SMITH }, SMITH))
+		assert.is_table(gdb.skills[ME][SMITH].lines)
+	end)
+
 	it("records nothing on WoW Forever", function()
 		ns.isRetail = false
 		retailWindow({ 1001 }, { [1001] = KHAZ }, {
@@ -381,6 +407,18 @@ describe("ScanModernTradeSkillInto (Retail) -- a one-line list strips no other l
 		local set = { [1001] = true, [1002] = true, [3001] = true }
 		S:MergeRecipesIntoGdb(gdb, ME, SMITH, 40, 100, set, { [KHAZ] = true })
 		assert.is_false(S:MergeRecipesIntoGdb(gdb, ME, SMITH, 40, 100, set, { [KHAZ] = true }))
+	end)
+
+	it("records nothing from a window whose profession it cannot name", function()
+		local realOpen = ns.GetModernOpenProfession
+		ns.GetModernOpenProfession = function() return { professionName = "Basket Weaving" } end
+		retailWindow({ 1001 }, { [1001] = KHAZ }, nil)
+		S:ScanModernTradeSkillInto(ME)
+		ns.GetModernOpenProfession = realOpen
+		assert.is_not_nil(gdb.recipes[SMITH][1002].crafters[ME])
+		assert.is_nil(gdb.skills[ME])
+		S:ScanModernTradeSkillInto(ME)
+		assert.is_nil(gdb.recipes[SMITH][1002].crafters[ME])
 	end)
 
 	it("WoW Forever keeps the whole-profession merge", function()

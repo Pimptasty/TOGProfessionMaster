@@ -5,9 +5,8 @@ local libs = require("env.libs")
 
 local IDB, PDB = "LibItemDB-1.0", "LibProfessionDB-1.0"
 local ITEM_FILES = {
-	"Sources.lua", "SourceNames.lua", "SourcesImenso.lua", "SourceNamesImenso.lua", "SourcesATT.lua",
-	"SourceNamesATT.lua", "ItemLocations.lua", "ItemLocationsWorld.lua", "ItemPlaces.lua", "RepLoot.lua",
-	"Availability.lua",
+	"Sources.lua", "SourceNames.lua", "SourcesATT.lua", "SourceNamesATT.lua", "ItemLocations.lua",
+	"ItemLocationsWorld.lua", "ItemPlaces.lua", "ItemPlacesLearned.lua", "RepLoot.lua", "Availability.lua",
 }
 local PROF_FILES = {
 	"Alchemy.lua", "Blacksmithing.lua", "Cooking.lua", "Enchanting.lua", "Engineering.lua", "Firstaid.lua",
@@ -21,6 +20,25 @@ local ns, DB, saved
 local function run(lib, path)
 	local chunk = assert(loadfile(libs.pathOf(lib, path)))
 	chunk("data", {})
+end
+
+local function forEverDataFiles(lib, toc)
+	local f = assert(io.open(libs.pathOf(lib, toc), "r"))
+	local listed = {}
+	for line in f:lines() do
+		local file = line:match("^Data[\\/]Forever[\\/]_core[\\/]([^\\/%s]+%.lua)%s*$")
+		if file then listed[file] = true end
+	end
+	f:close()
+	return listed
+end
+
+local function runListed(lib, toc, files)
+	local listed = forEverDataFiles(lib, toc)
+	for _, file in ipairs(files) do
+		assert(listed[file], file .. " is not in " .. toc .. "; update this spec's file list")
+		run(lib, "Data/Forever/_core/" .. file)
+	end
 end
 
 describe("Current release against ItemDB's and ProfessionDB's real WoW Forever data", function()
@@ -37,8 +55,8 @@ describe("Current release against ItemDB's and ProfessionDB's real WoW Forever d
 		_G.GetBuildInfo = function() return "1.60.1", "70938", "Dec 1 2026", 16001 end
 		libs.load(IDB)
 		libs.load(PDB)
-		for _, file in ipairs(ITEM_FILES) do run(IDB, "Data/Forever/_core/" .. file) end
-		for _, file in ipairs(PROF_FILES) do run(PDB, "Data/Forever/_core/" .. file) end
+		runListed(IDB, "ItemDB_Camelot.toc", ITEM_FILES)
+		runListed(PDB, "ProfessionDB_Camelot.toc", PROF_FILES)
 		DB = LibStub(IDB)
 		ns._itemDB, ns._profDB = DB, nil
 		ns.recipeDB, ns.sourceDB = {}, {}

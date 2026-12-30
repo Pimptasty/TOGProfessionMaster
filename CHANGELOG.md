@@ -6,6 +6,22 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.19.1] (2026-12-30) - Search uses the widgets library's accent fold
+
+### Improvements
+
+- **Accent-free search comes from LibAceGUIWidgets.** The operator ruled on
+  2026-12-22 that the fold belongs in the widgets library rather than in each
+  addon. LibAceGUIWidgets v0.25.0 (MINOR 64) adds `W:SearchFold` with the same
+  table, so UPM's own fold table is deleted and `addon.SearchFold` hands the
+  text to the library. With an older LibAceGUIWidgets the search only
+  lower-cases, as it did before v1.19.0. `addon.W_MINOR` stays at 36, because
+  raising it turns the whole window off on an older copy just to keep one
+  search nicety. The accent specs now run against the installed library.
+  Locations: `Compat.lua`, `Tests/compat_spec.lua`.
+
+---
+
 ## [v1.19.0] (2026-12-22) - Crafter name limit on item tooltips, accent-free search
 
 ### New Features

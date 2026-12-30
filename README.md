@@ -69,7 +69,7 @@ On WoW Forever, the **Ultimate Guild Roster Helper** app downloads every guild m
 
 **Crafter Online Alerts** — Chat ping when a guildmate who can craft something on your shopping list comes online.
 
-**Accent-free search** — Every search box ignores accents, so typing "Helena" finds "Hëlena".
+**Accent-free search** — Every search box ignores accents, so typing "Helena" finds "Hëlena". Needs LibAceGUIWidgets 0.25.0 or newer; with an older copy, searches match accents exactly.
 
 **Item Tooltips** — Hover any item in your bags, the AH, a vendor, or a chat link, and you'll see which guildmates know how to craft it, with their skill rank and online status. Online crafters come first, and the list stops at 10 names with "and more!"; Settings > Item tooltip has a slider to show anywhere from 5 to 25.
 

@@ -384,6 +384,30 @@ describe("SearchFold", function()
 		ns = compatAt(11508)
 	end)
 
+	it("runs on the installed widgets library's fold", function()
+		assert.is_function(ns.W.SearchFold)
+	end)
+
+	it("hands the text to the widgets library when it has a fold", function()
+		local got
+		ns.W = { SearchFold = function(self, s) got = { self, s } return "folded" end }
+		assert.equal("folded", ns.SearchFold("H\195\171lena"))
+		assert.equal(ns.W, got[1])
+		assert.equal("H\195\171lena", got[2])
+	end)
+
+	it("only lower-cases with a widgets library that has no fold", function()
+		ns.W = {}
+		assert.equal("h\195\171lena", ns.SearchFold("H\195\171lena"))
+		assert.equal("", ns.SearchFold(nil))
+		assert.equal("42", ns.SearchFold(42))
+	end)
+
+	it("only lower-cases without a widgets library", function()
+		ns.W = false
+		assert.equal("h\195\171lena", ns.SearchFold("H\195\171lena"))
+	end)
+
 	it("lower-cases plain text and passes it through", function()
 		assert.equal("helena handbasket", ns.SearchFold("Helena Handbasket"))
 	end)

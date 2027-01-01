@@ -1,13 +1,3 @@
--- The Professions tab's recipe list, and the tooltip a recipe row gets.
---
--- The list is a LibAceGUIWidgets RowList since v1.1.3. It used to be a
--- 35-frame pool with its own index and placement arithmetic, pinned by sixteen
--- specs here; that arithmetic is now the library's, with its own suite. What is
--- TOGPM's, and pinned below, is what the tab hands the list and how it asks for
--- things: one list for the session, the selection tint following the recipe in
--- the detail panel, the player's place kept through a redraw and dropped on a
--- new search, and the crafter column fitted to the cell's width.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -15,7 +5,7 @@ local env = require("env_togpm")
 local ns, BT
 
 local ALCHEMY = 171
-local N       = 60      -- far more recipes than one screen shows
+local N       = 60
 
 setup(function()
 	ns = env.initDb()
@@ -30,8 +20,6 @@ setup(function()
 	BT = ns.BrowserTab
 end)
 
---- N Alchemy recipes, each known by this character, named so the list's
---- name order is their number order.
 local function populate()
 	local gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true } })
@@ -69,8 +57,6 @@ describe("the recipe list", function()
 		assert.equal(N, #BT._recipes)
 		assert.equal(BT._recipes, list.data)
 		assert.equal("Recipe 01", list.data[1].name)
-		-- The fixture must give the list room, or the scroll specs below pass
-		-- for the wrong reason.
 		local vis = list.visibleRowCount or 0
 		assert.is_true(vis > 5 and vis < N - 10, "visible rows: " .. vis)
 
@@ -95,18 +81,12 @@ describe("the recipe list", function()
 		BT._rowList.onRowClick(e, 5, BT._rowList, "LeftButton")
 		assert.equal(e, BT._selectedEntry)
 		assert.equal(e, BT._rowList:GetSelected())
-		-- What the player sees: the recipe, not the placeholder.
 		assert.is_false(BT._dpPH:IsShown())
 		assert.is_true(BT._dpBody:IsShown())
 		assert.is_true(BT._detailOuter:IsShown())
 	end)
 
 	it("shows a recipe clicked through the row frame's own mouse handler", function()
-		-- The spec above calls onRowClick directly, which skips the library's
-		-- dispatch. A player's click arrives as OnMouseDown on the row frame.
-		-- No cell-overlay case: the library builds an overlay only for a column
-		-- with onCellEnter/onCellLeave/onCellClick, and this list's columns have
-		-- none (headerTip does not build one), so the row is the only click path.
 		env.drawTab(BT)
 		local row = BT._rowList.rows[3]
 		assert.is_truthy(row, "row frame 3")
@@ -119,8 +99,6 @@ describe("the recipe list", function()
 	end)
 
 	it("keeps the tint on the same recipe when a rewarm rebuilds the list", function()
-		-- A guild-data rewarm builds new tables for the same recipes, so the
-		-- selection has to be matched by id, not by identity.
 		env.drawTab(BT)
 		local e = BT._recipes[7]
 		BT:DrawDetail(e)
@@ -178,9 +156,6 @@ describe("the recipe list", function()
 	end)
 end)
 
---- A tab instance of its own for the tooltip specs below, so nothing they set
---- leaks into the shared tab. The arguments are ignored: the tooltip is drawn
---- straight from an entry, with no list behind it.
 ---@diagnostic disable-next-line: unused-vararg
 local function tabWith(...) return setmetatable({}, { __index = BT }) end   -- luacheck: ignore 212
 local function recipes(...) end                                               -- luacheck: ignore 212
@@ -192,7 +167,6 @@ describe("the crafter column", function()
 		for i = 1, n do out[i] = { name = "C" .. i, online = true } end
 		return out
 	end
-	-- One unit of width per visible character, colour codes stripped.
 	local function measure(s)
 		return #(s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 	end
@@ -210,7 +184,6 @@ describe("the crafter column", function()
 	end)
 
 	it("fits as many names as the cell's width allows", function()
-		-- "C1, C2, C3 +2" is 13 wide; "C1, C2, C3, C4 +1" is 17.
 		assert.equal("C1, C2, C3 +2", plain(fit(crafters(5), 15, measure, ON, OFF, YOU)))
 		assert.equal("C1, C2, C3, C4, C5", plain(fit(crafters(5), 100, measure, ON, OFF, YOU)))
 	end)
@@ -227,10 +200,6 @@ describe("the crafter column", function()
 end)
 
 describe("row hover — which tooltip a recipe gets", function()
-	-- The visible half of the teaching-item work. A recipe WITH a real scroll
-	-- gets Blizzard's own tooltip for that scroll (so ATT and friends contribute);
-	-- one without gets ours, opened with the same scroll-shaped header. Both
-	-- paths are exercised here because a third of every list takes the second.
 	local ns2, calls, savedIdb, savedPdb
 
 	local WITH_SCROLL, SCROLL_ID, SCROLL_LINK = 3320, 12656, "|Hitem:12656|h[Plans]|h"
@@ -247,9 +216,6 @@ describe("row hover — which tooltip a recipe gets", function()
 		_G.GameTooltip = {
 			SetHyperlink = function(_, l) calls.hyperlink[#calls.hyperlink + 1] = l end,
 			ClearLines   = function() calls.lines = {} end,
-			-- `lines` stays a list of plain strings (most specs read it that
-			-- way); colours go alongside so a spec can assert them without
-			-- reshaping the fixture every other spec depends on.
 			AddLine      = function(_, t, r, g, b)
 				calls.lines[#calls.lines + 1] = tostring(t)
 				calls.colours[tostring(t)] = { r = r, g = g, b = b }
@@ -263,11 +229,6 @@ describe("row hover — which tooltip a recipe gets", function()
 		}
 	end)
 
-	-- Restore BOTH. This block swaps the global GameTooltip for a recorder and
-	-- caches a stub LibItemDB on the addon; neither is per-test state, so leaving
-	-- either behind reaches later spec FILES. It did: gui_draw_spec died on
-	-- `attempt to call method 'IsReady'` from inside GetCraftedItemStatText,
-	-- three files away from the cause.
 	after_each(function()
 		ns2._itemDB    = savedIdb
 		ns2._profDB    = savedPdb
@@ -282,7 +243,6 @@ describe("row hover — which tooltip a recipe gets", function()
 		return e
 	end
 
-	-- The list calls this from the row's OnEnter, with the row frame as owner.
 	local function hover(tab, entry)
 		tab:ShowRowTooltip(entry, CreateFrame("Frame"))
 	end
@@ -298,8 +258,6 @@ describe("row hover — which tooltip a recipe gets", function()
 	end)
 
 	it("links the SCROLL, not the crafted item", function()
-		-- The distinction the feature rests on. Showing entry.itemLink here gives
-		-- gear stats where a recipe was asked for.
 		ns2._profDB = { GetRecipeItem = function() return SCROLL_ID, false end }
 		ns2._itemDB = { GetLink = function() return SCROLL_LINK end }
 		local tab = tabWith(recipes(1), 0)
@@ -311,10 +269,6 @@ describe("row hover — which tooltip a recipe gets", function()
 		ns2._profDB = {
 			GetRecipeItem            = function() return nil, false end,
 			GetSyntheticRecipeScroll = function()
-				-- requiredSkill deliberately WRONG here (1), mirroring what
-				-- LibItemDB MINOR 18 actually ships for 8 of 12 skill lines. The
-				-- Requires line must come out right anyway, because it reads
-				-- ProfessionDB.
 				return { prefix = "Plans: ", professionID = 165, requiredSkill = 1 }
 			end,
 		}
@@ -330,8 +284,6 @@ describe("row hover — which tooltip a recipe gets", function()
 	end)
 
 	it("falls back to our own tooltip when the scroll link is not cached", function()
-		-- GetLink is synchronous but can still miss. Showing an empty tooltip
-		-- would be worse than the hand-built one.
 		ns2._profDB = {
 			GetRecipeItem            = function() return SCROLL_ID, false end,
 			GetSyntheticRecipeScroll = function() return nil end,
@@ -352,9 +304,6 @@ describe("row hover — which tooltip a recipe gets", function()
 	end)
 
 	it("names a reagent the cache had not seen when the list was built, in the Reagents line", function()
-		-- The third draw site of the 2026-09-11 "Item #15417" report. The entry's
-		-- reagent table was built cold (placeholder inside, exactly as
-		-- GetRecipeReagents left it); the hover must resolve it, not print it.
 		ns2._profDB = { GetRecipeItem = function() return nil, false end,
 		                GetSyntheticRecipeScroll = function() return nil end }
 		ns2._itemDB = { GetName = function(_, id) return id == 15417 and "Devilsaur Leather" or nil end }
@@ -367,14 +316,7 @@ describe("row hover — which tooltip a recipe gets", function()
 		assert.is_nil(joined:find("Item #15417", 1, true))
 	end)
 
-	-- The three lines the game's own scroll tooltip opens with, in its order:
-	-- the requirement, "Already known" when it is, then the Use sentence. Ours
-	-- shipped without all three, each missing for a different reason, and the
-	-- gap is only visible when the two tooltips are compared side by side.
 	describe("the header lines the game's scroll carries", function()
-		-- Blizzard's localized "Use:" / "Already known". A stock client always
-		-- defines both; installing them here models that rather than letting
-		-- the code's nil-guard silently turn these specs into no-ops.
 		local savedUse, savedKnown
 		before_each(function()
 			savedUse, savedKnown = _G.ITEM_SPELL_TRIGGER_ONUSE, _G.ITEM_SPELL_KNOWN
@@ -399,9 +341,6 @@ describe("row hover — which tooltip a recipe gets", function()
 		end
 
 		it("prefixes the teaches sentence with the localized Use:", function()
-			-- The stored sentence is only the verb phrase; the game renders
-			-- "Use: " in front of it. Taken from ITEM_SPELL_TRIGGER_ONUSE rather
-			-- than hard-coded, so it is not an English-only fix.
 			syntheticProfDB()
 			local tab = tabWith(recipes(1), 0)
 			hover(tab, entryFor(NO_SCROLL))
@@ -421,9 +360,6 @@ describe("row hover — which tooltip a recipe gets", function()
 		end)
 
 		it("does NOT say it when only an ALT knows the recipe", function()
-			-- The game makes this claim about the character reading the scroll,
-			-- not the account. Alts are tagged "You (Name)" without `isYou`, so
-			-- keying on the tag rather than the flag would get this wrong.
 			syntheticProfDB()
 			local tab = tabWith(recipes(1), 0)
 			hover(tab, entryFor(NO_SCROLL, {
@@ -434,8 +370,6 @@ describe("row hover — which tooltip a recipe gets", function()
 		end)
 
 		it("reds the requirement when this character cannot meet it", function()
-			-- The one thing the line exists to say. In white it reads as
-			-- satisfied whether or not it is.
 			syntheticProfDB()
 			local gdb = ns:GetGuildDb()
 			gdb.skills = { [ns:GetCharacterKey()] = { [165] = { skillRank = 100 } } }
@@ -446,17 +380,6 @@ describe("row hover — which tooltip a recipe gets", function()
 			assert.equal(1, colour.r)
 			assert.is_true(colour.g < 0.5, "an unmet requirement must be red, not white")
 		end)
-
-		-- NOT COVERED, stated rather than quietly skipped: that the crafted
-		-- item's own "Requires <Prof> (N)" is dropped when it repeats the line
-		-- we put at the top. Two different facts wear identical text there —
-		-- ours is the skill to LEARN the recipe, the item's is the skill to USE
-		-- what it makes — and printing both reads as a bug.
-		--
-		-- Reaching it needs the item-scrape path, which needs a scraper tooltip
-		-- fixture (GetItemScraper + the TOGPMItemScraperTextLeft* fontstrings)
-		-- this harness does not have. The suppression is verified by reading
-		-- the loop, not by a test.
 
 		it("orders them requirement, known, use — as the game does", function()
 			syntheticProfDB()

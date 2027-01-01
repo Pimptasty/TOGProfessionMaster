@@ -1,25 +1,14 @@
--- Ultimate Profession Master -- Traditional Chinese (zhTW) locale
--- Any missing key falls back to enUS automatically via AceLocale.
--- Translations are best-effort; native-speaker review welcome.
-
 local _, addon = ...
 local L = addon.NewLocale("zhTW")
 
--- ---------------------------------------------------------------------------
--- Main window
--- ---------------------------------------------------------------------------
 L["WindowTitle"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r"
 L["SyncLogTitle"]       = "Ultimate Profession Master — 同步紀錄"
 
--- Tab labels
 L["TabProfessions"]     = "專業技能"
 L["TabCooldowns"]       = "冷卻時間"
 L["TabReagents"]        = "材料"
 L["TabMissingRecipes"]  = "缺少的配方"
 
--- ---------------------------------------------------------------------------
--- Browser tab
--- ---------------------------------------------------------------------------
 L["SearchPlaceholder"]  = "搜尋配方…"
 L["ViewGuild"]          = "公會"
 L["ViewMine"]           = "我的角色"
@@ -35,7 +24,6 @@ L["NoMatchingRecipes"]  = "|cffaaaaaa(沒有相符的配方)|r"
 L["AddToShoppingList"]  = "+"
 L["You"]                = "你"
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]       = "技能等級"
 L["BrowserSkillTierTip"]    = "技能等級篩選"
 L["BrowserSkillTierDesc"]   = "只顯示勾選的技能等級中的配方。取消勾選較低等級即可從清單中隱藏其配方。可勾選多個等級;選單會保持開啟。使用底部的全選 / 全部清除。沒有已知技能等級的配方永遠保持可見。"
@@ -50,7 +38,6 @@ L["TierGrandMaster"]        = "大宗師"
 L["TierIllustrious"]        = "卓越"
 L["TierZenMaster"]          = "禪師"
 
--- Guild tab
 L["TabGuild"]               = "公會"
 L["GuildTabChars"]          = "已追蹤 %d 個角色"
 L["GuildColProfession"]     = "專業"
@@ -60,14 +47,10 @@ L["GuildColCountDesc"]      = "擁有該專業(或專精)的公會角色數量�
 L["GuildUnspecialized"]     = "無專精"
 L["GuildTabEmpty"]          = "尚無專業資料。當使用此插件的公會成員同步其技能後,資料就會填入。"
 
--- Recipe detail popup
 L["PopupCrafters"]       = "擁有者"
 L["PopupOnList"]         = "在購物清單中"
 L["PopupNotOnList"]      = "不在購物清單中"
 
--- ---------------------------------------------------------------------------
--- Cooldowns tab
--- ---------------------------------------------------------------------------
 L["ReadyOnly"]              = "僅就緒"
 L["ShowAll"]                = "全部"
 L["FilterColProfession"]    = "專業"
@@ -111,13 +94,9 @@ L["MailBtnTooltipDesc"]     = "打開信箱,然後點擊附加材料並向此玩
 L["BankBtn"]                = "[銀行]"
 L["CloseBtn"]               = "關閉"
 
--- 專業特化產出加成指示器
 L["SpecBonusGuaranteedDouble"]  = "保證 2 倍產出"
 L["SpecBonusProcChance"]        = "有機會產生額外產出"
 
--- ---------------------------------------------------------------------------
--- Shopping list tab
--- ---------------------------------------------------------------------------
 L["SectionShoppingList"]    = "購物清單"
 L["SectionMissingReagents"] = "缺少的材料"
 L["SectionReagentWatch"]    = "材料監視"
@@ -133,9 +112,6 @@ L["ColNeed"]                = "需要"
 L["ColShort"]               = "短缺"
 L["ColItem"]                = "物品"
 
--- ---------------------------------------------------------------------------
--- Missing Recipes tab
--- ---------------------------------------------------------------------------
 L["MissingCharacterLabel"]      = "|c" .. (addon.BrandColor or "ffFF8000") .. "角色|r"
 L["MissingProfessionLabel"]     = "|c" .. (addon.BrandColor or "ffFF8000") .. "專業|r"
 L["MissingSearchLabel"]         = "|c" .. (addon.BrandColor or "ffFF8000") .. "搜尋配方…|r"
@@ -182,14 +158,12 @@ L["MissingSrcTrainer"]          = "訓練師"
 L["MissingSrcOther"]            = "其他"
 L["MissingSrcUnknown"]          = "未知"
 
--- Settings: global item tooltip lines
 L["SettingsTooltipHeader"]          = "物品提示"
 L["SettingsTooltipShowCrafters"]    = "在物品提示中顯示公會製造者"
 L["SettingsTooltipShowCraftersDesc"]= "新增一行 [UPM],列出可以製造你正在懸停的物品的每個公會成員。在線為白色,離線為灰色。拾取綁定的物品會被跳過(反正不能交易)。"
 L["SettingsTooltipShowIds"]         = "在物品提示中顯示物品 ID / 法術 ID"
 L["SettingsTooltipShowIdsDesc"]     = "新增一行 [UPM],包含物品 ID 和(如果已知)配方法術 ID。主要用於診斷錯誤的圖示或缺少的配方 — 將 ID 貼到 Wowhead 以驗證匹配。"
 
--- Settings: TBC Anniversary phase filter
 L["SettingsTBCPhaseHeader"]     = "TBC 週年階段"
 L["SettingsTBCPhase"]           = "目前內容階段"
 L["SettingsTBCPhaseDesc"]       = "隱藏來自比目前週年階段更晚階段的缺少配方。每當暴雪推進階段時,提高此值。(目前活躍階段已可存取的配方保持可見。)"
@@ -198,9 +172,6 @@ L["SettingsTBCPhase2"]          = "第 2 階段 — 毒蛇神殿 / 風暴要塞"
 L["SettingsTBCPhase3"]          = "第 3 階段 — 黑暗神殿 / 海加爾山"
 L["SettingsTBCPhase4"]          = "第 4 階段 — 太陽之井 / 大法師學院"
 
--- ---------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------
 L["SettingsDisplayHeader"]  = "顯示"
 L["SettingsMinimapBtn"]          = "顯示小地圖按鈕"
 L["SettingsMinimapBtnDesc"]      = "顯示或隱藏小地圖啟動器按鈕。"
@@ -230,39 +201,24 @@ L["SettingsViewLogDesc"]    = "打開最近同步事件(最近 200 條)的可捲
 L["SettingsClearLog"]       = "清除同步紀錄"
 L["SettingsClearLogConfirm"]= "清除所有同步紀錄條目?"
 
--- ---------------------------------------------------------------------------
--- Sync log
--- ---------------------------------------------------------------------------
 L["SyncLogModuleMissing"]   = "|cffaaaaaa(SyncLog 模組未載入)|r"
 L["SyncLogNoEntries"]       = "|cffaaaaaa(尚未記錄同步事件)|r"
 
--- ---------------------------------------------------------------------------
--- Minimap
--- ---------------------------------------------------------------------------
 L["MinimapHidden"]          = "小地圖按鈕已隱藏。使用 |cffFF8000/upm minimap|r 還原。"
 
--- ---------------------------------------------------------------------------
--- Tooltip
--- ---------------------------------------------------------------------------
 L["CraftedBy"]              = "製造者:"
 
--- ---------------------------------------------------------------------------
--- Alerts
--- ---------------------------------------------------------------------------
 L["AlertReadyFormat"]       = "|cff00ff00可以製造:|r %s × %d  (%s × %d 在背包中)"
 
--- Shopping list crafter alert
 L["ShoppingAlertEnable"]               = "為此配方啟用製造者提醒"
 L["ShoppingAlertDisable"]              = "為此配方停用製造者提醒"
 L["AlertCrafterOnline"]                = "|cffFFD700[UPM]|r %s 在線 — 可以製造:%s"
 L["AlertCrafterOnlineAlt"]             = "|cffFFD700[UPM]|r %s 在線(%s 的分身)— 可以製造:%s"
 
--- Cooldown-ready alert
 L["CooldownAlertEnable"]               = "為此冷卻時間啟用就緒提醒"
 L["CooldownAlertDisable"]              = "為此冷卻時間停用就緒提醒"
 L["AlertCooldownReady"]                = "|cff00ffff[UPM]|r 冷卻時間就緒:%s — %s"
 
--- Settings
 L["SettingsAlertsHeader"]              = "製造者提醒"
 L["SettingsCrafterAlert"]              = "啟用製造者提醒"
 L["SettingsCrafterAlertDesc"]          = "當可以製造已提醒的購物清單物品的公會成員上線時,播放聲音並使螢幕閃爍。"
@@ -285,9 +241,6 @@ L["SettingsCooldownReminderInvalid"]       = "輸入 0 到 1440 之間的整數,
 
 L["SettingsAHHeader"]                      = "拍賣場"
 
--- ---------------------------------------------------------------------------
--- Tooltips & button hover-text
--- ---------------------------------------------------------------------------
 L["TooltipRecipeTitle"]          = "配方"
 L["TooltipRecipeDesc"]           = "可製造物品或法術的名稱。"
 L["TooltipCraftersTitle"]        = "製造者"
@@ -306,9 +259,6 @@ L["TooltipClickTransmutes"]      = "點擊查看轉化"
 L["TooltipClickDetailsFormat"]   = "點擊查看 %s"
 L["TooltipClickDetailsFallback"] = "詳情"
 
--- ---------------------------------------------------------------------------
--- Mail composer
--- ---------------------------------------------------------------------------
 L["MailSubjectFormat"]      = "冷卻時間補給:%s"
 L["MailBodyFormat"]         = "你好 %s!請使用這些材料製作 %s。請在有時間製造時寄回 %s。謝謝!"
 L["MailMsgOpenMailbox"]     = "請先打開信箱。"
@@ -316,17 +266,11 @@ L["MailMsgHasItems"]        = "郵件已附加物品 — 請先發送或移除�
 L["MailMsgCannotFulfill"]   = "無法完成。"
 L["MailMsgCouldNotAttach"]  = "無法附加物品。"
 
--- ---------------------------------------------------------------------------
--- Minimap button tooltip (LDB)
--- ---------------------------------------------------------------------------
 L["MinimapTooltipLeftClick"]   = "|cffffd100左鍵點擊|r 切換專業瀏覽器"
 L["MinimapTooltipRightClick"]  = "|cffffd100右鍵點擊|r 切換材料"
 L["MinimapTooltipShiftLeft"]   = "|cffffd100Shift+左鍵|r 打開設定"
 L["MinimapButtonShown"]        = "小地圖按鈕已顯示。"
 
--- ---------------------------------------------------------------------------
--- Slash command help (/upm help) -- 命令名稱不翻譯
--- ---------------------------------------------------------------------------
 L["SlashHelpHeader"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r — 命令:"
 L["SlashHelpOpen"]          = "打開專業瀏覽器"
 L["SlashHelpReagents"]      = "打開缺少的材料"
@@ -343,18 +287,12 @@ L["AHScannerOpenAH"]        = "打開拍賣場以搜尋。"
 L["AHOpenFirst"]            = "請先打開拍賣場。"
 L["AHNoItemsToScan"]        = "目前檢視中沒有可掃描的物品。"
 
--- ---------------------------------------------------------------------------
--- Bank request dialog (Compat.lua)
--- ---------------------------------------------------------------------------
 L["BankDialogTitle"]        = "向公會銀行請求"
 L["BankDialogBanker"]       = "銀行員:"
 L["BankDialogQty"]          = "數量:"
 L["BankDialogSend"]         = "發送請求"
 L["BankDialogCancel"]       = "取消"
 
--- ---------------------------------------------------------------------------
--- 清除確認和其他命令輸出
--- ---------------------------------------------------------------------------
 L["MsgGuildDataPurged"]      = "所有公會資料已清除。"
 L["MsgOwnDataPurged"]        = "你的角色資料已清除。"
 L["SlashForceBroadcastSent"] = "強制廣播已發送。"
@@ -362,9 +300,6 @@ L["SlashDebugEnabled"]       = "|cff00ff00已啟用|r"
 L["SlashDebugDisabled"]      = "|cffff4444已停用|r"
 L["SlashDebugToggleFormat"]  = "除錯輸出 %s"
 
--- ---------------------------------------------------------------------------
--- 專業名稱(官方 Blizzard zhTW,全部 15 項)
--- ---------------------------------------------------------------------------
 L["ProfAlchemy"]        = "鍊金術"
 L["ProfBlacksmithing"]  = "鍛造"
 L["ProfCooking"]        = "烹飪"
@@ -381,9 +316,6 @@ L["ProfInscription"]    = "銘文"
 L["ProfFishing"]        = "釣魚"
 L["ProfSmelting"]       = "熔煉"
 
--- ---------------------------------------------------------------------------
--- Crafting tab (added in v0.8.0) -- TODO: translate (English fallback for now)
--- ---------------------------------------------------------------------------
 L["TabCrafting"]        = "Crafting"
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"

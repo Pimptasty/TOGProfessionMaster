@@ -1,8 +1,3 @@
--- The crafter-online visual alert: each style picked in Settings does the one
--- thing it names. The edge flashes go through LibAceGUIWidgets' FlashScreen,
--- the real library, spied rather than stubbed so its own arguments are the
--- thing asserted.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -62,13 +57,9 @@ describe("the other styles do not flash the screen", function()
 	end)
 end)
 
--- The chat line for a recipe on the shopping list. Until 2026-10-17 the alt
--- form passed its two names the wrong way round: when Alt (an alt of the
--- crafter Main) logged in, chat read "Main is online (alt of Alt)". The string
--- is "<who came online> is online (alt of <the crafter>)".
 describe("the crafter-online chat line", function()
 	local gdb, printed
-	local RECIPE = 17187   -- any id: the alert reads it only as a key
+	local RECIPE = 17187
 
 	before_each(function()
 		gdb = env.resetDb()

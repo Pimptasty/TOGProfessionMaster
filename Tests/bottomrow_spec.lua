@@ -1,26 +1,3 @@
--- Buttons parked on a window's bottom status row must be clickable.
---
--- AceGUI's Frame widget lays two MOUSE-ENABLED resize strips along the bottom:
--- `sizer_s` spans the full width and is 25 tall, `sizer_se` is a 25x25 corner
--- (AceGUIContainer-Frame.lua:253-280). Anything parented to the frame and
--- anchored on that strip competes with them for hit-testing. Reported in game
--- as a dead lower half on the bottom-row buttons; the same bug was found and
--- fixed in FastGuildInvite, whose `LiftAboveSizers` helper is the reference
--- (fastguildinvite/functions.lua:15).
---
--- Note what is NOT claimed: that an equal frame level always loses. AceGUI's own
--- close button sits at the same level as the sizers, overlaps them, and works
--- fine. The exact tiebreak is unestablished; lifting clear of the strips sidesteps
--- it, which is what FGI did and what fixed it there.
---
--- The fix is a frame LEVEL, not a position, so it is exactly the kind of claim
--- this harness can check: env/frames.lua models GetFrameLevel/SetFrameLevel
--- with real child propagation, taken from wowless.
---
--- Worth stating what these specs do NOT prove: hit-testing itself is not
--- modelled, so this asserts the ORDERING that governs it rather than a click
--- landing. That is the honest limit of an offline check here.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -56,7 +33,6 @@ after_each(function()
 	if MW and MW.Close then pcall(function() MW:Close() end) end
 end)
 
---- The AceGUI Frame widget behind the main window.
 local function windowWidget()
 	return MW.frame
 end
@@ -65,7 +41,6 @@ local function sizers(widget)
 	return { s = widget.sizer_s, se = widget.sizer_se, e = widget.sizer_e }
 end
 
---- Highest level among the mouse-enabled resize strips a button must clear.
 local function topSizerLevel(widget)
 	local top = -1
 	for _, sz in pairs(sizers(widget)) do
@@ -77,12 +52,7 @@ local function topSizerLevel(widget)
 	return top
 end
 
--- ---------------------------------------------------------------------------
-
 describe("the AceGUI frame really does lay mouse-enabled sizers on the bottom", function()
-	-- Preconditions. If AceGUI ever stops creating these, or stops enabling
-	-- their mouse, the specs below would pass for the wrong reason — so the
-	-- premise gets asserted rather than assumed.
 	it("creates a bottom strip and a bottom-right corner", function()
 		ns:OpenBrowser()
 		local sz = sizers(windowWidget())
@@ -91,16 +61,6 @@ describe("the AceGUI frame really does lay mouse-enabled sizers on the bottom", 
 	end)
 
 	it("overlaps the bottom-row icons, which is the whole problem", function()
-		-- Geometry rather than IsMouseEnabled. AceGUI calls `sizer_se:EnableMouse()`
-		-- with NO argument, and Blizzard documents the parameter as
-		-- `Nilable = false, Default = false` (SimpleScriptRegionAPIDocumentation
-		-- :77) — so what a bare call does in the live client is not something
-		-- these docs settle, and asserting it would be asserting a guess.
-		--
-		-- The overlap needs no such assumption: sizer_s is 25 tall from the
-		-- bottom edge, the help icon sits 15 up and is 24 tall, the gear 17 up
-		-- and 20 tall. Both are partly inside the strip. That, plus FGI hitting
-		-- this in game and fixing it exactly this way, is the evidence.
 		ns:OpenBrowser()
 		local frames = require("env.frames")
 		local sz = sizers(windowWidget())
@@ -129,29 +89,7 @@ describe("bottom-row buttons clear the resize strips", function()
 end)
 
 describe("the sweep — nothing else on the window sits under a sizer", function()
-	-- The generic guard, so this cannot come back via a button added later.
-	-- Every raw child of the AceGUI frame that OVERLAPS a resize strip must sit
-	-- above it. Anything that does not overlap is none of this rule's business.
-	--
-	-- Scope, established by grep rather than guessed: only `AceGUI:Create("Frame")`
-	-- windows have sizers, and this addon makes exactly two — the main window and
-	-- the Sync Log. Everything else that looks like a window is a raw
-	-- CreateFrame on UIParent with no resize strips at all: the Reagent Tracker
-	-- (`TOGPMReagentTracker`), the Cooldowns group popup, and the bank request
-	-- dialog. The Sync Log's one raw button is anchored TOPRIGHT and already sets
-	-- its own level to parent+10, so it was never exposed.
 	it("every raw frame WE park on the window clears the strips", function()
-		-- Scoped to our own frames on purpose. An earlier version of this swept
-		-- every child of the AceGUI frame and reported three "offenders" — which
-		-- turned out to be AceGUI's OWN closebutton, statusbg and content
-		-- (constructor order, AceGUIContainer-Frame.lua:199/206/294). Those
-		-- overlap the strips at the same frame level and the Close button is
-		-- perfectly clickable in game, so flagging them was a false positive and
-		-- "equal level means unclickable" is not the whole rule.
-		--
-		-- What IS established: FGI hit this on its own bottom-row buttons and
-		-- lifting them fixed it. So this guards the thing we control — our
-		-- frames — and leaves AceGUI's alone.
 		ns:OpenBrowser()
 		local frames = require("env.frames")
 		local w   = windowWidget()
@@ -178,7 +116,3 @@ describe("the sweep — nothing else on the window sits under a sizer", function
 	end)
 end)
 
--- GUI.LiftAboveSizers was removed in v1.1.3 (LAGW adoption step 7): nothing
--- called it once the bottom-row icons moved to the library. The behaviour it
--- served -- the gear and help icon sit above the resize strips -- is still
--- asserted on the real window by the two blocks above.

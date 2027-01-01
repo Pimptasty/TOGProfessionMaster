@@ -1,15 +1,3 @@
--- Recipe-name recovery, and the item/spell id-namespace collision that makes it
--- necessary.
---
--- Two separate failure modes converge here:
---   * Classic Era's GetTradeSkillInfo hands back "? 10002" placeholders when the
---     item hasn't loaded into the client cache yet, so a scanned recipe can be
---     stored with a name that is not a name.
---   * Item ids and spell ids share a namespace. GetItemInfo(spellId) sometimes
---     returns a real but obsolete/QA item — spell 26926 is "Heavy Copper Ring",
---     item 26926 is "59 TEST Green Shaman Chest" — and that test string then
---     persists in SavedVariables and renders on every row.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -29,8 +17,6 @@ before_each(function()
 	gdb = env.resetDb()
 	env.setRecipeDB({})
 	ns.Print = function() end
-	-- Both spellings -- the code reads through addon.Item.*, which prefers
-	-- C_Item exactly as the client does. See env.itemAPI.
 	env.itemAPI("GetItemInfo", function() return nil end)
 	_G.GetSpellInfo = function() return nil end
 end)
@@ -66,7 +52,7 @@ describe("isObsoleteItemName", function()
 
 	it("leaves a legitimate name alone", function()
 		assert.is_false(S._isObsoleteItemName("Minor Healing Potion"))
-		assert.is_false(S._isObsoleteItemName("Contest Winner's Cloak"))  -- contains "test"
+		assert.is_false(S._isObsoleteItemName("Contest Winner's Cloak"))
 		assert.is_false(S._isObsoleteItemName(nil))
 		assert.is_false(S._isObsoleteItemName(""))
 	end)
@@ -108,7 +94,6 @@ describe("mergeReagents", function()
 	end)
 
 	it("keeps a richer item id the incoming payload lost", function()
-		-- A peer whose scan couldn't resolve the id must not wipe ours.
 		local out = S._mergeReagents(
 			{ { name = "Peacebloom", itemId = 2447 } },
 			{ { name = "Peacebloom", count = 1 } })
@@ -156,7 +141,7 @@ describe("ScrubObsoleteRecipeNames", function()
 		S:ScrubObsoleteRecipeNames()
 		local rd = gdb.recipes[ALCHEMY][26926]
 		assert.is_nil(rd.name)
-		assert.is_nil(rd.icon)      -- was the obsolete item's icon
+		assert.is_nil(rd.icon)
 		assert.is_nil(rd.itemLink)
 	end)
 
@@ -198,20 +183,14 @@ describe("BackfillBogusRecipeNames", function()
 	end)
 
 	it("REFUSES a name that is really the colliding obsolete item", function()
-		-- This is the whole point of the guard: without it the TEST string got
-		-- cached and rendered on every row.
 		gdb.recipes[ALCHEMY] = { [26926] = { name = "? 26926", crafters = {} } }
 		env.itemAPI("GetItemInfo", function() return "59 TEST Green Shaman Chest", "LINK" end)
-		-- wow.spells is empty after reset, so no spell answers for 26926.
 		S:BackfillBogusRecipeNames()
 		assert.is_true(S._isBogusName(gdb.recipes[ALCHEMY][26926].name))
 	end)
 
 	it("falls back to the spell lookup, and records that it is spell-keyed", function()
-		-- Enchanting recipe ids ARE the enchant spell id; without this branch they
-		-- stayed "? <id>" forever and the tooltip fell through to "item:<id>".
 		gdb.recipes[333] = { [13937] = { name = "? 13937", crafters = {} } }
-		-- The harness serves C_Spell.GetSpellInfo (and the bare form) from wow.spells.
 		env.wow.spells[13937] = { name = "Enchant 2H Weapon - Greater Impact", icon = 77 }
 		S:BackfillBogusRecipeNames()
 		local rd = gdb.recipes[333][13937]

@@ -1,16 +1,3 @@
--- Foreign-window suppression: when the Crafting tab opens a profession, no other
--- profession window may stay on screen.
---
--- Opening a profession means casting it, and that cast fires TRADE_SKILL_SHOW /
--- CRAFT_SHOW — the same event every other profession UI listens for. Clicking
--- our Crafting tab therefore also pops Blizzard's window, or TSM's, leaving the
--- player with two. Reported on TBC, hence the TBC env below (it is the flavour
--- with the separate Craft window, so both frames are in play).
---
--- The load-bearing detail is that a window must be hidden WITHOUT its OnHide
--- running: every profession UI closes the trade-skill session from OnHide, and
--- that session is what our tab reads — hiding one naively blanks our own tab.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -18,8 +5,6 @@ local wow = env.wow
 
 local ns, Engine
 
--- A frame whose OnHide fires on Hide()/HideUIPanel, like the real thing — that
--- is the behaviour the code has to defend against, so the fake must have it.
 local function newWindow()
 	local f = wow.newFrame()
 	f._shown = true
@@ -39,7 +24,6 @@ local function installGlobals()
 	_G.HideUIPanel    = function(frame) frame:Hide() end
 	_G.CastSpellByName = function() end
 	_G.UnitAffectingCombat = function() return false end
-	-- Session probes: live unless a spec says otherwise.
 	_G.GetTradeSkillLine        = function() return "Tailoring", 300, 300 end
 	_G.GetCraftDisplaySkillLine = function() return "Enchanting", 300, 300 end
 	_G.GetNumTradeSkills        = function() return 0 end
@@ -51,8 +35,6 @@ end
 
 setup(function()
 	installGlobals()
-	-- The real Compat.lua, for the trade-skill API checks the engine branches
-	-- on; the namespace inherits a booted addon, as compat_spec does.
 	ns = setmetatable({ lib = { OnEnable = function() end } }, { __index = env.boot() })
 	wow.loadAddonFile("Compat.lua", "TOGProfessionMaster", ns)
 	installGlobals()
@@ -62,9 +44,6 @@ setup(function()
 		"TOGProfessionMaster", ns).CraftingEngine
 end)
 
--- Put the base globals back (the synchronous C_Timer above included). Nothing
--- resets between spec files, so the next file's setup() would otherwise load
--- its modules against these stubs.
 teardown(function() env.install() end)
 
 before_each(function()
@@ -130,8 +109,6 @@ describe("HideForeignWindows", function()
 	it("stops suppressing TSM if hiding its window killed the session", function()
 		Engine._sessionOpen, Engine._tabDriven = true, true
 		Engine._tsmFrame = newWindow()
-		-- Simulate the failure mode: the hide tore the trade-skill session down,
-		-- so our tab has no data. A second window beats an empty tab.
 		_G.GetTradeSkillLine = function() return nil end
 		Engine:HideForeignWindows()
 		assert.is_true(Engine._tsmSuppressFailed)
@@ -196,9 +173,6 @@ describe("session ownership", function()
 		assert.is_false(Engine._tabDriven)
 	end)
 
-	-- Combat lockdown is the client's gate for protected calls, and it can hold
-	-- while UnitAffectingCombat says false: a dungeon tab click got through on
-	-- that and drew 3x ADDON_ACTION_BLOCKED (operator, 2026-11-15).
 	it("does not cast under combat lockdown even when the player is not flagged in combat", function()
 		local saved = _G.InCombatLockdown
 		_G.InCombatLockdown = function() return true end
@@ -212,7 +186,6 @@ describe("session ownership", function()
 		assert.is_false(Engine._tabDriven)
 	end)
 
-	-- A client with neither the classic trade-skill API nor C_TradeSkillUI.
 	it("never casts on a client with no trade-skill API at all", function()
 		local casts = 0
 		_G.CastSpellByName = function() casts = casts + 1 end
@@ -224,7 +197,7 @@ describe("session ownership", function()
 
 	it("releases the claim when the user asks for the native window", function()
 		Engine._sessionOpen, Engine._tabDriven = true, true
-		_G.UIParent_OnEvent = function(_, _) end   -- (self, event): the LSP reads stubs as the signature
+		_G.UIParent_OnEvent = function(_, _) end
 		Engine:ShowDefaultUI()
 		assert.is_false(Engine._tabDriven)
 	end)
@@ -238,14 +211,9 @@ describe("session ownership", function()
 	end)
 end)
 
--- WoW Forever: no classic trade-skill globals, so the engine reads and crafts
--- through C_TradeSkillUI, and opens a profession with OpenTradeSkill rather
--- than CastSpellByName (blocked there even on a click, in game 2026-09-28).
--- Shapes from the forever tree's TradeSkillUIDocumentation.lua /
--- TradeSkillUITypesDocumentation.lua.
 describe("WoW Forever (C_TradeSkillUI)", function()
 	local saved, calls
-	local SMITHING = 164   -- Blacksmithing's skill line
+	local SMITHING = 164
 
 	before_each(function()
 		saved = {
@@ -254,7 +222,6 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 			GetItemCount = C_Item and C_Item.GetItemCount,
 		}
 		calls = { open = {}, craft = {}, cast = 0 }
-		-- Forever has none of these (absent from its source tree).
 		_G.GetTradeSkillLine, _G.GetNumTradeSkills, _G.GetTradeSkillInfo = nil, nil, nil
 		_G.CastSpellByName = function() calls.cast = calls.cast + 1 end
 		_G.GetProfessions = function() return 1 end
@@ -296,15 +263,12 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 
 	it("takes the modern path only where the classic API is absent", function()
 		assert.is_true(Engine:UsesModernAPI())
-		installGlobals()   -- the classic trade-skill globals are back
+		installGlobals()
 		_G.GetNumTradeSkills = function() return 0 end
 		_G.GetTradeSkillInfo = function(_) end
 		assert.is_false(Engine:UsesModernAPI())
 	end)
 
-	-- GetProfessions returns positional slots (prof1, prof2, arch, fish, cook,
-	-- firstAid) with nil for empty ones. One primary profession and Cooking
-	-- left Cooking out of the dropdown (in game 2026-11-13, Forever).
 	it("lists every profession past an empty slot", function()
 		_G.GetProfessions = function() return 1, nil, nil, nil, 5, nil end
 		_G.GetProfessionInfo = function(idx)
@@ -330,14 +294,12 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		assert.is_false(Engine._forceTakeoverOnce)
 	end)
 
-	-- The diagnostics for the intermittent ADDON_ACTION_BLOCKED (2026-09-29).
 	it("records each attempt with its trigger, the open profession and the result", function()
 		Engine._openLog, Engine._openCount = {}, 0
 		local during
 		_G.C_TradeSkillUI.OpenTradeSkill = function() during = Engine._opening; return true end
 		Engine:OpenProfession("Blacksmithing", "dropdown")
 		local r = Engine._openLog[1]
-		-- The block watcher pairs an ADDON_ACTION_BLOCKED with the attempt in flight.
 		assert.equal(r, during)
 		assert.equal("dropdown", r.how)
 		assert.equal(SMITHING, r.skillLine)
@@ -347,13 +309,9 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		assert.equal("true", r.result)
 		Engine:OpenProfession("Blacksmithing", "tab")
 		assert.is_false(Engine._openLog[2].first)
-		-- Released after the call, so a later block is not pinned on it.
 		assert.are_not.equal(during, Engine._opening)
 	end)
 
-	-- Blizzard loads its profession window before OpenTradeSkill
-	-- (ProfessionsUtil.lua:84); a block from a tab click (2026-11-19) fits the
-	-- first open loading it inside the call instead.
 	it("loads the profession window before calling OpenTradeSkill", function()
 		local order = {}
 		local savedLoad = _G.ProfessionsFrame_LoadUI
@@ -364,22 +322,16 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		assert.same({ "load", "open" }, order)
 	end)
 
-	-- The client reported that block as "UNKNOWN()", which the watcher used to
-	-- drop for not naming OpenTradeSkill, so it never reached the attempt log.
 	it("pins a block the client names UNKNOWN() on the open in flight", function()
 		Engine._openLog, Engine._openCount = {}, 0
 		_G.C_TradeSkillUI.OpenTradeSkill = function()
-			env.frames.fireEvent("ADDON_ACTION_BLOCKED", "TOGProfessionMaster", "UNKNOWN()")
+			env.frames.fireEvent("ADDON_ACTION_BLOCKED", "UltimateProfessionMaster", "UNKNOWN()")
 			return true
 		end
 		Engine:OpenProfession("Blacksmithing", "tab")
 		assert.equal("BLOCKED", Engine._openLog[1].blocked)
 	end)
 
-	-- A switch lands on a list update once the new data source is built, not on
-	-- TRADE_SKILL_SHOW (Blizzard_ProfessionsFrame.lua:138-161). The dropdown drew
-	-- the old profession's tab on in game (2026-09-29) because this only
-	-- refreshed the list.
 	it("redraws the whole tab when a list update shows a different profession", function()
 		local full, live = 0, 0
 		local savedTab = ns.CraftingTab
@@ -391,11 +343,9 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		Engine:OnEvent("TRADE_SKILL_LIST_UPDATE")
 		assert.equal(1, full)
 		assert.equal("Blacksmithing", Engine._drawnProf)
-		-- Same profession again: the light refresh, as before.
 		Engine:OnEvent("TRADE_SKILL_LIST_UPDATE")
 		assert.equal(1, full)
 		assert.equal(1, live)
-		-- While the source is still changing, wait for the update that follows.
 		_G.C_TradeSkillUI.IsDataSourceChanging = function() return true end
 		Engine._drawnProf = "First Aid"
 		Engine:OnEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
@@ -403,8 +353,6 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		ns.CraftingTab = savedTab
 	end)
 
-	-- In game 2026-09-29: "once i've opened it with TOGPM, i can't use the K key
-	-- to open crafting".
 	it("leaves Blizzard's window up when the player opens it, and drops the tab's claim", function()
 		local w = newWindow()
 		_G.ProfessionsFrame = w
@@ -416,7 +364,6 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		_G.ProfessionsFrame = nil
 	end)
 
-	-- A frame with the alpha/scale the cloak reads and writes.
 	local function professionsWindow()
 		local w = newWindow()
 		w._alpha, w._scale = 1, 1
@@ -424,7 +371,6 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		w.SetAlpha = function(self, a) self._alpha = a end
 		w.GetScale = function(self) return self._scale end
 		w.SetScale = function(self, s) self._scale = s end
-		-- One child with mouse input, the way its buttons have it.
 		local child = { _mouse = true }
 		function child:IsMouseEnabled() return self._mouse end
 		function child:EnableMouse(on) self._mouse = on end
@@ -444,21 +390,18 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		_G.InCombatLockdown = function() return false end
 	end
 
-	-- In game 2026-09-29 every dropdown pick ended on the LAST tab's profession:
-	-- a hidden ProfessionsFrame re-shown by our open sets off its tabs' casts.
 	it("cloaks Blizzard's window when the tab's own open shows it, never hides it", function()
 		stubBindings()
 		local w = professionsWindow()
 		_G.ProfessionsFrame = w
 		Engine:EnsureSuppressHook()
 		Engine._sessionOpen = true
-		Engine:OpenProfession("Blacksmithing", "dropdown")   -- claims the session, stamps the time
+		Engine:OpenProfession("Blacksmithing", "dropdown")
 		w._scripts.OnShow(w)
 		assert.is_true(w:IsShown())
 		assert.equal(0, w._alpha)
 		assert.is_true(Engine:IsCloaked())
 		assert.is_true(Engine._tabDriven)
-		-- K now reveals it rather than toggling the shown frame closed.
 		assert.equal("TOGPMShowProfessionsButton", bound.K)
 		Engine:_UncloakProfessionsFrame()
 		_G.ProfessionsFrame = nil
@@ -471,8 +414,6 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		Engine._sessionOpen, Engine._tabDriven = true, true
 		Engine:HideForeignWindows()
 		assert.is_true(Engine:IsCloaked())
-		-- Invisible and click-through; its size is never touched (a 1% scale
-		-- left the revealed window far narrower than Blizzard's, in game).
 		assert.equal(0, w._alpha)
 		assert.is_false(w._child._mouse)
 		assert.equal(1, w._scale)
@@ -480,8 +421,6 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		local savedMW = ns.MainWindow
 		ns.MainWindow = { frame = {}, activeTab = "crafting", Close = function() closed = closed + 1 end }
 		Engine._autoOpened = true
-		-- The "back to TOGPM" button parents a real button to the frame; this
-		-- fake frame cannot host one, and the button is not what is under test.
 		local savedToggle = Engine.ShowToggleButton
 		local toggled
 		Engine.ShowToggleButton = function(_, frame) toggled = frame end
@@ -490,7 +429,7 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		assert.equal(w, toggled)
 		assert.equal(1, w._alpha)
 		assert.equal(1, w._scale)
-		assert.is_true(w._child._mouse)   -- each frame gets back what it had
+		assert.is_true(w._child._mouse)
 		assert.is_false(w._mouse)
 		assert.is_false(Engine:IsCloaked())
 		assert.equal(0, closed)
@@ -509,7 +448,7 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		Engine:HideForeignWindows()
 		Engine:OnMainWindowClosed()
 		assert.is_false(w:IsShown())
-		assert.equal(1, onHide)   -- its OnHide ends the session, as closing it by hand does
+		assert.equal(1, onHide)
 		assert.is_false(Engine:IsCloaked())
 		_G.ProfessionsFrame = nil
 	end)
@@ -565,7 +504,7 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		end
 		_G.C_TradeSkillUI.OpenTradeSkill = function(line)
 			asked[#asked + 1] = line
-			if #asked == 1 then w._shown = true; base = 356 else base = line end   -- the cascade left Fishing
+			if #asked == 1 then w._shown = true; base = 356 else base = line end
 			return true
 		end
 		Engine._openLog = {}
@@ -586,7 +525,7 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		_G.C_TradeSkillUI.OpenTradeSkill = function()
 			asked = asked + 1
 			w._shown = true
-			Engine._opening.blocked = "BLOCKED"   -- what the block watcher records
+			Engine._opening.blocked = "BLOCKED"
 			return true
 		end
 		Engine._openLog = {}
@@ -596,11 +535,9 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		_G.ProfessionsFrame = nil
 	end)
 
-	-- A blocked open used to leave the Crafting tab showing only "Open X to
-	-- view" with no way forward named (operator, 2026-11-21).
 	it("tells the caller the open was blocked, so the tab can say so", function()
 		_G.C_TradeSkillUI.OpenTradeSkill = function()
-			Engine._opening.blocked = "BLOCKED"   -- what the block watcher records
+			Engine._opening.blocked = "BLOCKED"
 			return nil
 		end
 		Engine._openLog = {}
@@ -609,8 +546,6 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		assert.equal("blocked", why)
 	end)
 
-	-- In game the blocked call still returned true (operator's log,
-	-- 2026-11-21: "-> true BLOCKED(BLOCKED)") and nothing opened.
 	it("treats a blocked open as failed even when the call returned true", function()
 		_G.C_TradeSkillUI.OpenTradeSkill = function()
 			Engine._opening.blocked = "BLOCKED"
@@ -620,11 +555,9 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		local opened, why = Engine:OpenProfession("Blacksmithing", "tab")
 		assert.is_false(opened)
 		assert.equal("blocked", why)
-		assert.is_false(Engine._tabDriven)   -- no show will consume the claim
+		assert.is_false(Engine._tabDriven)
 	end)
 
-	-- Every blocked and working open logged the same fields until 2026-11-23,
-	-- so the player's state is recorded too: it may be what decides a block.
 	it("records mount, cast, channel, taxi and cloak state on each open", function()
 		local prev = { _G.IsMounted, _G.UnitCastingInfo, _G.UnitChannelInfo, _G.UnitOnTaxi }
 		_G.IsMounted = function() return true end
@@ -681,7 +614,7 @@ describe("WoW Forever (C_TradeSkillUI)", function()
 		assert.same({ kind = "header", name = "Armor" }, list[3])
 		assert.equal(2663, list[4].recipeId)
 		assert.equal("optimal", list[4].difficulty)
-		assert.equal(2, list[4].num)   -- 20 copper bars / 8, from the reagents
+		assert.equal(2, list[4].num)
 	end)
 
 	it("reads only the basic reagent slots, with bag counts", function()

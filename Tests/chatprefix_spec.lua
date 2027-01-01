@@ -1,12 +1,3 @@
--- Chat lines carry the brand, not the internal addon name (v1.7.0).
---
--- AceConsole's Print prefixes every line with the AceAddon name,
--- "TOGProfessionMaster", which stays because saved data and sync are keyed by
--- it. The operator saw that prefix on every line of "/upm help" after the
--- rebrand, so TOGProfessionMaster.lua replaces Print/Printf with a "UPM:"
--- prefix in the brand colour. These examples pin that, and that the env puts
--- the real Print back after a spec replaces it.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")

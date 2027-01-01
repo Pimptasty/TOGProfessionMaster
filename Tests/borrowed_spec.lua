@@ -1,24 +1,3 @@
--- Values ProfessionDB BORROWED from another flavour (LibProfessionDB MINOR 13).
---
--- WoW Forever has no source of its own for a recipe's trainer requirement or its
--- sources, so ProfessionDB ships Vanilla's for the spells the two share and flags
--- each one: lib:IsBorrowed(spellID, field) == "Vanilla" for field
--- "requiredSkill" | "sources" | "hidden".
---
--- Two rules follow, and both are pinned here:
---
---   1. THE UNANCHORED RULE CHANGES. Tiers are placeholders when difficulty[1] == 1
---      and requiredSkill is ABSENT *or BORROWED*. A borrowed requiredSkill is
---      another flavour's trainer value and must not anchor this client's orange
---      tier. Forever recipe 3761 ships requiredSkill 85 (Vanilla's) with
---      difficulty[1] 1; the old "absent only" rule read it as orange-from-1.
---   2. A borrowed value is SHOWN but MARKED UNCONFIRMED (the operator's
---      direction): the "Requires X (N)" line, the tooltip's Sources heading and
---      the Missing Recipes source column.
---
--- Everything is feature-detected on IsBorrowed, so a ProfessionDB older than
--- MINOR 13 -- and every client whose data borrows nothing -- behaves as before.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter, assign-type-mismatch
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -27,12 +6,9 @@ local ns, IL, M, B, L, gdb
 local ME       = "Testchar-Testrealm"
 local LEATHER  = 165
 local PROFNAME = "Leatherworking"
-local BORROWED = 3761   -- the Forever case from ProfessionDB's notice
-local OWN      = 3762   -- a recipe whose values are this client's own
+local BORROWED = 3761
+local OWN      = 3762
 
--- Install a ProfessionDB stand-in whose IsBorrowed answers from `flags`
--- ({ [spellID] = { [field] = "Vanilla" } }). nil flags = an older ProfessionDB
--- with no IsBorrowed at all.
 local function pdbWith(flags)
 	if flags == nil then
 		ns._profDB = { GetRecipes = function() return {} end }
@@ -93,14 +69,10 @@ before_each(function()
 	pdbWith({ [BORROWED] = { requiredSkill = "Vanilla", sources = "Vanilla" } })
 end)
 
--- `_profDB` and `sourceDB` live on the namespace every spec file shares; leaving
--- the stand-ins behind would hand them to later files.
 after_each(function()
 	ns._profDB  = nil
 	ns.sourceDB = {}
 end)
-
--- ---------------------------------------------------------------------------
 
 describe("the unanchored rule with a borrowed requiredSkill", function()
 	it("is unanchored when requiredSkill is borrowed and difficulty[1] is 1", function()
@@ -156,8 +128,6 @@ end)
 
 describe("the learn skill with a borrowed requiredSkill", function()
 	it("keeps the borrowed trainer requirement as the learn skill", function()
-		-- It is the trainer value the player is shown (marked unconfirmed), not
-		-- an orange tier, so the unanchored rule does not erase it.
 		assert.equal(85, ns.RecipeLearnSkill(ns.recipeDB[LEATHER][BORROWED]))
 		assert.equal(85, ns.LearnSkillFrom(85, { 1, 30, 45, 60 }))
 	end)
@@ -195,8 +165,6 @@ describe("the recipe-detail block marks borrowed sources", function()
 		assert.is_false(ownBorrowed)
 	end)
 
-	-- Only the borrowed recipe's ORANGE tier is a placeholder; the other three
-	-- are this build's own (operator, Forever, 2026-11-13).
 	it("prints the borrowed recipe's tiers with orange unknown", function()
 		local borrowed = IL.RecipeDetails(LEATHER, BORROWED)
 		assert.is_truthy(borrowed)
@@ -247,7 +215,6 @@ describe("Missing Recipes skill sort honours the unanchored rule", function()
 		local list = { unanchored, unknown, fifty }
 		M.SortList({ _sortCol = "skill", _sortAsc = true, _profId = LEATHER }, list)
 		assert.equal(fifty, list[1])
-		-- The two unknowns tie on skill and fall back to spellId order.
 		assert.equal(unanchored, list[2])
 		assert.equal(unknown, list[3])
 	end)
@@ -269,23 +236,11 @@ describe("the marker string", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- A recipe whose "never implemented" flag is BORROWED (IsBorrowed(id, "hidden"))
--- is let through by RecipeGate -- it may exist on WoW Forever -- so the rows that
--- show it, in the Professions and Missing Recipes lists, say it is unconfirmed,
--- and so does the row's tooltip. A recipe hidden on its own flag stays hidden; a
--- recipe with no flag is unmarked; a ProfessionDB with no IsBorrowed marks
--- nothing (and hides the flagged recipe, as before MINOR 13).
--- ---------------------------------------------------------------------------
 describe("a recipe shown on a borrowed never-implemented flag", function()
-	local MAYBE  = 3764   -- hidden on Vanilla's list, borrowed: shown, marked
-	local HIDDEN = 3765   -- hidden on this client's own list: not shown
+	local MAYBE  = 3764
+	local HIDDEN = 3765
 	local savedLib
 
-	-- The gate reads ProfessionDB through LibStub, the addon helpers through
-	-- addon:GetProfessionDB(); in game they are the same library, so the
-	-- stand-in goes in both places. `borrows` = false models a ProfessionDB
-	-- older than MINOR 13 (IsHiddenRecipe, no IsBorrowed).
 	local function install(borrows)
 		local lib = {
 			IsHiddenRecipe = function(_, id) return id == MAYBE or id == HIDDEN end,
@@ -299,7 +254,6 @@ describe("a recipe shown on a borrowed never-implemented flag", function()
 		ns._profDB = lib
 	end
 
-	-- A recorder for GameTooltip: the tooltip specs read back what was added.
 	local savedTooltip, tip
 	local function recorderTooltip()
 		local t = { lines = {}, colours = {} }
@@ -361,8 +315,6 @@ describe("a recipe shown on a borrowed never-implemented flag", function()
 		end)
 
 		it("is false for a recipe whose other fields are borrowed but whose flag is not", function()
-			-- Both places the library can be found: RecipeGate reads it through
-			-- addon:GetProfessionDB, which caches it in ns._profDB.
 			local lib = {
 				IsHiddenRecipe = function() return false end,
 				IsBorrowed     = function(_, _, field) return field ~= "hidden" and "Vanilla" or nil end,
@@ -379,7 +331,7 @@ describe("a recipe shown on a borrowed never-implemented flag", function()
 
 		it("is false when ProfessionDB is not installed", function()
 			LibStub.libs["LibProfessionDB-1.0"] = nil
-			ns._profDB = nil   -- clear the accessor's cache so it looks again
+			ns._profDB = nil
 			assert.is_false(ns.RecipeGate:IsUnconfirmed(MAYBE))
 		end)
 	end)

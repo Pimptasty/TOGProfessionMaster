@@ -1,24 +1,8 @@
--- addon:ResolveReagentName and the reagent tables addon:GetRecipeReagents builds.
---
--- Reported in game 2026-09-11: the Professions detail pane for Devilsaur
--- Gauntlets listed "Rugged Leather", "Rune Thread" and **"Item #15417"** --
--- Devilsaur Leather, drawn with its real icon beside the placeholder. The
--- reagent table was built while GetItemInfo was cold for that one item, the
--- placeholder was written into `r.name` for good, and the icon (re-fetched at
--- draw time) was the only part of the row that noticed the cache warming up.
--- The shopping list then persisted that table into SavedVariables, and the
--- [AH] button would have searched for the literal string.
---
--- Three promises, each pinned here: LibItemDB's shipped name is tried before
--- the placeholder, so a name the library knows never renders as a number; a
--- placeholder that DID get written heals the next time it is resolved; and the
--- client's own (localized) name still wins whenever the cache has it.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
 
-local PROF, SPELL = 165, 23799            -- Leatherworking, Devilsaur Gauntlets
+local PROF, SPELL = 165, 23799
 local DEVILSAUR, RUGGED = 15417, 8170
 local LINK = "|cffffffff|Hitem:15417::::::::60:::::|h[Devilsaur Leather]|h|r"
 
@@ -32,7 +16,7 @@ before_each(function()
 	env.installFrames()
 	env.resetDb()
 	savedIdb = ns._itemDB
-	ns._itemDB = false                    -- no LibItemDB unless a case installs one
+	ns._itemDB = false
 	env.setRecipeDB({
 		[PROF] = { [SPELL] = { name = "Devilsaur Gauntlets",
 		                       reagents = { [DEVILSAUR] = 8, [RUGGED] = 30 } } },
@@ -87,13 +71,10 @@ end)
 describe("ResolveReagentName on a table built cold", function()
 	it("heals a placeholder once the client cache has the item, and writes it back", function()
 		local r = reagent(ns:GetRecipeReagents(PROF, SPELL), DEVILSAUR)
-		assert.equal("Item #15417", r.name)   -- built cold, as in the report
+		assert.equal("Item #15417", r.name)
 
 		env.wow.items[DEVILSAUR] = { name = "Devilsaur Leather", link = LINK }
 		assert.equal("Devilsaur Leather", ns:ResolveReagentName(r))
-		-- Written back: every consumer that reads r.name after this draw --
-		-- the [AH] search, the bank dialog, the shopping-list SavedVariable --
-		-- sees the real name, not the placeholder it was built with.
 		assert.equal("Devilsaur Leather", r.name)
 		assert.equal(LINK, r.itemLink)
 	end)
@@ -114,7 +95,6 @@ end)
 
 describe("ResolveReagentName precedence", function()
 	it("prefers the client's name over LibItemDB's when both answer", function()
-		-- The client's is localized; LibItemDB's is the shipped-locale name.
 		env.wow.items[DEVILSAUR] = { name = "Cuir de diablosaure", link = LINK }
 		ns._itemDB = itemDB({ [DEVILSAUR] = "Devilsaur Leather" })
 		assert.equal("Cuir de diablosaure", reagent(ns:GetRecipeReagents(PROF, SPELL), DEVILSAUR).name)
@@ -140,10 +120,6 @@ describe("ResolveReagentName precedence", function()
 	end)
 end)
 
--- The bare-id form, for the draw sites with no reagent table to heal: the
--- Missing Recipes tooltip of a scroll the client has not cached, and the name
--- the [Bank] dialog is opened with. Self-audit b37931c3: both went straight to
--- "Item #<id>" while LibItemDB knew the name.
 describe("ItemDisplayName", function()
 	it("names a cold item from LibItemDB rather than by number", function()
 		ns._itemDB = itemDB({ [DEVILSAUR] = "Devilsaur Leather" })

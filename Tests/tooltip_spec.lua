@@ -1,20 +1,9 @@
--- The [TOGPM] lines appended to item tooltips.
---
--- Two lines, both opt-in: who in the guild can craft this, and the itemId /
--- spellId diagnostic footer. The crafters lookup is the interesting half — it
--- goes from an item id, through the shipped recipe data, to crafter membership,
--- through the same visibility gate the rest of the UI uses, and it has to dedup
--- a crafter who reaches the item by more than one recipe.
---
--- It also re-verifies the tooltip is still showing the item it was called for,
--- because the append can be deferred and the player may have moved on.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
 
 local ns, Tooltip, Ace, gdb
-local POTION = 118      -- Minor Healing Potion, made by Alchemy 2330
+local POTION = 118
 local MATE   = "Bob-Testrealm"
 
 setup(function()
@@ -23,7 +12,6 @@ setup(function()
 	Ace = ns.lib
 end)
 
--- A tooltip that reports the item it is showing, and records what we add.
 local function fakeTooltip(itemId)
 	local t = { lines = {} }
 	t.GetItem  = function() return "Name", "|cffffffff|Hitem:" .. itemId .. "|h[x]|h|r" end
@@ -40,7 +28,6 @@ before_each(function()
 	gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = true } })
 	env.setRecipeDB({
-		-- `teaches` is what the IDs line reports as the spell that makes the item.
 		[171] = { [2330] = { name = "Minor Healing Potion", craftedItemId = POTION, teaches = 2330 } },
 	})
 	_G.GetItemInfo = function() return nil end
@@ -48,9 +35,6 @@ before_each(function()
 	Ace.db.profile.tooltipShowIds      = true
 end)
 
--- Cases swap ns.ItemLink and _G.TooltipUtil for stubs. Restored here rather
--- than inline, so a case that raises halfway cannot leak a stub into every
--- later spec file in the same Lua state.
 local savedItemLink, savedTooltipUtil
 before_each(function()
 	savedItemLink, savedTooltipUtil = ns.ItemLink, _G.TooltipUtil
@@ -72,7 +56,7 @@ describe("crafters line", function()
 		Tooltip.Tooltip.AppendCrafters(t, POTION)
 		assert.is_true(allText(t):find("Bob", 1, true) ~= nil)
 		assert.is_true(allText(t):find("[UPM]", 1, true) ~= nil)
-		assert.is_true(allText(t):find("[TOGPM]", 1, true) == nil)   -- the old brand is gone after the rename
+		assert.is_true(allText(t):find("[TOGPM]", 1, true) == nil)
 	end)
 
 	it("says nothing when nobody in the guild crafts it", function()
@@ -91,9 +75,6 @@ describe("crafters line", function()
 	end)
 
 	it("reads never-written settings as the shipped defaults: crafters on, IDs off", function()
-		-- Crafters has shipped ON since v1.0.7 and its checkbox reads a missing
-		-- key as on. This case used to assert silence, which pinned the reader
-		-- that disagreed with the checkbox.
 		crafter(MATE)
 		Ace.db.profile.tooltipShowCrafters = nil
 		Ace.db.profile.tooltipShowIds      = nil
@@ -104,8 +85,6 @@ describe("crafters line", function()
 	end)
 
 	it("abandons the append if the player has hovered off the item", function()
-		-- The append can run deferred; writing into whatever tooltip is up now
-		-- would pollute an unrelated item.
 		crafter(MATE)
 		local t = fakeTooltip(999999)
 		Tooltip.Tooltip.AppendCrafters(t, POTION)
@@ -114,16 +93,12 @@ describe("crafters line", function()
 
 	it("skips Bind-on-Pickup items, which can't be traded anyway", function()
 		crafter(MATE)
-		-- Both spellings: Tooltip.lua reads the BOP flag through
-		-- addon.Item.GetInfo, which prefers C_Item and would not see a stub
-		-- written only to the bare global. See env.itemAPI.
 		env.itemAPI("GetItemInfo", function()
 			return "Soulbound", "link", 1, 60, 60, "", "", 1, "", "", 0, 0, 0, 1
 		end)
 		local t = fakeTooltip(POTION)
 		Tooltip.Tooltip.AppendCrafters(t, POTION)
 		assert.is_true(allText(t):find("Bob", 1, true) == nil)
-		-- ...but the diagnostic line still fires, and says why.
 		assert.is_true(allText(t):find("bop-skipped", 1, true) ~= nil)
 	end)
 
@@ -138,7 +113,7 @@ describe("crafters line", function()
 		env.setRecipeDB({
 			[171] = {
 				[2330] = { craftedItemId = POTION },
-				[2331] = { craftedItemId = POTION },   -- e.g. a discovery variant
+				[2331] = { craftedItemId = POTION },
 			},
 		})
 		crafter(MATE)
@@ -150,9 +125,6 @@ describe("crafters line", function()
 	end)
 
 	it("lists a crafter once when two PROFESSIONS make the same item", function()
-		-- Gold Bar: Mining's Smelt Gold and Alchemy's Transmute Iron to Gold.
-		-- The old dedup was per (character, profession), so a miner-alchemist
-		-- printed as "Bob, Bob".
 		local GOLD = 3577
 		env.setRecipeDB({
 			[186] = { [3308]  = { craftedItemId = GOLD } },
@@ -167,17 +139,12 @@ describe("crafters line", function()
 	end)
 
 	it("does not treat a recipe's teaching scroll as something its crafters make", function()
-		-- The cached index holds scrolls too; the crafters lookup must take only
-		-- the crafted half, or hovering "Recipe: Minor Healing Potion" would list
-		-- every alchemist as able to make the scroll.
 		local SCROLLID = 2553
 		env.setRecipeDB({
 			[171] = { [2330] = { craftedItemId = POTION } },
 		})
-		ns.ItemLink = { TeachingItem = function() return SCROLLID end }   -- after_each restores
+		ns.ItemLink = { TeachingItem = function() return SCROLLID end }
 		crafter(MATE)
-		-- Precondition: the scroll IS in the index, so the absence below is the
-		-- filter working and not the scroll simply never being indexed.
 		local hits = ns.Tooltip._RecipesForItem(SCROLLID)
 		local t = fakeTooltip(SCROLLID)
 		Tooltip.Tooltip.AppendCrafters(t, SCROLLID)
@@ -199,15 +166,13 @@ describe("crafters line", function()
 	end)
 
 	it("sorts a non-numeric recipe key as text instead of raising", function()
-		-- `<` between a number and a string raises, and this runs inside a hook
-		-- that every item tooltip in the game reaches.
 		env.setRecipeDB({
 			[171] = { [11479] = { craftedItemId = 3577 }, ["x11480"] = { craftedItemId = 3577 } },
 		})
 		local hits
 		assert.has_no.errors(function() hits = ns.Tooltip._RecipesForItem(3577) end)
 		assert.equal(2, #hits)
-		assert.equal(11479, hits[1].recipeId)     -- "11479" < "x11480" as text
+		assert.equal(11479, hits[1].recipeId)
 		assert.equal("x11480", hits[2].recipeId)
 	end)
 
@@ -306,12 +271,9 @@ end)
 
 describe("crafters line", function()
 	it("reads the item through TooltipUtil on a frame with no GetItem (WoW Forever)", function()
-		-- The quest-reward tooltip raised "attempt to call a nil value" in game
-		-- 2026-09-27; the modern engine keeps the item in GameTooltipDataMixin.
 		crafter(MATE)
 		local t = fakeTooltip(POTION)
 		t.GetItem = nil
-		-- after_each restores the real TooltipUtil.
 		_G.TooltipUtil = { GetDisplayedItem = function()
 			return "Name", "|cffffffff|Hitem:" .. POTION .. "|h[x]|h|r"
 		end }
@@ -321,14 +283,10 @@ describe("crafters line", function()
 		t2.GetItem = nil
 		Tooltip.Tooltip.AppendCrafters(t2, POTION)
 		assert.is_true(allText(t):find("Bob", 1, true) ~= nil)
-		-- Neither spelling available: nothing to verify the item against, so
-		-- nothing is written.
 		assert.equal(0, #t2.lines)
 	end)
 
 	it("counts an offline crafter as online when a known alt is on", function()
-		-- A bank alt is nearly always parked offline; its main being online is
-		-- what makes the crafter actually reachable.
 		crafter("Sleeper-Testrealm")
 		gdb.altGroups["Sleeper-Testrealm"] = { "Sleeper-Testrealm", MATE }
 		local t = fakeTooltip(POTION)

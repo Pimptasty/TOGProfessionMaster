@@ -1,15 +1,3 @@
--- The Cooldowns tab's supply mail: ONE mail per cooldown, with EVERY reagent
--- of that cooldown on it (v1.1.0).
---
--- Before this, each reagent row in the transmute popup carried its own mail
--- button, so an Arcanite transmute (Thorium Bar + Arcane Crystal) took two
--- mails. Now the planner sums every reagent, every split runs from the one
--- click, and the attach step waits for the splits to land before it touches a
--- send slot. These examples drive the harness's real bags, cursor and
--- send-mail slots -- the same PickupContainerItem / SplitContainerItem /
--- ClickSendMailItemButton chain the client runs -- and the timers the split
--- path schedules are advanced by `wow.flushTimers` / `wow.advanceTime`.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -26,16 +14,10 @@ setup(function()
 	env.loadModule("Data/CooldownIds.lua")
 	env.loadModule("Modules/HashManager.lua")
 	env.loadModule("Scanner.lua")
-	-- Before the tab, as in the TOC: CooldownsTab.lua calls addon.GUI at file
-	-- scope. A whole-suite run had it from an earlier spec file; a run of this
-	-- file alone did not, and failed to load.
 	env.loadModule("GUI/SharedWidgets.lua")
 	CD = env.loadModule("GUI/CooldownsTab.lua").CooldownsTab
 end)
 
--- Globals the examples below stub that the env does not own. Saved before each
--- example and put back after it, so an assertion that fails mid-example cannot
--- leave a stub (or a nil) for every later spec file in the same Lua state.
 local STUBBED = { "GetGameMessageInfo", "MailEditBox", "ERR_MAIL_TEST_REFUSED",
                   "SendMailMailButton", "SendMailMailButton_OnClick",
                   "SendMailFrame_EnableSendMailButton" }
@@ -48,8 +30,6 @@ before_each(function()
 	wow.items[THORIUM] = { name = "Thorium Bar",    stackCount = 20 }
 	wow.items[CRYSTAL] = { name = "Arcane Crystal", stackCount = 20 }
 	MailFrame:Show()
-	-- The mail in flight is module state: one example's half-built mail must
-	-- not make the next one's click a "send".
 	CD._MailReset()
 end)
 
@@ -57,7 +37,6 @@ after_each(function()
 	for _, k in ipairs(STUBBED) do _G[k] = saved[k] end
 end)
 
---- The backpack, `slots` wide, empty.
 local function backpack(slots)
 	wow.bags[0] = { slots = slots or 16 }
 	return wow.bags[0]
@@ -68,7 +47,6 @@ local function stack(bag, slot, itemID, count)
 	return bag[slot]
 end
 
---- What is on the mail, in slot order, as { {itemID, count}, ... }.
 local function attached()
 	local out = {}
 	for i = 1, ATTACHMENTS_MAX_SEND do
@@ -78,14 +56,12 @@ local function attached()
 	return out
 end
 
---- Items on the mail summed per item id.
 local function attachedTotals()
 	local out = {}
 	for _, a in ipairs(attached()) do out[a[1]] = (out[a[1]] or 0) + a[2] end
 	return out
 end
 
---- The last chat line with the addon's coloured prefix stripped.
 local function lastChat()
 	local line = wow.chat[#wow.chat] or ""
 	return (line:gsub("^|c%x%x%x%x%x%x%x%xUPM:|r ", ""))
@@ -136,7 +112,6 @@ describe("PlanSupplyMail", function()
 	end)
 
 	it("refuses the whole mail when ANY reagent is short, and names every shortfall", function()
-		-- A supply mail with the bars and no crystal is not a supply mail.
 		local bag = backpack()
 		stack(bag, 1, THORIUM, 1)
 		local plan = CD._PlanSupplyMail(ARCANITE)
@@ -233,7 +208,6 @@ describe("PrepareSupplyMail", function()
 		assert.is_nil(bag[1])
 		assert.is_nil(bag[2])
 		assert.is_nil(wow.cursor)
-		-- Whole stacks need no timer at all.
 		assert.equal(0, wow.pendingTimerCount())
 		assert.equal("Testchar", SendMailNameEditBox:GetText())
 		assert.equal("Cooldown supply: Transmute: Arcanite", SendMailSubjectEditBox:GetText())
@@ -245,7 +219,6 @@ describe("PrepareSupplyMail", function()
 		stack(bag, 1, THORIUM, 20)
 		stack(bag, 2, CRYSTAL, 5)
 		send()
-		-- Nothing on the mail yet: the pieces are still being placed.
 		assert.same({}, attached())
 		assert.equal("Splitting 1x Thorium Bar, 1x Arcane Crystal \226\128\148 attaching in a moment.", lastChat())
 		assert.is_true(wow.pendingTimerCount() > 0)
@@ -254,7 +227,6 @@ describe("PrepareSupplyMail", function()
 		assert.same({ { THORIUM, 1 }, { CRYSTAL, 1 } }, attached())
 		assert.equal(19, bag[1].count)
 		assert.equal(4,  bag[2].count)
-		-- The slots the pieces were placed into are empty again.
 		assert.is_nil(bag[3])
 		assert.is_nil(bag[4])
 		assert.is_nil(wow.cursor)
@@ -262,7 +234,6 @@ describe("PrepareSupplyMail", function()
 	end)
 
 	it("mixes whole stacks and a split for the same reagent in one mail", function()
-		-- 3 bars from a 1-stack and a 20-stack: the 1 goes whole, 2 are split off.
 		local bag = backpack()
 		stack(bag, 1, THORIUM, 20)
 		stack(bag, 2, THORIUM, 1)
@@ -300,21 +271,16 @@ describe("PrepareSupplyMail", function()
 		stack(bag, 1, THORIUM, 20)
 		stack(bag, 2, CRYSTAL, 5)
 		send()
-		-- Both pieces have landed (slots 3 and 4) by 0.4s; the attach fires at 0.5s.
 		wow.advanceTime(0.4)
 		assert.equal(THORIUM, bag[3].itemID)
 		assert.equal(CRYSTAL, bag[4].itemID)
-		bag[4] = nil                          -- the player moved the crystal piece
+		bag[4] = nil
 		wow.flushTimers()
 		assert.same({}, attached())
 		assert.is_true(lastChat():find("did not land", 1, true) ~= nil)
 	end)
 
 	it("fills the recipient, subject and body of the mail", function()
-		-- The body box is the client's MailEditBox (a ScrollingEditBox; Blizzard's
-		-- own code calls SetText on it, MailFrame.lua:1010). The harness does not
-		-- model it, so a one-method stand-in captures the text. Not owned by the
-		-- env, so it is removed again below rather than left for later files.
 		local body
 		_G.MailEditBox = { SetText = function(_, t) body = t end }
 		local bag = backpack()
@@ -329,8 +295,6 @@ describe("PrepareSupplyMail", function()
 	end)
 
 	it("addresses a crafter on another realm as Name-Realm, and greets them by name", function()
-		-- A bare name goes to that name on the SENDER's realm, so the stored
-		-- key's realm has to reach the recipient box when it is not our own.
 		local body
 		_G.MailEditBox = { SetText = function(_, t) body = t end }
 		local bag = backpack()
@@ -344,14 +308,12 @@ describe("PrepareSupplyMail", function()
 	end)
 
 	it("repeats the game's reason in chat when the filled-in mail is refused, until it goes", function()
-		-- 1 = a mail error, 2 = anything else, as the client's error table names them.
 		local names = { "ERR_MAIL_TARGET_NOT_FOUND", "ERR_OUT_OF_RANGE" }
 		_G.GetGameMessageInfo = function(i) return names[i] end
 		local bag = backpack()
 		stack(bag, 1, THORIUM, 1)
 		stack(bag, 2, CRYSTAL, 1)
 		CD._PrepareSupplyMail("Alchemist-Otherrealm", "Transmute: Arcanite", "Arcanite Bar", ARCANITE)
-		-- An unrelated error while the mail is pending is not the mail's.
 		local quiet = #wow.chat
 		env.frames.fireEvent("UI_ERROR_MESSAGE", 2, "Out of range.")
 		assert.equal(quiet, #wow.chat)
@@ -360,7 +322,6 @@ describe("PrepareSupplyMail", function()
 			lastChat())
 		env.frames.fireEvent("MAIL_FAILED")
 		assert.equal("The mail to Alchemist-Otherrealm was not sent. The game gave no reason.", lastChat())
-		-- Sent: the watch stands down, and a later unrelated error says nothing.
 		env.frames.fireEvent("MAIL_SEND_SUCCESS")
 		local before = #wow.chat
 		env.frames.fireEvent("UI_ERROR_MESSAGE", 1, "Out of range.")
@@ -390,21 +351,16 @@ describe("PrepareSupplyMail", function()
 	end)
 
 	it("puts everything back and says so when a stack the plan counted on has moved", function()
-		-- Thorium needs a split; the crystal goes whole. The crystal is moved out
-		-- of its slot after the click and before the attach, so its pickup fails:
-		-- the thorium piece that was already attached comes back off the mail
-		-- rather than going alone under a message claiming both were sent.
 		local bag = backpack()
 		stack(bag, 1, THORIUM, 20)
 		stack(bag, 2, CRYSTAL, 1)
 		send()
-		wow.advanceTime(0.2)                  -- the thorium piece has landed in slot 3
+		wow.advanceTime(0.2)
 		assert.equal(THORIUM, bag[3].itemID)
-		bag[2] = nil                          -- the player moved the crystal
+		bag[2] = nil
 		wow.flushTimers()
 		assert.same({}, attached())
 		assert.is_true(lastChat():find("Could not attach", 1, true) ~= nil)
-		-- The piece is back in the bags, not lost on the cursor.
 		local pieces = 0
 		for slot = 1, bag.slots do
 			if bag[slot] and bag[slot].itemID == THORIUM and bag[slot].count == 1 then pieces = pieces + 1 end
@@ -421,7 +377,7 @@ describe("PrepareSupplyMail", function()
 		wow.sendMailItems[1] = { itemID = 1, count = 1 }
 		wow.flushTimers()
 		assert.same({ { 1, 1 } }, attached())
-		assert.equal(1, bag[2].count)          -- the crystal was never picked up
+		assert.equal(1, bag[2].count)
 		assert.is_true(lastChat():find("already has items", 1, true) ~= nil)
 	end)
 
@@ -433,17 +389,12 @@ describe("PrepareSupplyMail", function()
 		MailFrame:Hide()
 		wow.flushTimers()
 		assert.same({}, attached())
-		assert.equal(19, bag[1].count)       -- the split happened; the piece sits in the bag
+		assert.equal(19, bag[1].count)
 		assert.equal(THORIUM, bag[3].itemID)
 		assert.is_true(lastChat():find("mailbox", 1, true) ~= nil)
 	end)
 end)
 
--- Operator, in game 2026-10-21: a Salt Shaker supply mail (1 Deeprock Salt)
--- went out with 2 attached, "and we need to be able to keep clicking the
--- button to also send the mail". A second click while the split was landing
--- split again into the same empty slot, which stacked; now a click while a
--- mail is being built is ignored, and a click on a ready mail sends it.
 describe("clicking Mail again", function()
 	local ROW = { key = ME .. "|15846", expiresAt = 1000 }
 	local sends
@@ -480,7 +431,6 @@ describe("clicking Mail again", function()
 		click({ { id = THORIUM, qty = 1 } })
 		assert.equal(1, sends)
 		assert.equal("sending", CD._MailState.phase)
-		-- Clicking while it is on its way does not send twice.
 		click({ { id = THORIUM, qty = 1 } })
 		assert.equal(1, sends)
 	end)
@@ -526,15 +476,13 @@ describe("clicking Mail again", function()
 		local bag = backpack()
 		stack(bag, 1, THORIUM, 1)
 		click({ { id = THORIUM, qty = 1 } })
-		wow.sendMailItems = {}               -- the player took the items back off
+		wow.sendMailItems = {}
 		stack(bag, 1, THORIUM, 1)
 		click({ { id = THORIUM, qty = 1 } })
 		assert.equal(0, sends)
 		assert.same({ { THORIUM, 1 } }, attached())
 	end)
 
-	-- Peer Review on f4523e37: a SendMail the client refuses from our click
-	-- raises no MAIL_FAILED, and the mailbox had already disabled its Send.
 	it("hands the send back when the game blocks SendMail from the addon", function()
 		local enabled = 0
 		_G.SendMailFrame_EnableSendMailButton = function() enabled = enabled + 1 end
@@ -542,10 +490,9 @@ describe("clicking Mail again", function()
 		stack(bag, 1, THORIUM, 1)
 		click({ { id = THORIUM, qty = 1 } })
 		click({ { id = THORIUM, qty = 1 } })
-		-- A block naming some other function is not this mail's.
-		env.frames.fireEvent("ADDON_ACTION_BLOCKED", "TOGProfessionMaster", "CastSpellByName()")
+		env.frames.fireEvent("ADDON_ACTION_BLOCKED", "UltimateProfessionMaster", "CastSpellByName()")
 		assert.equal("sending", CD._MailState.phase)
-		env.frames.fireEvent("ADDON_ACTION_FORBIDDEN", "TOGProfessionMaster", "SendMail()")
+		env.frames.fireEvent("ADDON_ACTION_FORBIDDEN", "UltimateProfessionMaster", "SendMail()")
 		assert.equal("ready", CD._MailState.phase)
 		assert.equal(1, enabled)
 		assert.is_true(lastChat():find("would not let the addon send", 1, true) ~= nil)
@@ -568,10 +515,8 @@ describe("clicking Mail again", function()
 		local bag = backpack()
 		stack(bag, 1, THORIUM, 1)
 		click({ { id = THORIUM, qty = 1 } })
-		-- The supply mail as filled in: recorded.
 		CD._OnSendMail()
 		assert.is_true(CD._MailState.sendOk)
-		-- Readdressed by hand before Send: not ours.
 		SendMailNameEditBox:SetText("Somebodyelse")
 		CD._OnSendMail()
 		assert.is_false(CD._MailState.sendOk)
@@ -593,20 +538,16 @@ describe("the Sent column's record", function()
 		local now = GetServerTime()
 		NS.lib.db.char.supplySent = { [key] = { at = now - 10, expiresAt = now - 100 } }
 		assert.is_table(CD:SentInfo({ charKey = ME, spellId = 15846, expiresAt = now - 100 }))
-		-- Used: the expiry is now three days out.
 		assert.equal(nil, CD:SentInfo({ charKey = ME, spellId = 15846, expiresAt = now + 3 * 86400 }))
 		assert.equal(nil, NS.lib.db.char.supplySent[key])
 	end)
 
 	it("keeps the record through a resync that moves the expiry by seconds", function()
-		-- Cooldowns travel as seconds-remaining; the absolute time is rebuilt on
-		-- receipt, so the same cooldown can come back a few seconds off.
 		local key = CD.SentKey(ME, { spellId = 15846 })
 		local now = GetServerTime()
 		NS.lib.db.char.supplySent = { [key] = { at = now - 10, expiresAt = now + 3600 } }
 		assert.is_table(CD:SentInfo({ charKey = ME, spellId = 15846, expiresAt = now + 3603 }))
 		assert.is_table(CD:SentInfo({ charKey = ME, spellId = 15846, expiresAt = now + 3597 }))
-		-- Ready at the send, and still ready after a resync stamps a new past time.
 		NS.lib.db.char.supplySent[key] = { at = now - 10, expiresAt = now - 500 }
 		assert.is_table(CD:SentInfo({ charKey = ME, spellId = 15846, expiresAt = now - 5 }))
 	end)

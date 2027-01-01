@@ -1,11 +1,3 @@
--- GUI/SharedWidgets.lua: the helpers no other spec drives end to end.
---
--- Written for LAGW adoption step 7 (v1.1.3), which asked for the file's
--- coverage once the hand-rolled list helpers were gone. Each block is a
--- behaviour a player reaches: whispering a crafter, the AH-scan repaint hook,
--- the last-resort quality colour, a curated tooltip that redraws while the compare
--- key is held, and a price label too long to share a row.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -157,10 +149,6 @@ describe("a price label too long to share a row", function()
 	end)
 end)
 
--- TOGPM has no Scan AH button since 2026-10-17 (ItemDB's AH button scans the
--- whole house), but the [AH] row buttons still have to appear when that scan
--- lands and go when the AH closes. Only the visible tab repaints, and only
--- while the window is open.
 describe("the [AH] buttons follow the Auction House", function()
 	local realMW, calls
 

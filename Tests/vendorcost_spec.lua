@@ -1,8 +1,3 @@
--- WoW Forever's Merchant's Favor recipe vendors (ProfessionDB MINOR 14): a vendor
--- source can carry a faction and a cost, and the recipe-detail block names the
--- vendor and its price instead of the bare word "Vendor". A vendor of the other
--- faction is left out, and a vendor with no cost renders exactly as before.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")

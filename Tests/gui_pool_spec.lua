@@ -1,18 +1,3 @@
--- The two GUI helpers that exist because AceGUI RECYCLES widgets, and what
--- rides along on a recycled one leaks into whatever addon gets it next.
---
--- Both were written after the fact, from bugs that only show up in someone
--- else's UI: pooled rows still parented to a released widget appearing inside
--- another addon's window, and a raw frame script overwriting the constructor's
--- own dispatcher so the next owner's SetCallback never fires. Neither is
--- reachable by a logic spec — they are statements about frame parentage and
--- script tables — so until the harness grew `env/frames.lua` they had no
--- coverage at all.
---
--- These run against the REAL AceGUI-3.0 and the rich widget layer, so
--- `SetParent` really re-parents, `GetScript` really returns what was set, and
--- AceGUI's real Release/Create pooling is what hands the widget back.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -26,17 +11,9 @@ setup(function()
 end)
 
 before_each(function()
-	-- installFrames() INSTEAD of install(): install() ends in wow.reset(),
-	-- which puts the hollow frame back and every assertion below would then be
-	-- measuring a no-op that returns nothing.
 	env.installFrames()
 	GUI = env.aceGUI()
 end)
-
--- GUI.DetachPool was removed in v1.1.3 (LAGW adoption step 7): no tab keeps a
--- raw row pool any more. Every list is a library RowList parked through
--- GUI.ParkList, whose host goes back to UIParent through the library's
--- AttachRawFrames when the draw's group is released.
 
 describe("AceGUIFrameScripts", function()
 	it("installs the script on the widget's own frame", function()
@@ -52,9 +29,6 @@ describe("AceGUIFrameScripts", function()
 	end)
 
 	it("RESTORES the prior script on release, rather than nilling it", function()
-		-- The whole reason the helper exists. Many AceGUI constructors install
-		-- their own dispatcher on the frame; nilling it on release both leaks
-		-- into the next owner and breaks that widget's SetCallback.
 		local group = GUI:Create("SimpleGroup")
 		local prior = function() end
 		group.frame:SetScript("OnMouseDown", prior)
@@ -68,10 +42,6 @@ describe("AceGUIFrameScripts", function()
 
 	it("clears a script that had no prior handler", function()
 		local group = GUI:Create("SimpleGroup")
-		-- AceGUI hands widgets back out of a pool, so this one may carry a
-		-- script an earlier test legitimately RESTORED. Establish the
-		-- precondition rather than assume it — asserting it would be testing
-		-- the pool's contents, not this helper.
 		group.frame:SetScript("OnMouseDown", nil)
 		assert.is_nil(group.frame:GetScript("OnMouseDown"))
 
@@ -82,7 +52,6 @@ describe("AceGUIFrameScripts", function()
 	end)
 
 	it("does not fire for the next owner of a recycled widget", function()
-		-- Pool recycling, end to end through AceGUI's own Release/Create.
 		local group, fired = GUI:Create("SimpleGroup"), false
 		ns.AceGUIFrameScripts(group, {
 			OnMouseDown = function() fired = true end,
@@ -118,8 +87,6 @@ describe("AceGUIFrameScripts", function()
 	end)
 end)
 
--- "List scroll speed" (operator, 2026-12-05): rows per wheel notch, handed to
--- each list through LibAceGUIWidgets' per-list SetWheelRows (MINOR 55).
 describe("list scroll speed", function()
 	local saved
 	before_each(function() saved = ns.lib.db.profile.listScrollRows end)

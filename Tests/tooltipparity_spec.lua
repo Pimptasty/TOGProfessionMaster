@@ -1,17 +1,3 @@
--- Do the tabs actually CALL the shared recipe block?
---
--- `recipedetails_spec.lua` proves the block renders correctly. It says nothing
--- about whether anything invokes it -- and the whole of v1.0.7 was wiring, not
--- rendering. This suite has a written warning about exactly that gap, in
--- `tooltiphooks_spec.lua`: "AppendCrafters can be perfect and the addon still
--- show nothing in game if nobody calls it -- a green suite over a dead feature."
---
--- The bug being locked down: six surfaces show recipes and only one of them
--- rendered the block, because the global OnTooltipSetItem hook fires only on
--- GameTooltip and only for a real ITEM. A recipe shown as a spell, by
--- trade-skill index, as plain text, or on a private tooltip frame inherited
--- nothing. Deleting any one of those call sites must fail a test here.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -34,8 +20,6 @@ before_each(function()
 		[ALCHEMY] = { [TRANSMUTE] = { name = "Transmute", craftedItemId = POTION,
 		                              difficulty = { 275, 300, 310, 320 } } },
 	})
-	-- Spy, not stub: record the arguments and still do the real work, so a call
-	-- site passing a nil recipe id is visible rather than merely "called".
 	calls = {}
 	realAppend = ns.ItemLink.AppendRecipeBlocks
 	ns.ItemLink.AppendRecipeBlocks = function(tooltip, profId, recipeId, craftedItemId)
@@ -49,11 +33,7 @@ after_each(function()
 	realAppend = nil
 end)
 
--- ---------------------------------------------------------------------------
-
 describe("the Crafting tab", function()
-	-- Reachable for real: ShowItemTooltip is a plain method, so this drives the
-	-- production path end to end rather than asserting over source text.
 	it("passes the recipe id through to the shared block", function()
 		env.loadModule("GUI/CraftingTab.lua")
 		local anchor = CreateFrame("Frame")
@@ -63,9 +43,6 @@ describe("the Crafting tab", function()
 	end)
 
 	it("still calls it on the index-based branch, which carries no item", function()
-		-- The branch that inherited nothing: SetCraftItem / SetTradeSkillItem
-		-- take a trade-skill INDEX, so the tooltip has no item and the global
-		-- OnTooltipSetItem hook never fires. Enchants live here.
 		env.loadModule("GUI/CraftingTab.lua")
 		ns.CraftingTab:ShowItemTooltip(CreateFrame("Frame"), 7, nil, TRANSMUTE)
 		assert.equal(TRANSMUTE, calls[1].recipeId)
@@ -80,15 +57,6 @@ describe("the Crafting tab", function()
 end)
 
 describe("every tab that shows a recipe wires the shared block", function()
-	-- A SOURCE assertion, and stated as one rather than dressed up. The other
-	-- four call sites are closures created deep inside a draw path (an AceGUI
-	-- callback, two pooled-row OnEnter handlers built during a virtual-scroll
-	-- update) and reaching them needs more tab fixture than exists today. What
-	-- this cannot prove is that the call runs; what it does prove is that
-	-- deleting it fails a test, which is the regression actually worth catching
-	-- -- the block was absent from these tabs for a whole release.
-	--
-	-- Upgrade this to driving the real OnEnter when those fixtures exist.
 	local WIRED = {
 		["GUI/MissingRecipesTab.lua"] = "private tooltip frame — the global hook cannot reach it",
 		["GUI/CooldownsTab.lua"]      = "spell: hyperlink — carries no item",
@@ -112,9 +80,6 @@ end)
 
 describe("the resolver the wiring depends on", function()
 	it("answers for a recipe id with no profession in hand", function()
-		-- Cooldowns, Shopping List and Crafting rows carry a spell id and no
-		-- profession. If this stops resolving, every one of those call sites
-		-- silently renders nothing while still "being called".
 		assert.equal(ALCHEMY, ns.ItemLink.ProfessionForRecipe(TRANSMUTE))
 	end)
 end)

@@ -1,12 +1,3 @@
--- Scanner's merge / normalise half — where scanned and received data becomes
--- database state. Every guild-data bug of the last several releases landed
--- here: recipes keyed by the wrong id, crafters who kept their profession
--- forever after dropping it, cross-guild data leaking into the home guild,
--- an un-updated peer flipping a sister crafter's attribution back and forth.
---
--- The addon core is booted for real (real Ace3, real AceDB, real guild-tag
--- hashing), so a tag in these specs is the same FNV-1a value the game computes.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -14,7 +5,6 @@ local env = require("env_togpm")
 local ns, Scanner
 local HOME, PERSONAL
 
--- A tag for a guild we are NOT federated with.
 local FOREIGN = "ffffff"
 
 setup(function()
@@ -28,10 +18,6 @@ end)
 
 before_each(function()
 	env.install()
-	-- Recipe universe under test. The real shipped DB is version-scoped and
-	-- enormous; a small explicit one keeps the "recipe we don't know" gate
-	-- assertions exact. Installed through the env so the addon's lazily-built
-	-- craftedItemId → spellId index is dropped with it.
 	env.setRecipeDB({
 		[171] = { [2330] = { name = "Minor Healing Potion", craftedItemId = 118 } },
 	})
@@ -93,8 +79,6 @@ describe("MergeRecipesIntoGdb", function()
 	end)
 
 	it("falls the cap back to the RANK, never a hard-coded 300", function()
-		-- Hard-coding 300 produced the impossible "375/300" on TBC/Wrath and then
-		-- synced that bad value guild-wide.
 		local gdb = gdbWith()
 		Scanner:MergeRecipesIntoGdb(gdb, "Alice-Realm", 171, 375, nil, {})
 		assert.same({ skillRank = 375, skillMax = 375 }, gdb.skills["Alice-Realm"][171])
@@ -106,8 +90,6 @@ describe("MergeRecipesIntoGdb", function()
 		assert.same({ skillRank = 0, skillMax = 0 }, gdb.skills["Alice-Realm"][171])
 	end)
 
-	-- The window scan often records a skill-up before SKILL_LINES_CHANGED's scan
-	-- runs, so the merge itself must announce it, once, and only on a change.
 	it("announces a rank change as a skills update, and an unchanged rank not at all", function()
 		local gdb = gdbWith()
 		local fired, listener = {}, {}
@@ -151,8 +133,6 @@ describe("MergeRecipesIntoGdb", function()
 	end)
 
 	it("reports a change on first scan and NO change on an identical re-scan", function()
-		-- WoW fires TRADE_SKILL_UPDATE repeatedly while crafting; a redraw per
-		-- event is pure churn, so the caller gates on this return value.
 		local gdb = gdbWith()
 		assert.is_true(Scanner:MergeRecipesIntoGdb(gdb, "Alice-Realm", 171, 300, 300, { [2330] = true }))
 		assert.is_false(Scanner:MergeRecipesIntoGdb(gdb, "Alice-Realm", 171, 300, 300, { [2330] = true }))
@@ -167,9 +147,6 @@ describe("MergeRecipesIntoGdb", function()
 	end)
 
 	it("remaps a crafted-item id onto the spell id the rest of the addon reads", function()
-		-- Vanilla / Hardcore scans hand back Hitem:N links; addon.recipeDB is
-		-- keyed by spell id universally, so storing the item id would make the
-		-- recipe invisible everywhere else.
 		local gdb = gdbWith()
 		Scanner:MergeRecipesIntoGdb(gdb, "Alice-Realm", 171, 300, 300, { [118] = true })
 		assert.is_true(gdb.recipes[171][2330] ~= nil)
@@ -213,8 +190,6 @@ describe("MergeCraftersIntoGdb", function()
 	end)
 
 	it("hides recipes our own addon data doesn't know", function()
-		-- The sender may ship newer/SoD content we don't carry; the UI would hide
-		-- it anyway, so storing it only bloats the database.
 		local gdb = gdbWith()
 		Scanner:MergeCraftersIntoGdb(gdb, 171, { [999999] = { ["Bob-Realm"] = true } }, nil, nil, HOME)
 		assert.is_nil(gdb.recipes[171][999999])
@@ -234,8 +209,6 @@ describe("MergeCraftersIntoGdb", function()
 	end)
 
 	it("honours an explicitly shipped origin tag over the sender's own", function()
-		-- Cross-guild attribution has to survive a relay: the crafter belongs to
-		-- the guild the tag says, not to whoever passed the message along.
 		local gdb = gdbWith()
 		ns:GetGuildTagFor("Horde-Sisterguild", "Horde", "Sisterguild")
 		local sister = ns:GuildTagFromKey("Horde-Sisterguild")
@@ -247,9 +220,6 @@ describe("MergeCraftersIntoGdb", function()
 	end)
 
 	it("never lets a legacy bare `true` clobber an attribution we already hold", function()
-		-- An un-updated guildmate re-broadcasting a relayed sister crafter strips
-		-- the tag. Without this guard one old client flips the crafter back to the
-		-- home guild, the federation gate purges it, and it churns forever.
 		local gdb = gdbWith()
 		ns:GetGuildTagFor("Horde-Sisterguild", "Horde", "Sisterguild")
 		local sister = ns:GuildTagFromKey("Horde-Sisterguild")
@@ -285,8 +255,6 @@ describe("MergeCraftersIntoGdb", function()
 	end)
 
 	it("does NOT resurrect a crafter who dropped the profession", function()
-		-- We hold their complete authoritative snapshot and it has no Alchemy, so
-		-- a stale relay of an old crafters leaf must not re-add them.
 		local gdb = gdbWith()
 		gdb.skills["Bob-Realm"]   = { [197] = { skillRank = 300, skillMax = 300 } }
 		gdb.lastScan["Bob-Realm"] = { professions = 500 }
@@ -304,16 +272,12 @@ describe("MergeCraftersIntoGdb", function()
 	end)
 
 	it("accepts a crafter we hold NO snapshot for", function()
-		-- No snapshot means no evidence they dropped it — absence of data is not
-		-- evidence of absence, and blocking here would stall a first sync.
 		local gdb = gdbWith()
 		assert.is_true(Scanner:MergeCraftersIntoGdb(gdb, 171,
 			{ [2330] = { ["Newbie-Realm"] = true } }, nil, nil, HOME))
 	end)
 
 	it("clears the sender's own rows first when they claim a fresh scan", function()
-		-- Their scan is authoritative for themselves, so a recipe missing from it
-		-- is a recipe they unlearned.
 		local gdb = gdbWith({ [171] = { [2330] = { crafters = { ["Bob-Realm"] = HOME } } } })
 		assert.is_true(Scanner:MergeCraftersIntoGdb(gdb, 171, {}, "Bob-Realm", true, HOME))
 		assert.is_nil(gdb.recipes[171][2330].crafters["Bob-Realm"])

@@ -1,34 +1,14 @@
--- Ultimate Profession Master -- Dutch (nlNL) locale
---
--- IMPORTANT: nlNL is NOT a WoW-recognized locale code. GetLocale() will
--- never return "nlNL" on any Blizzard client, so AceLocale will never
--- auto-select this file. This locale is reachable ONLY via the Settings
--- "UI Language Override" dropdown (default Auto). Dutch-speaking players
--- (most of whom play on enGB or enUS builds) can opt into Dutch addon UI
--- while in-game item / spell / NPC names continue to render in their
--- client's actual locale (since those come from Blizzard's APIs, not
--- from this addon).
---
--- Translations are best-effort; native-speaker review welcome.
-
 local _, addon = ...
 local L = addon.NewLocale("nlNL")
 
--- ---------------------------------------------------------------------------
--- Main window
--- ---------------------------------------------------------------------------
 L["WindowTitle"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r"
 L["SyncLogTitle"]       = "Ultimate Profession Master — Synchronisatielogboek"
 
--- Tab labels
 L["TabProfessions"]     = "Professions"
 L["TabCooldowns"]       = "Cooldowns"
 L["TabReagents"]        = "Reagents"
 L["TabMissingRecipes"]  = "Ontbrekende recepten"
 
--- ---------------------------------------------------------------------------
--- Browser tab
--- ---------------------------------------------------------------------------
 L["SearchPlaceholder"]  = "Zoek recepten…"
 L["ViewGuild"]          = "Guild"
 L["ViewMine"]           = "Mijn personages"
@@ -44,12 +24,10 @@ L["NoMatchingRecipes"]  = "|cffaaaaaa(geen overeenkomende recepten)|r"
 L["AddToShoppingList"]  = "+"
 L["You"]                = "Jij"
 
--- Recipe detail popup
 L["PopupCrafters"]       = "Gekend door"
 L["PopupOnList"]         = "Op boodschappenlijst"
 L["PopupNotOnList"]      = "Niet op boodschappenlijst"
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]      = "Vaardigheidsniveau"
 L["BrowserSkillTierTip"]   = "Filter op vaardigheidsniveau"
 L["BrowserSkillTierDesc"]  = "Toon alleen recepten in de aangevinkte vaardigheidsniveaus. Vink lagere niveaus uit om hun recepten uit de lijst te verbergen. Vink meerdere niveaus aan; het menu blijft open. Gebruik Alles selecteren / Alles wissen onderaan. Recepten zonder bekend vaardigheidsniveau blijven altijd zichtbaar."
@@ -64,7 +42,6 @@ L["TierGrandMaster"]       = "Grootmeester"
 L["TierIllustrious"]       = "Illuster"
 L["TierZenMaster"]         = "Zenmeester"
 
--- Guild tab
 L["TabGuild"]               = "Gilde"
 L["GuildTabChars"]          = "%d personages bijgehouden"
 L["GuildColProfession"]     = "Beroep"
@@ -74,9 +51,6 @@ L["GuildColCountDesc"]      = "Aantal gildepersonages met het beroep (of de spec
 L["GuildUnspecialized"]     = "Niet-gespecialiseerd"
 L["GuildTabEmpty"]          = "Nog geen beroepsgegevens. Deze worden ingevuld naarmate gildeleden die de addon gebruiken hun vaardigheden synchroniseren."
 
--- ---------------------------------------------------------------------------
--- Cooldowns tab
--- ---------------------------------------------------------------------------
 L["ReadyOnly"]              = "Alleen klaar"
 L["ShowAll"]                = "Alle"
 L["FilterColProfession"]    = "Profession"
@@ -120,13 +94,9 @@ L["MailBtnTooltipDesc"]     = "Open een brievenbus en klik dan om reagents bij t
 L["BankBtn"]                = "[Bank]"
 L["CloseBtn"]               = "Sluiten"
 
--- Beroepsspecialisatie-bonusoutputindicator
 L["SpecBonusGuaranteedDouble"]  = "Gegarandeerde 2x opbrengst"
 L["SpecBonusProcChance"]        = "Kans op extra opbrengst"
 
--- ---------------------------------------------------------------------------
--- Shopping list tab
--- ---------------------------------------------------------------------------
 L["SectionShoppingList"]    = "Boodschappenlijst"
 L["SectionMissingReagents"] = "Ontbrekende reagents"
 L["SectionReagentWatch"]    = "Reagents in de gaten houden"
@@ -142,9 +112,6 @@ L["ColNeed"]                = "Nodig"
 L["ColShort"]               = "Tekort"
 L["ColItem"]                = "Item"
 
--- ---------------------------------------------------------------------------
--- Missing Recipes tab
--- ---------------------------------------------------------------------------
 L["MissingCharacterLabel"]      = "|c" .. (addon.BrandColor or "ffFF8000") .. "Personage|r"
 L["MissingProfessionLabel"]     = "|c" .. (addon.BrandColor or "ffFF8000") .. "Profession|r"
 L["MissingSearchLabel"]         = "|c" .. (addon.BrandColor or "ffFF8000") .. "Zoek recepten…|r"
@@ -191,14 +158,12 @@ L["MissingSrcTrainer"]          = "Trainer"
 L["MissingSrcOther"]            = "Overig"
 L["MissingSrcUnknown"]          = "Onbekend"
 
--- Settings: global item tooltip lines
 L["SettingsTooltipHeader"]          = "Itemtooltip"
 L["SettingsTooltipShowCrafters"]    = "Toon guild in itemtooltips"
 L["SettingsTooltipShowCraftersDesc"]= "Voegt een [UPM]-regel toe met alle guildgenoten die het voorwerp waarover je zweeft kunnen maken. Online in wit, offline in grijs. BoP voorwerpen worden overgeslagen (toch niet verhandelbaar)."
 L["SettingsTooltipShowIds"]         = "Toon item-ID / spell-ID in tooltips"
 L["SettingsTooltipShowIdsDesc"]     = "Voegt een [UPM]-regel toe met het item-ID en (indien bekend) het spell-ID van het recept. Vooral nuttig voor het diagnosticeren van verkeerde iconen of ontbrekende recepten — plak de ID's in WoWhead om de overeenkomst te verifiëren."
 
--- Settings: TBC Anniversary phase filter
 L["SettingsTBCPhaseHeader"]     = "TBC Anniversary-fase"
 L["SettingsTBCPhase"]           = "Huidige contentphase"
 L["SettingsTBCPhaseDesc"]       = "Verbergt ontbrekende recepten uit versies later dan de huidige Anniversary-phase. Verhoog deze waarde telkens als Blizzard de phase vooruitschuift. (Recepten die al toegankelijk zijn in de actieve phase blijven zichtbaar.)"
@@ -207,9 +172,6 @@ L["SettingsTBCPhase2"]          = "Phase 2 — Serpentshrine Cavern / Tempest Ke
 L["SettingsTBCPhase3"]          = "Phase 3 — Black Temple / Mount Hyjal"
 L["SettingsTBCPhase4"]          = "Phase 4 — Sunwell / Magisters' Terrace"
 
--- ---------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------
 L["SettingsDisplayHeader"]  = "Weergave"
 L["SettingsMinimapBtn"]          = "Toon minimapknop"
 L["SettingsMinimapBtnDesc"]      = "Toont of verbergt de starter-knop op de minimap."
@@ -239,39 +201,24 @@ L["SettingsViewLogDesc"]    = "Opent een scrollbare lijst van recente synchronis
 L["SettingsClearLog"]       = "Synchronisatielogboek wissen"
 L["SettingsClearLogConfirm"]= "Alle vermeldingen van het synchronisatielogboek wissen?"
 
--- ---------------------------------------------------------------------------
--- Sync log
--- ---------------------------------------------------------------------------
 L["SyncLogModuleMissing"]   = "|cffaaaaaa(SyncLog-module niet geladen)|r"
 L["SyncLogNoEntries"]       = "|cffaaaaaa(nog geen synchronisatiegebeurtenissen opgenomen)|r"
 
--- ---------------------------------------------------------------------------
--- Minimap
--- ---------------------------------------------------------------------------
 L["MinimapHidden"]          = "Minimapknop verborgen. Gebruik |cffFF8000/upm minimap|r om te herstellen."
 
--- ---------------------------------------------------------------------------
--- Tooltip
--- ---------------------------------------------------------------------------
 L["CraftedBy"]              = "Gemaakt door:"
 
--- ---------------------------------------------------------------------------
--- Alerts
--- ---------------------------------------------------------------------------
 L["AlertReadyFormat"]       = "|cff00ff00Klaar om te maken:|r %s × %d  (%s × %d in tassen)"
 
--- Shopping list crafter alert
 L["ShoppingAlertEnable"]               = "Activeer crafterswaarschuwing voor dit recept"
 L["ShoppingAlertDisable"]              = "Deactiveer crafterswaarschuwing voor dit recept"
 L["AlertCrafterOnline"]                = "|cffFFD700[UPM]|r %s is online — kan maken: %s"
 L["AlertCrafterOnlineAlt"]             = "|cffFFD700[UPM]|r %s is online (alt van %s) — kan maken: %s"
 
--- Cooldown-ready alert
 L["CooldownAlertEnable"]               = "Activeer gereed-waarschuwing voor deze cooldown"
 L["CooldownAlertDisable"]              = "Deactiveer gereed-waarschuwing voor deze cooldown"
 L["AlertCooldownReady"]                = "|cff00ffff[UPM]|r Cooldown klaar: %s — %s"
 
--- Settings
 L["SettingsAlertsHeader"]              = "Crafterswaarschuwingen"
 L["SettingsCrafterAlert"]              = "Activeer crafterswaarschuwingen"
 L["SettingsCrafterAlertDesc"]          = "Speelt een geluid af en laat het scherm knipperen wanneer een guildlid dat een in de gaten gehouden item op je boodschappenlijst kan maken online komt."
@@ -294,9 +241,6 @@ L["SettingsCooldownReminderInvalid"]       = "Voer een geheel getal in van 0 tot
 
 L["SettingsAHHeader"]                      = "Auction House"
 
--- ---------------------------------------------------------------------------
--- Tooltips & button hover-text
--- ---------------------------------------------------------------------------
 L["TooltipRecipeTitle"]          = "Recept"
 L["TooltipRecipeDesc"]           = "De naam van het te maken item of spell."
 L["TooltipCraftersTitle"]        = "Crafters"
@@ -315,9 +259,6 @@ L["TooltipClickTransmutes"]      = "Klik om transmutaties te bekijken"
 L["TooltipClickDetailsFormat"]   = "Klik om %s te bekijken"
 L["TooltipClickDetailsFallback"] = "details"
 
--- ---------------------------------------------------------------------------
--- Mail composer
--- ---------------------------------------------------------------------------
 L["MailSubjectFormat"]      = "Cooldown-bevoorrading: %s"
 L["MailBodyFormat"]         = "Hallo %s! Zou je deze materialen willen gebruiken om %s te maken wanneer je tijd hebt? Bedankt!"
 L["MailMsgOpenMailbox"]     = "Open eerst een brievenbus."
@@ -325,17 +266,11 @@ L["MailMsgHasItems"]        = "Post heeft al items bijgevoegd — verstuur of ve
 L["MailMsgCannotFulfill"]   = "Kan niet voltooien."
 L["MailMsgCouldNotAttach"]  = "Kan items niet bijvoegen."
 
--- ---------------------------------------------------------------------------
--- Minimap button tooltip (LDB)
--- ---------------------------------------------------------------------------
 L["MinimapTooltipLeftClick"]   = "|cffffd100Linkerklik|r om professionzoekmachine in / uit te schakelen"
 L["MinimapTooltipRightClick"]  = "|cffffd100Rechterklik|r om reagents in / uit te schakelen"
 L["MinimapTooltipShiftLeft"]   = "|cffffd100Shift+links|r opent instellingen"
 L["MinimapButtonShown"]        = "Minimapknop getoond."
 
--- ---------------------------------------------------------------------------
--- Slash command help (/upm help) -- commando-namen worden niet vertaald
--- ---------------------------------------------------------------------------
 L["SlashHelpHeader"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r — commando's:"
 L["SlashHelpOpen"]          = "open professionzoekmachine"
 L["SlashHelpReagents"]      = "open ontbrekende reagents"
@@ -352,18 +287,12 @@ L["AHScannerOpenAH"]        = "Open de auction house om te zoeken."
 L["AHOpenFirst"]            = "Open eerst de auction house."
 L["AHNoItemsToScan"]        = "Geen items om te scannen in de huidige weergave."
 
--- ---------------------------------------------------------------------------
--- Bank request dialog (Compat.lua)
--- ---------------------------------------------------------------------------
 L["BankDialogTitle"]        = "Aanvraag bij guildbank"
 L["BankDialogBanker"]       = "Bankier:"
 L["BankDialogQty"]          = "Aantal:"
 L["BankDialogSend"]         = "Verzoek versturen"
 L["BankDialogCancel"]       = "Annuleren"
 
--- ---------------------------------------------------------------------------
--- Wissingsbevestigingen en andere commando-uitvoer
--- ---------------------------------------------------------------------------
 L["MsgGuildDataPurged"]      = "Alle guildgegevens gewist."
 L["MsgOwnDataPurged"]        = "Je personagegegevens gewist."
 L["SlashForceBroadcastSent"] = "Geforceerde broadcast verzonden."
@@ -371,9 +300,6 @@ L["SlashDebugEnabled"]       = "|cff00ff00ingeschakeld|r"
 L["SlashDebugDisabled"]      = "|cffff4444uitgeschakeld|r"
 L["SlashDebugToggleFormat"]  = "Debug-uitvoer %s"
 
--- ---------------------------------------------------------------------------
--- Beroepsnamen (alle 15 — community-vertaling, native-speaker review welkom)
--- ---------------------------------------------------------------------------
 L["ProfAlchemy"]        = "Alchemy"
 L["ProfBlacksmithing"]  = "Blacksmithing"
 L["ProfCooking"]        = "Cooking"
@@ -390,9 +316,6 @@ L["ProfInscription"]    = "Inscription"
 L["ProfFishing"]        = "Fishing"
 L["ProfSmelting"]       = "Smelting"
 
--- ---------------------------------------------------------------------------
--- Crafting tab (added in v0.8.0) -- TODO: translate (English fallback for now)
--- ---------------------------------------------------------------------------
 L["TabCrafting"]        = "Crafting"
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"

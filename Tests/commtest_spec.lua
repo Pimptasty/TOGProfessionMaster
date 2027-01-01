@@ -1,15 +1,3 @@
--- Modules/CommTest.lua — the addon-comm diagnostic probe.
---
--- This is the tool a user runs when sync "doesn't work", and its whole value is
--- that its verdict is trustworthy: it decides whether a server core relays
--- guild addon traffic, and people change addons (or servers) on the strength of
--- it. A diagnostic that lies is worse than no diagnostic.
---
--- It was the last file in the addon at 0% coverage, having been changed in
--- v1.0.6 (reading the delivery verdict) with nothing exercising it. Driving it
--- needs the widget layer's clock: the listen window is an OnUpdate countdown,
--- so `wow.advanceTime` is what lets the report actually run.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env    = require("env_togpm")
@@ -45,8 +33,6 @@ before_each(function()
 		printed[#printed + 1] = table.concat(parts, " ")
 	end
 
-	-- Solo, in a guild, no temp channel available: the common case, and the one
-	-- the GUILD self-echo verdict is built for.
 	_G.IsInRaid  = function() return false end
 	_G.IsInGroup = function() return false end
 	_G.JoinTemporaryChannel = nil
@@ -67,7 +53,6 @@ local function output()
 	return table.concat(printed, "\n")
 end
 
---- Let the listen window expire so the report runs.
 local function waitForReport()
 	wow.advanceTime(LISTEN_SECONDS + 1)
 end
@@ -113,25 +98,12 @@ describe("RunCommTest — the report", function()
 	end)
 
 	it("reports a probe that never came back as NO REPLY", function()
-		-- WHISPER is deliberately NOT echoed by the harness (nor by the server:
-		-- a whisper to yourself does not come back as an addon message), so the
-		-- whisper probe is the unanswered one whatever the group channels do.
 		ns:RunCommTest()
 		waitForReport()
 		assert.is_truthy(output():find("NO REPLY", 1, true))
 	end)
 
 	it("blames the core when the guild echo never arrives", function()
-		-- The decisive verdict: a guild addon message that does not echo back
-		-- to its own sender means the server is dropping guild addon traffic.
-		--
-		-- The broken core has to be BUILT now. Since harness 813f3d2 the env
-		-- echoes GUILD/OFFICER/PARTY/RAID/INSTANCE_CHAT addon messages back to
-		-- the sender, as a working server does, so "nothing echoes offline" is
-		-- no longer the ambient state. This assertion used to pass because the
-		-- env happened to be broken in the same way the Whitemane core is, not
-		-- because the tool diagnosed anything. `echoGroupMessages` is the switch
-		-- the harness ships for exactly this case; wow.reset() puts it back.
 		wow.echoGroupMessages = false
 		ns:RunCommTest()
 		waitForReport()
@@ -140,9 +112,6 @@ describe("RunCommTest — the report", function()
 	end)
 
 	it("does NOT blame the core once the echo does arrive", function()
-		-- The other half, unreachable while the env never echoed: on a healthy
-		-- core the raw GUILD probe answers itself, and the verdict has to say so
-		-- rather than condemning the server.
 		ns:RunCommTest()
 		waitForReport()
 		assert.is_falsy(output():find("BROKEN", 1, true))
@@ -151,8 +120,6 @@ describe("RunCommTest — the report", function()
 end)
 
 describe("RunCommTest — a probe that comes back", function()
-	--- The nonce the addon actually sent, read out of the recorded traffic so
-	--- the echo is indistinguishable from a real one.
 	local function sentMessages()
 		local out = {}
 		for _, s in ipairs(wow.sent or {}) do
@@ -168,14 +135,12 @@ describe("RunCommTest — a probe that comes back", function()
 			return pending("harness did not record the probe sends")
 		end
 
-		-- Echo every probe straight back, as a working server would.
 		for _, m in ipairs(msgs) do
 			frames.fireEvent("CHAT_MSG_ADDON", m.prefix, m.text, "GUILD", "Testchar")
 		end
 		waitForReport()
 
 		assert.is_truthy(output():find("RECV", 1, true))
-		-- ...and with the echo arriving, the core is not the problem.
 		assert.is_falsy(output():find("BROKEN", 1, true))
 	end)
 
@@ -188,11 +153,6 @@ describe("RunCommTest — a probe that comes back", function()
 end)
 
 describe("the delivery verdict on the AceComm probe", function()
-	-- AceCommQueue-1.0's five terminal reasons, driven straight through the
-	-- callback the probe registers. Stubbing SendCommMessage rather than driving
-	-- the real queue is deliberate: making ChatThrottleLib genuinely lose a
-	-- message is that library's own suite's job, and what matters here is that
-	-- TOGPM reads the contract correctly.
 	local realSend
 
 	local function aceSendYielding(delivered, reason)
@@ -214,11 +174,6 @@ describe("the delivery verdict on the AceComm probe", function()
 	end)
 
 	it("reports a lost send as LOST, not as a missing verdict", function()
-		-- "lost" (MINOR 6) arrives as delivered == nil, the same shape as "no
-		-- callback yet" — but it means the opposite: a verdict DID arrive, and
-		-- it said the queue released the send, re-sent it, and ran out of
-		-- retries. Reporting it as "no delivery verdict" sends the reader to
-		-- /acq status hunting a queue that has already given up and moved on.
 		aceSendYielding(nil, "lost")
 		ns:RunCommTest()
 		waitForReport()
@@ -227,18 +182,6 @@ describe("the delivery verdict on the AceComm probe", function()
 	end)
 
 	it("does not blame the core for a send the client never made", function()
-		-- The whole point of taking the verdict: a refused send says NOTHING
-		-- about whether the server relays guild addon traffic.
-		--
-		-- This assertion used to read `is_falsy(... "AceComm GUILD does not")`,
-		-- and it was checking the wrong string against a world that could not
-		-- happen. With no echo in the env the raw GUILD probe was ALWAYS
-		-- unanswered, so the verdict this test is named for -- "GUILD addon
-		-- relay appears BROKEN", which does blame the core -- was the one being
-		-- printed, and the old assertion sailed past it. Since harness 813f3d2
-		-- the raw probe echoes, so the real question is reachable: with the
-		-- AceComm send lost, the verdict must exonerate the server and point at
-		-- the queue.
 		aceSendYielding(nil, "lost")
 		ns:RunCommTest()
 		waitForReport()
@@ -247,7 +190,6 @@ describe("the delivery verdict on the AceComm probe", function()
 	end)
 
 	it("still reports no verdict at all when none arrives in the window", function()
-		-- The genuinely-silent case has to survive the new branch above it.
 		aceSendYielding(nil, nil)
 		ns:RunCommTest()
 		waitForReport()

@@ -1,13 +1,3 @@
--- GUI/CraftingTab.lua: every control a player touches, driven through the
--- handler the control was given.
---
--- craftingtab_draw_spec.lua builds the tab and the Craft buttons; this file
--- presses everything else -- the profession dropdown, search and the have-
--- materials box, the recipe list's sort and clicks, the detail panel's buttons,
--- tooltips and reagent actions, the cost line, and the queue panel -- and
--- asserts what each one changed. The recipes carry item links here, so they
--- have recipe ids and can be queued.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -27,7 +17,6 @@ local RECIPES = {
 	} },
 }
 
--- Replaced fields, put back after every test whatever the test did.
 local saved = {}
 local function stub(tbl, key, value)
 	saved[#saved + 1] = { tbl, key, tbl[key] }
@@ -62,7 +51,6 @@ after_each(function()
 		s[1][s[2]] = s[3]
 	end
 	saved = {}
-	-- The addon's own Print, not whatever an earlier spec file left in ns.Print.
 	ns.Print = env.addonPrint
 	ns.MainWindow.frame, ns.MainWindow.activeTab, ns.MainWindow.tabs = nil, nil, nil
 end)
@@ -107,7 +95,6 @@ local function select(index)
 	assert.is_truthy(CT._dpSel)
 end
 
--- Records Engine:OpenProfession calls instead of casting.
 local function captureOpens()
 	local opens = {}
 	stub(ns.CraftingEngine, "OpenProfession", function(_, name, how) opens[#opens + 1] = { name, how } end)
@@ -176,7 +163,7 @@ describe("the tab with no profession window open", function()
 		assert.is_true(CT._autoOpenOnUserNav)
 		env.drawTab(CT)
 		assert.same({ { "Alchemy", "tab" } }, opens)
-		assert.is_nil(CT._autoOpenOnUserNav)   -- consumed: one click, one open
+		assert.is_nil(CT._autoOpenOnUserNav)
 	end)
 
 	it("does not open it on a redraw no click caused", function()
@@ -234,8 +221,6 @@ describe("a jump from the Profit Planner", function()
 		assert.is_false(CT._haveOnly)
 	end)
 
-	-- The map is only consulted for a profession with shipped data (as in game,
-	-- where the map is built from that data), and 929 is not in it.
 	it("matches a Profit Planner spell id through the crafted-item map", function()
 		stub(ns, "GetSpellIdForCraftedItem", function(_, _, rid) return rid == 929 and 7836 or nil end)
 		stub(ns, "recipeDB", { [profId()] = { [7836] = {} } })
@@ -244,10 +229,6 @@ describe("a jump from the Profit Planner", function()
 		assert.equal(2, CT._selIndex)
 	end)
 
-	-- The crafted-item map would turn Healing Potion's 929 into 2458 and select it
-	-- (index 2); the recipe database knowing 929 keeps it 929, so the request for
-	-- 2458 lands on the Elixir (index 3). Index 3 is reachable only through the
-	-- recipe database branch (Peer Review, thread 05fbaa28).
 	it("takes an engine id the recipe database already knows as it is", function()
 		stub(ns, "GetSpellIdForCraftedItem", function(_, _, rid) return rid == 929 and 2458 or nil end)
 		stub(ns, "recipeDB", { [profId()] = { [929] = {} } })
@@ -378,12 +359,9 @@ describe("the recipe list", function()
 		assert.equal("craft", CT._sortCol)
 		assert.is_false(CT._sortAsc)
 		assert.equal("Healing Potion", CT._rows[1].name)
-		assert.equal(2, #CT._rows)          -- no header row when sorted
+		assert.equal(2, #CT._rows)
 		CT._list.onSortChanged("name", false)
 		assert.equal("Elixir of Fortitude", CT._rows[1].name)
-		-- Neither recipe has a required skill, so the tie falls to the name, A-Z,
-		-- even sorted descending: a craft-count or name sort would put the
-		-- Healing Potion first.
 		CT._list.onSortChanged("skill", true)
 		assert.same({ "Elixir of Fortitude", "Healing Potion" }, recipeNames())
 		assert.equal(2, #CT._rows)
@@ -505,8 +483,6 @@ describe("the detail panel's controls", function()
 		CT:RefreshDetail()
 		assert.equal(3, CT._dpStepper:GetValue())
 		assert.equal("3", CT._dpStepper.edit:GetText())
-		-- Half-way through typing 12: a bag update's refresh leaves the box alone.
-		-- Setting the value instead would force "3" back into it.
 		local edit = CT._dpStepper.edit
 		edit:SetFocus()
 		edit:SetText("12")
@@ -548,8 +524,6 @@ describe("the detail panel's controls", function()
 		}
 		table.sort(want)
 		assert.same(want, titles)
-		-- The recipe name shows the crafted item's own tooltip, which the harness
-		-- leaves without text lines, so it is checked by the link it was given.
 		local linked
 		stub(GameTooltip, "SetHyperlink", function(_, link) linked = link end)
 		GameTooltip:Hide()
@@ -630,7 +604,7 @@ describe("the reagent rows' Bank and AH buttons", function()
 		assert.is_truthy(body:find("4 in the bank", 1, true))
 		col.onClick(e)
 		assert.same({ 2447, "Peacebloom", RECIPES[2].reagents[1].link }, requested)
-		assert.is_falsy(col.show(CT._dpReagList.data[2]))   -- no item id
+		assert.is_falsy(col.show(CT._dpReagList.data[2]))
 	end)
 
 	it("leave the status line off a bank tooltip with no status", function()
@@ -643,8 +617,6 @@ describe("the reagent rows' Bank and AH buttons", function()
 		local col = column(CT._dpReagList, "bankBtn")
 		local _, body = col.tip(e)
 		assert.equal(L["CraftBankReagentDesc"], body)
-		-- A bank module with no request dialog: the click reads nothing and calls
-		-- nothing, and is not an error.
 		local touched = {}
 		local real = ns.Bank
 		stub(ns, "Bank", setmetatable({}, { __index = function(_, k)
@@ -700,8 +672,6 @@ describe("the reagent rows' Bank and AH buttons", function()
 		assert.is_false(GameTooltip:IsShown())
 	end)
 
-	-- In game 2026-11-17: shift-clicking a reagent on the Crafting tab did
-	-- nothing; the list had no click handler at all.
 	it("link a reagent on a left click, and ignore a right click", function()
 		local clicked = {}
 		stub(ns.ItemLink, "Click", function(link) clicked[#clicked + 1] = link; return true end)
@@ -729,9 +699,6 @@ describe("the reagent rows' Bank and AH buttons", function()
 		assert.equal(9, icon({ r = { texture = 9 } }))
 	end)
 
-	-- The modern-client reagent path names a reagent from the client cache
-	-- only, so a cold item reached this column with no name and drew as "?"
-	-- while LibItemDB knew it (self-audit b37931c3).
 	it("name a reagent the API handed over without a name from LibItemDB", function()
 		stub(ns, "_itemDB", { GetName = function(_, id) return id == 3821 and "Goldthorn" or nil end })
 		select(2)
@@ -743,8 +710,6 @@ describe("the reagent rows' Bank and AH buttons", function()
 		assert.is_truthy(fmt(nil, { need = 1, r = {} }):find("?", 1, true))
 	end)
 
-	-- Peer Review F2 on thread 13bd501f: the heal writes `itemLink`, the
-	-- engine's tables say `link`, and the hover and [Bank] read only `link`.
 	it("hover and request a reagent through the link LibItemDB healed", function()
 		local healed = "|cffffffff|Hitem:3821::::::::|h[Goldthorn]|h|r"
 		stub(ns, "_itemDB", {
@@ -930,9 +895,6 @@ describe("a queue entry's name and icon", function()
 end)
 
 describe("live refreshes", function()
-	-- Puts the list, the detail and the queue out of date: the rows gone, the
-	-- detail's recipe cleared, and a queue entry added while the window was on
-	-- another tab, so the queue panel did not draw it.
 	local function staleEverything()
 		select(2)
 		ns.MainWindow.frame, ns.MainWindow.activeTab = {}, "browser"
@@ -960,7 +922,6 @@ describe("live refreshes", function()
 		CT._rows = nil
 		CT:OnLiveRefresh()
 		assert.is_nil(CT._rows)
-		-- The same call on the Crafting tab does fill them.
 		ns.MainWindow.activeTab = "crafting"
 		CT:OnLiveRefresh()
 		assert.is_not_nil(CT._rows)

@@ -1,15 +1,3 @@
--- Scanner's own-character cooldown scan.
---
--- This is the only place a cooldown is MINTED — everyone else adopts what this
--- produces — so the rules here are load-bearing:
---   * every transmute shares one bucket, and a known-but-idle transmute is
---     seeded "Ready" (a past timestamp) rather than left absent;
---   * a value is stored as an ABSOLUTE server-time expiry;
---   * a fired GCD (remaining <= 0) must not clobber an existing Ready state;
---   * the UI refresh fires only when something actually changed, because a local
---     scan raises no sync signal to piggyback on and re-runs constantly while
---     the player crafts.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -18,14 +6,10 @@ local ns, S, gdb, data
 local ME  = "Testchar-Testrealm"
 local NOW = 1000000
 
--- Cooldowns the client reports as running: [spellId] = secondsRemaining.
 local running = {}
 
--- Client uptime in seconds — what GetTime() reports.
 local UPTIME = 5000
 
--- The (start, duration) pair the WoW API would return for a cooldown with
--- `remaining` seconds left: it STARTED in the past, at a GetTime() stamp.
 local function cooldownPair(remaining)
 	local start = UPTIME - 10
 	return start, remaining + 10
@@ -47,11 +31,6 @@ before_each(function()
 	running = {}
 	S.DS = nil
 
-	-- GetTime is monotonic seconds since client start, and a cooldown's `start` is
-	-- a GetTime() stamp from the PAST. That ordering matters: the addon treats
-	-- start >= now as a post-2^32ms-rollover timestamp and takes a completely
-	-- different branch, so a naive `start = 1, GetTime() = 0` stub silently tests
-	-- the rollover path instead of the ordinary one.
 	_G.GetTime = function() return UPTIME end
 	_G.GetSpellCooldown = function(spellId)
 		local remaining = running[spellId]
@@ -66,7 +45,6 @@ before_each(function()
 end)
 
 local function anyTransmute()
-	-- `next` rather than a one-iteration `for`: "any key from this set".
 	return (next(data.transmutes))
 end
 
@@ -96,19 +74,12 @@ describe("ScanCooldowns", function()
 
 	it("seeds a known idle cooldown as Ready", function()
 		local spellId = plainCooldown()
-		env.wow.knownSpells[spellId] = true   -- read through C_SpellBook
+		env.wow.knownSpells[spellId] = true
 		S:ScanCooldowns()
 		assert.equal(NOW - 1, gdb.cooldowns[ME][spellId])
 	end)
 
 	it("does not invent cooldowns for spells the character doesn't know", function()
-		-- Say out loud that the bags hold no Salt Shaker. ScanCooldowns also
-		-- scans that ITEM, and it is gated on ownership rather than on knowing a
-		-- spell -- so with the count unstated this asserted an empty table only
-		-- because the bare `GetItemCount` global happened to be absent. Now that
-		-- the read goes through addon.Item.GetCount, the harness's C_Item answers
-		-- and the branch runs, which is what the client would do. State the
-		-- world instead of relying on a gap in it.
 		env.itemAPI("GetItemCount", function() return 0 end)
 		S:ScanCooldowns()
 		assert.same({}, gdb.cooldowns[ME])
@@ -123,7 +94,7 @@ describe("ScanCooldowns", function()
 
 	it("ignores an implausible remaining time", function()
 		local spellId = plainCooldown()
-		running[spellId] = 60 * 60 * 24 * 400   -- over a year
+		running[spellId] = 60 * 60 * 24 * 400
 		S:ScanCooldowns()
 		assert.is_nil(gdb.cooldowns[ME][spellId])
 	end)
@@ -131,7 +102,6 @@ describe("ScanCooldowns", function()
 	it("shares one expiry across every transmute the character knows", function()
 		local active = anyTransmute()
 		running[active] = 7200
-		-- A second transmute known through the recipe database.
 		local other
 		for spellId in pairs(data.transmutes) do
 			if spellId ~= active then other = spellId; break end
@@ -150,8 +120,6 @@ describe("ScanCooldowns", function()
 	end)
 
 	it("shows the running transmute even before any trade-skill scan", function()
-		-- IsSpellKnown returns false for transmutes on Classic Era, so the spell
-		-- found on cooldown has to count as known by itself.
 		local active = anyTransmute()
 		running[active] = 100
 		S:ScanCooldowns()
@@ -185,14 +153,10 @@ describe("ScanCooldowns", function()
 		assert.equal(1, #fired)
 		assert.is_true(fired[1].scopes.cooldowns)
 
-		-- Re-scanning with identical state must not redraw.
 		S:ScanCooldowns()
 		assert.equal(1, #fired)
 	end)
 
-	-- Retail combat: the client hands cooldowns back as secret values, which the
-	-- Compat shim turns into nil plus a restricted flag (player report,
-	-- 2026-11-07, "attempt to compare local 'start' (a secret number value").
 	local function restrictCooldowns(which)
 		local real = ns.Spell.GetCooldown
 		ns.Spell.GetCooldown = function(spellId)
@@ -230,18 +194,14 @@ describe("ScanCooldowns", function()
 		local saved = ns.guildDb
 		ns.guildDb = { global = nil }
 		local ok, err = pcall(function() S:ScanCooldowns() end)
-		ns.guildDb = saved          -- restore BEFORE asserting, so a failure here
-		assert.is_true(ok, tostring(err))   -- cannot leak into every later test
+		ns.guildDb = saved
+		assert.is_true(ok, tostring(err))
 	end)
 end)
 
 describe("ScanSaltShaker", function()
 	local SHAKER = 15846
 
-	-- The second tier is `addon.Item.GetCooldown` (findings 29/31), which
-	-- prefers C_Item.GetItemCooldown and falls back to the bare name -- so a
-	-- stub of the bare name ALONE would be ignored in favour of whatever
-	-- C_Item holds. env.itemAPI writes both spellings.
 	before_each(function()
 		_G.C_Container = nil
 		env.itemAPI("GetItemCooldown", function() return 0, 0 end)
@@ -264,8 +224,6 @@ describe("ScanSaltShaker", function()
 	end)
 
 	it("falls back to the item API when the container one answers nothing", function()
-		-- Some Classic Era builds ship one but not the other; falling back on the
-		-- RESULT (not just existence) is what covers both failure modes.
 		_G.C_Container = { GetItemCooldown = function() return 0, 0 end }
 		env.itemAPI("GetItemCooldown", function() return cooldownPair(600) end)
 		local stored = {}
@@ -274,8 +232,6 @@ describe("ScanSaltShaker", function()
 	end)
 
 	it("reaches C_Item.GetItemCooldown with the bare fallback ABSENT (finding 31)", function()
-		-- The CVar-off client: no C_Container copy, no bare global, only C_Item.
-		-- The old two-tier ladder never called this spelling and seeded Ready.
 		_G.C_Container = nil
 		_G.GetItemCooldown = nil
 		_G.C_Item.GetItemCooldown = function() return cooldownPair(900) end
@@ -464,18 +420,12 @@ describe("BackfillReagentItemIds", function()
 	end)
 
 	it("does nothing without the instant lookup API", function()
-		-- NEITHER spelling: this drives "the client has no instant lookup at
-		-- all", which is what the test is named for. Nilling only the bare
-		-- global left C_Item.GetItemInfoInstant answering and tested nothing.
 		env.itemAPI("GetItemInfoInstant", nil)
 		local ok, err = pcall(function() S:BackfillReagentItemIds() end)
 		assert.is_true(ok, tostring(err))
 	end)
 
 	it("still runs with the bare fallback ABSENT and C_Item present (finding 30)", function()
-		-- The CVar-off client. The old guard tested the bare alias alone and
-		-- aborted the whole pass with "GetItemInfoInstant unavailable" -- false
-		-- on the client printing it, since C_Item's copy was there all along.
 		gdb.recipes[171] = { [2330] = { reagents = { { name = "Peacebloom" } } } }
 		env.itemAPI("GetItemInfoInstant", nil)
 		env.itemAPI("GetItemInfo", nil)

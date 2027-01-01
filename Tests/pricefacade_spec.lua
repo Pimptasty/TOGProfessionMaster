@@ -1,22 +1,3 @@
--- The seams between this addon and ItemDB's price API (v1.1.0):
---
---   * `addon.AH` -- the facade Modules/AHScanner.lua now IS. The per-row [AH]
---     buttons gate on `GetListingsFor` and search through `SearchFor`, and
---     every tab subscribes to two addon events this file re-fires from the
---     library's callbacks. Installed only when the ItemDB in play
---     carries the scanner, which is what every caller's `if addon.AH` was
---     written for.
---   * `addon:MigratePriceSettingsToItemDB` -- the one-shot carry-over of a
---     player's price-source choices from this addon's profile into ItemDB's
---     per-account settings.
---   * The Settings button that replaced nine toggles, and the Profit Planner's
---     source filter, both of which read the library's registry instead of
---     deciding anything themselves.
---
--- Driven against the REAL library and its REAL Price/ files (env.priceDB);
--- the one stand-in is the "older ItemDB" case, which the real library cannot
--- be made to be.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -35,8 +16,6 @@ before_each(function()
 	env.installFrames()
 	env.resetDb()
 	DB = env.priceDB()
-	-- The facade binds the ItemDB in play at LOAD, so it is loaded per example
-	-- against whichever library the example wants.
 	ns.AH = nil
 end)
 
@@ -50,11 +29,6 @@ local function loadFacade()
 	return ns.AH
 end
 
---- What `addon:Print` is handed while `fn` runs. Recorded at the addon's own
---- seam rather than read back from `env.wow.chat`, because several GUI spec
---- files replace `ns.Print` with a no-op and never put it back -- in a
---- full-suite run the chat frame sees nothing from this addon by the time this
---- file runs. Restored afterwards whatever `fn` does.
 local function chatDuring(fn)
 	local lines, saved = {}, ns.Print
 	ns.Print = function(_, ...) lines[#lines + 1] = table.concat({ ... }, " ") end
@@ -70,8 +44,6 @@ describe("addon.AH -- installed only over an ItemDB that carries the scanner", f
 	end)
 
 	it("is NOT installed over an ItemDB that predates the scanner", function()
-		-- The [AH] buttons then never draw: the degrade every caller's
-		-- `if addon.AH` guard exists for.
 		ns._itemDB = { GetPrice = function() return nil end }
 		assert.is_nil(loadFacade())
 	end)
@@ -185,7 +157,7 @@ describe("MigratePriceSettingsToItemDB -- a player's choices follow the ladder",
 
 	it("writes nothing for a value that already matches, so no settings-changed event fires", function()
 		local p = profile()
-		p.useAuctioneer, p.useTSM, p.useTOGPMAH = false, false, true   -- ItemDB's defaults
+		p.useAuctioneer, p.useTSM, p.useTOGPMAH = false, false, true
 		local fired = 0
 		DB.RegisterCallback("pricefacade_spec", "LibItemDB_PriceSettingsChanged", function() fired = fired + 1 end)
 		local written = ns:MigratePriceSettingsToItemDB()
@@ -196,9 +168,6 @@ describe("MigratePriceSettingsToItemDB -- a player's choices follow the ladder",
 	end)
 
 	it("writes a parent before its fallback, so the parent's cascade cannot undo the fallback", function()
-		-- ItemDB turns a fallback off with its parent. Another consumer had
-		-- Auctionator ON; this profile says parent OFF, fallback ON. Written
-		-- child-first the parent's cascade would then switch the fallback off.
 		DB:SetPriceSetting("useAuctionator", true)
 		local p = profile()
 		p.useAuctionator, p.useAuctionatorHistorical = false, true
@@ -208,9 +177,6 @@ describe("MigratePriceSettingsToItemDB -- a player's choices follow the ladder",
 	end)
 
 	it("never switches TSM's App Helper (region) data OFF from this addon's old default", function()
-		-- ItemDB defaults it ON and it gates the one complete picture of the
-		-- AH; this addon's default was OFF, so a stored false is the old
-		-- default, not a choice (ItemDB's reply on thread 6b52f51f).
 		local p = profile()
 		p.useTSMAppHelper = false
 		assert.equal(0, ns:MigratePriceSettingsToItemDB())
@@ -241,7 +207,6 @@ describe("MigratePriceSettingsToItemDB -- a player's choices follow the ladder",
 		Ace.db.factionrealm[STORE] = { [2589] = 12 }
 		assert.equal(0, ns:MigratePriceSettingsToItemDB())
 		assert.is_true(p.useAuctionator)
-		-- The orphaned store still goes: nothing reads it whichever ItemDB is in.
 		assert.is_nil(Ace.db.factionrealm[STORE])
 	end)
 
@@ -250,14 +215,10 @@ describe("MigratePriceSettingsToItemDB -- a player's choices follow the ladder",
 	end)
 
 	it("runs ONCE PER ACCOUNT: the first character's choices carry, a later profile's are only cleared", function()
-		-- ItemDB's settings are per account and this addon's were per profile
-		-- (ItemDB's contract 5bb73440): stamped per profile, the second
-		-- character to log in would overwrite the first's import.
 		local p = profile()
 		p.useAuctionator = true
 		assert.equal(1, ns:MigratePriceSettingsToItemDB())
 		assert.is_true(Ace.db.global.priceSettingsMigrated)
-		-- A second profile, with the opposite choice, logs in later.
 		p.useAuctionator = false
 		p.useTSM = true
 		assert.equal(0, ns:MigratePriceSettingsToItemDB())
@@ -288,8 +249,6 @@ describe("the Profit Planner's source filter reads ItemDB's registry", function(
 	end)
 
 	it("offers exactly the sources that are present AND on, in the library's precedence", function()
-		-- Out of the box: only the own scan (the third parties are off, and
-		-- not installed here anyway).
 		assert.same({ scan = true }, PT._enabledSourcesForMode("live"))
 		_G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 1 end } } }
 		DB:SetPriceSetting("useAuctionator", true)
@@ -299,9 +258,6 @@ describe("the Profit Planner's source filter reads ItemDB's registry", function(
 	end)
 
 	it("offers only history-carrying sources on the Historical subtab", function()
-		-- The own scan has a minimum buyout and nothing else, so it can never
-		-- answer a historical row; pre-ticking it would promise rows that
-		-- cannot come.
 		_G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 1 end } } }
 		DB:SetPriceSetting("useAuctionator", true)
 		assert.same({ auctionator = true }, PT._enabledSourcesForMode("history"))
@@ -325,7 +281,6 @@ describe("the Profit Planner's source filter reads ItemDB's registry", function(
 			["tsm-history"] = false, ["auctionator-history"] = false,
 		} }
 		PT:SyncSourceSelection(filter, { sources = {}, enabledSources = {} })
-		-- A provider is ticked if ANY of its old keys was; every old key is gone.
 		assert.is_true(filter.sources["scan"])
 		assert.is_true(filter.sources["auctioneer"])
 		assert.is_false(filter.sources["tsm"])
@@ -340,7 +295,6 @@ end)
 describe("the Settings button that replaced the toggles", function()
 	local options, savedDb
 
-	--- Find an option by key anywhere in the tree.
 	local function opt(key, node)
 		for k, v in pairs(node.args or {}) do
 			if k == key then return v end
@@ -357,9 +311,6 @@ describe("the Settings button that replaced the toggles", function()
 		env.loadModule("GUI/SharedWidgets.lua")
 		env.loadModule("GUI/MainWindow.lua")
 		env.loadModule("GUI/Settings.lua")
-		-- Registration is hooked onto OnInitialize (already run by initDb), so
-		-- it runs once more -- guarded, as settings_spec does, because
-		-- AddToBlizOptions raises on a second registration of the same path.
 		local registry = LibStub("AceConfigRegistry-3.0")
 		if not registry:GetOptionsTable("TOGProfessionMaster") then
 			savedDb = ns.lib.db
@@ -394,6 +345,6 @@ describe("the Settings button that replaced the toggles", function()
 		ns._itemDB = { GetVendorBasePrice = function() return nil end }
 		local button = opt("ahPriceSources", options)
 		assert.is_true(button.disabled())
-		button.func()   -- and pressing it anyway does nothing
+		button.func()
 	end)
 end)

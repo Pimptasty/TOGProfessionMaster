@@ -1,16 +1,3 @@
--- GUI/CraftingTab.lua with a live trade-skill session.
---
--- The Crafting tab is the largest file in the addon and was the least covered,
--- for one reason: on Classic there is exactly one way to get a trade-skill
--- session — cast the profession — so none of it runs without one. With the
--- session faked, the whole tab becomes reachable: the recipe list, the detail
--- panel with its reagent rows, the queue panel, and selecting a recipe.
---
--- Smoke by design. What these catch is the class that actually happens in this
--- file — a nil reagent, a renamed field, an anchor to a frame that no longer
--- exists — and they catch it here rather than in front of a player who has
--- just opened their profession.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -33,8 +20,6 @@ setup(function()
 	CT = env.loadCraftingTab()
 end)
 
--- WoW Forever: the tab click opens the profession before the redraw
--- (CraftingTab:OpenBeforeDraw), logged as "tab-early" (in game 2026-12-05).
 describe("OpenBeforeDraw", function()
 	local E, saved, calls
 	local KEYS = { "UsesModernAPI", "GetOpenInfo", "GetKnownProfessions", "OpenProfession" }
@@ -272,17 +257,11 @@ before_each(function()
 	env.roster({ { name = "Testchar", isOnline = true } })
 	ns.Print = function() end
 	env.tradeSkillSession("Alchemy", RECIPES)
-	-- Guard the fixture itself: if the engine does not believe a session is
-	-- open, the tab renders its "open a profession" state and every test below
-	-- passes while covering nothing. That is how the first version of this file
-	-- moved coverage by 2%.
 	assert.is_true(ns.CraftingEngine:IsOpen())
 	assert.is_truthy(ns.CraftingEngine:GetOpenInfo())
 	assert.is_true(#ns.CraftingEngine:GetKnownProfessions() > 0)
 end)
 
--- The addon's own Print goes back (not whatever an earlier file left in
--- ns.Print), so a later spec file prints through the real one.
 after_each(function()
 	ns.Print = env.addonPrint
 end)
@@ -304,15 +283,11 @@ describe("the Crafting tab with a profession open", function()
 	end)
 
 	it("survives a session with nothing in it", function()
-		-- Casting a profession you have no recipes for, and the empty state
-		-- most likely to hit an unguarded index.
 		env.tradeSkillSession("Alchemy", {})
 		assert.has_no.errors(function() env.drawTab(CT) end)
 	end)
 
 	it("survives no session at all", function()
-		-- The tab can be opened from the main window without any profession
-		-- being cast, which is the state a first-time user lands in.
 		_G.GetTradeSkillLine = function() return nil end
 		_G.GetNumTradeSkills = function() return 0 end
 		assert.has_no.errors(function() env.drawTab(CT) end)
@@ -327,16 +302,12 @@ describe("selecting a recipe", function()
 	end)
 
 	it("shows one a reagent is missing for", function()
-		-- available = 0 with an unmet reagent: the branch that greys the Craft
-		-- button and colours the shortfall.
 		env.drawTab(CT)
 		CT:RequestSelect(171, 3)
 		assert.has_no.errors(function() CT:RefreshDetail() end)
 	end)
 
 	it("refreshes the detail panel repeatedly", function()
-		-- It re-renders on every bag change, so it runs constantly while a
-		-- player crafts.
 		env.drawTab(CT)
 		CT:RequestSelect(171, 2)
 		assert.has_no.errors(function()
@@ -354,8 +325,6 @@ describe("selecting a recipe", function()
 	end)
 end)
 
--- The reagents under a selected recipe are a LibAceGUIWidgets RowList
--- (CT._dpReagList) since v1.2.0; these read what its columns draw.
 describe("the detail panel's reagent list", function()
 	local function pick(index)
 		env.drawTab(CT)
@@ -529,17 +498,10 @@ describe("the detail panel's crafting station line", function()
 	end)
 end)
 
--- The Enchant button is LibAceGUIWidgets' overlay button (MINOR 48). Offline
--- nothing runs OnUpdate, so the panel's new rect or strata is handed to it the
--- way its own watcher would, through its public Sync.
 local function syncCraft()
 	if CT._dpCraft then CT._dpCraft:Sync() end
 end
 
--- In game 2026-09-26: closing TOGPM in combat raised ADDON_ACTION_BLOCKED
--- "Frame:Hide()" from AceGUIContainer-Frame. The secure Craft button made every
--- ancestor protected, and its ancestors were AceGUI's pooled window. It now lives
--- on the library's UIParent holder and only follows the panel.
 describe("the secure Craft button", function()
 	local realLockdown
 
@@ -550,13 +512,6 @@ describe("the secure Craft button", function()
 		ns.CraftingEngine._isCraftWindow = false
 	end)
 
-	-- The offline window is never laid out, so the panel has no rect until one
-	-- is given; in game AnchorAll gives it one. Place it, then let the watcher
-	-- notice, exactly as it would when the layout lands after RefreshDetail.
-	-- The button shows only while TOGPM's window is open on this tab, so the
-	-- window's state is set to that. Since 2026-10-18 it is Enchanting's alone
-	-- (trade skills craft from a plain button), so the session is the Craft
-	-- window; the fixture wires the Craft API to the same recipes.
 	local function selectCraftable()
 		ns.MainWindow.frame, ns.MainWindow.activeTab = {}, "crafting"
 		ns.CraftingEngine._isCraftWindow = true
@@ -572,8 +527,6 @@ describe("the secure Craft button", function()
 	end
 
 	it("is not inside the detail panel or the AceGUI window", function()
-		-- The panel (and the holder with it) is built once and cached; this
-		-- test's UIParent is a fresh one from installFrames, so build anew.
 		CT._detailPanel = nil
 		selectCraftable()
 		local btn, panel = CT._dpCraft, CT._detailPanel
@@ -582,16 +535,12 @@ describe("the secure Craft button", function()
 		for _, ancestor in ipairs(chain) do
 			assert.are_not.equal(panel, ancestor)
 		end
-		-- The library's holder; whatever UIParent it was built under (the named
-		-- button lives for the session), it is a top-level frame, not ours.
 		local holder = btn:GetParent()
 		assert.are_not.equal(panel, holder)
 		assert.is_nil(holder:GetParent() and holder:GetParent().obj)
 	end)
 
 	it("is anchored to nothing but its holder -- never to the panel", function()
-		-- Protection also carries to the frames a protected frame is anchored to
-		-- (warcraft.wiki.gg, via Peer Review 2026-09-26).
 		selectCraftable()
 		local btn = CT._dpCraft
 		assert.is_true(btn:GetNumPoints() >= 1)
@@ -623,19 +572,11 @@ describe("the secure Craft button", function()
 		syncCraft()
 		assert.is_near(panel:GetRight() - 12, btn:GetRight(), 0.01)
 		assert.is_near(panel:GetTop() - 6, btn:GetTop(), 0.01)
-		-- A trade skill's Craft button sits 34 below the panel's top and, being
-		-- the panel's child, moved with it.
 		ns.CraftingEngine._isCraftWindow = false
 		CT:RefreshDetail()
 		assert.is_near(panel:GetTop() - 34, CT._dpCraftPlain:GetTop(), 0.01)
 	end)
 
-	-- Discord 2026-09-29: the Enchant button sat dimmed under the panel and took
-	-- no clicks. The window is Toplevel, so a click Raises it above the button,
-	-- which is not its descendant; the watcher only followed the panel's rect.
-	-- Discord 2026-10-30: still dim on every enchant. Re-lifting the button over
-	-- each Raise made the two climb levels together; a strata above cannot be
-	-- reached by a Raise at any level, and the button's level no longer chases.
 	it("draws in the strata above the panel, whatever the panel's level", function()
 		selectCraftable()
 		local btn, panel = CT._dpCraft, CT._detailPanel
@@ -670,7 +611,6 @@ describe("the secure Craft button", function()
 		assert.is_false(CT._dpCraft:IsShown())
 	end)
 
-	-- In game 2026-10-18: the button stayed on screen after the window closed.
 	it("hides when TOGPM's window closes, whatever the panel reports", function()
 		selectCraftable()
 		assert.is_true(CT._dpCraft:IsShown())
@@ -679,8 +619,6 @@ describe("the secure Craft button", function()
 		assert.is_false(CT._dpCraft:IsShown())
 	end)
 
-	-- LibAceGUIWidgets 48ef6be4 follow-up: the button's width and offsets follow
-	-- the library's size scale, so the reagent list must make room for it.
 	it("leaves the reagent list clear of the button at a larger size scale", function()
 		local W = ns.W
 		local saved = W:GetScale()
@@ -697,9 +635,6 @@ describe("the secure Craft button", function()
 		assert(ok, err)
 	end)
 
-	-- LibAceGUIWidgets 48ef6be4 follow-up: the library detaches the button when
-	-- the widget around the panel is released (a tab switch). The panel lives
-	-- for the session, so the next draw must hand it back.
 	it("comes back on the next draw after the library let it go", function()
 		selectCraftable()
 		local btn = CT._dpCraft
@@ -717,9 +652,6 @@ describe("the secure Craft button", function()
 		assert.is_false(CT._dpCraft:IsShown())
 	end)
 
-	-- In game 2026-10-18: the button drew behind the window. The panel is first
-	-- shown while its host is still under UIParent, then moved into the window's
-	-- strata; a move that kept the level never re-placed the button.
 	it("follows the panel into a new strata at the same level", function()
 		selectCraftable()
 		local panel, btn = CT._detailPanel, CT._dpCraft
@@ -735,9 +667,6 @@ describe("the secure Craft button", function()
 		assert.equal("TOOLTIP", btn:GetFrameStrata())
 	end)
 
-	-- Peer Review, thread 435f7185, re-answered 2026-10-30: a Raise of the window
-	-- must not leave the button under it -- and must not lift the button either,
-	-- which is what made the two climb together.
 	it("does not chase the window's level when the window is raised", function()
 		selectCraftable()
 		local win = _G.CreateFrame("Frame", nil, _G.UIParent)
@@ -753,9 +682,6 @@ describe("the secure Craft button", function()
 		assert.equal("TOOLTIP", btn:GetFrameStrata())
 	end)
 
-	-- Peer Review F2, thread 98ed0622: it only ever casts its macro, so it has
-	-- no insecure PreClick crafting beside it, and takes the left button both
-	-- ways for the ActionButtonUseKeyDown gate.
 	it("casts the enchant's macro with no PreClick of its own", function()
 		selectCraftable()
 		local btn = CT._dpCraft
@@ -770,13 +696,10 @@ describe("the secure Craft button", function()
 		CT._detailPanel:Hide()
 		CT._selIndex = nil
 		CT:RefreshDetail()
-		assert.is_true(CT._dpCraft:IsShown())   -- untouched; the state driver owns combat
+		assert.is_true(CT._dpCraft:IsShown())
 	end)
 end)
 
--- In game 2026-10-18 the secure button showed greyed and took no clicks for a
--- trade skill while reporting itself enabled and topmost. Trade skills now craft
--- from a plain button in the panel, built like Craft Max (which worked).
 describe("the trade-skill Craft button", function()
 	after_each(function()
 		ns.MainWindow.frame, ns.MainWindow.activeTab = nil, nil
@@ -803,7 +726,7 @@ describe("the trade-skill Craft button", function()
 	it("shows for a trade skill and the secure button does not", function()
 		select(2)
 		assert.is_true(CT._dpCraftPlain:IsShown())
-		assert.is_truthy(CT._dpCraft)   -- built, so the next line is not passing on nil
+		assert.is_truthy(CT._dpCraft)
 		assert.is_false(CT._dpCraft:IsShown())
 	end)
 
@@ -836,9 +759,6 @@ describe("the trade-skill Craft button", function()
 		assert.is_true(CT._dpCraft:IsShown())
 	end)
 
-	-- Peer Review N1, thread 98ed0622: an enchant with no name cannot be /cast,
-	-- and showed no button at all. The plain button takes it, labelled Enchant
-	-- and at the top of the column; Engine:Craft opens Blizzard's Craft window.
 	it("takes an enchant with no name to cast, instead of showing nothing", function()
 		local Engine = ns.CraftingEngine
 		local realList, realCraft = Engine.GetRecipeList, Engine.Craft
@@ -882,12 +802,7 @@ describe("the trade-skill Craft button", function()
 	end)
 end)
 
--- Peer Review N3, thread 98ed0622: the secure holder hides for all of combat,
--- so the plain Craft and Craft Max buttons must not craft then either.
 describe("the plain craft buttons in combat", function()
-	-- Everything an example here stubs is put back in one place, so an
-	-- assertion that fails mid-example cannot leak a stub into later files
-	-- (Peer Review F2, thread f96e17a7).
 	local realLockdown, realCan, realCraftWindow, realCraft
 	before_each(function()
 		realLockdown = _G.InCombatLockdown
@@ -899,9 +814,6 @@ describe("the plain craft buttons in combat", function()
 		_G.InCombatLockdown = realLockdown
 		ns.CraftQueue.CanCraftNext = realCan
 		ns.CraftingEngine._isCraftWindow = realCraftWindow
-		-- An example that rebuilds the Enchant button leaves a second one on
-		-- the holder; hide it and give later examples the original back
-		-- (Peer Review F1, thread f96e17a7).
 		if CT._dpCraft and CT._dpCraft ~= realCraft then CT._dpCraft:Hide() end
 		CT._dpCraft = realCraft
 		ns.MainWindow.frame, ns.MainWindow.activeTab = nil, nil
@@ -914,8 +826,6 @@ describe("the plain craft buttons in combat", function()
 		CT:RefreshDetail()
 	end
 
-	-- The regen frame is made at load, before each test's installFrames, so the
-	-- event is delivered by calling its script, as the watcher's specs do.
 	local function fire(event)
 		CT._regenFrame:GetScript("OnEvent")(CT._regenFrame, event)
 	end
@@ -954,8 +864,6 @@ describe("the plain craft buttons in combat", function()
 		assert.is_false(CT._dpCraftMax:IsEnabled())
 	end)
 
-	-- Peer Review NEW-1, thread 98ed0622: the queue's Craft Next and Craft All
-	-- reach the same Engine:Craft, so they follow the same rule.
 	it("include the queue's Craft Next and Craft All", function()
 		ns.CraftQueue.CanCraftNext = function() return true end
 		selectCraftable()
@@ -976,8 +884,6 @@ describe("the plain craft buttons in combat", function()
 		assert.is_true(CT._craftAllBtn:IsEnabled())
 	end)
 
-	-- Thread fc36c079: between batches of a Craft All run the button says
-	-- Continue with what is left, and goes back to Craft All when the run ends.
 	it("Craft All reads Continue between batches of a run", function()
 		ns.CraftQueue.CanCraftNext = function() return true end
 		local L = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
@@ -1005,9 +911,6 @@ describe("the plain craft buttons in combat", function()
 		assert.is_false(CT._craftAllBtn:IsEnabled())
 	end)
 
-	-- Peer Review F1, thread 0b7ff9c0, pinning the guard from thread 578fcb89: a selection gone by the time combat ends
-	-- sends the regen handler through RefreshDetail's no-selection branch, which
-	-- skipped the handler's own sync and left the queue buttons greyed.
 	it("bring the queue buttons back after combat when the selection is gone", function()
 		ns.CraftQueue.CanCraftNext = function() return true end
 		local ok, err = pcall(function()
@@ -1025,9 +928,6 @@ describe("the plain craft buttons in combat", function()
 		assert(ok, err)
 	end)
 
-	-- Peer Review NEW-2, thread 98ed0622: in combat RefreshDetail moves the
-	-- selection but cannot touch the secure button, so leaving combat must give
-	-- the Enchant button the new enchant's /cast and enabled state.
 	it("give the Enchant button the enchant picked mid-combat once combat ends", function()
 		ns.CraftingEngine._isCraftWindow = true
 		selectCraftable()
@@ -1042,11 +942,6 @@ describe("the plain craft buttons in combat", function()
 		assert.is_false(CT._dpCraft:IsEnabled())
 	end)
 
-	-- The library's factory returns nil when first asked in combat and builds
-	-- the button after combat, calling onCreate (its documented contract). A
-	-- named button is built once per session, so that path is driven here by
-	-- standing in for the factory exactly as documented: TOGPM asks once, not
-	-- per redraw, and onCreate attaches the button and gives it the /cast.
 	it("build the Enchant button after a panel drawn in combat", function()
 		local W = ns.W
 		local real = W.CreateSecureOverlayButton
@@ -1066,8 +961,6 @@ describe("the plain craft buttons in combat", function()
 			assert.is_true(CT._dpCraftPending)
 			W.CreateSecureOverlayButton = real
 			pendingOpts.onCreate()
-			-- Built at all proves the pending flag cleared: EnsureCraftButton
-			-- returns nothing while it is set.
 			assert.is_truthy(CT._dpCraft)
 			assert.equal("/cast Healing Potion", CT._dpCraft:GetAttribute("macrotext"))
 		end)
@@ -1076,8 +969,6 @@ describe("the plain craft buttons in combat", function()
 		assert(ok, err)
 	end)
 
-	-- A LibAceGUIWidgets older than MINOR 48 has no overlay button: enchants
-	-- craft from the plain button, which opens Blizzard's Craft window.
 	it("fall back to the plain button without the library's overlay button", function()
 		local W = ns.W
 		local real = W.CreateSecureOverlayButton
@@ -1103,8 +994,6 @@ describe("the queue panel", function()
 
 	it("renders a queue with entries in it", function()
 		env.drawTab(CT)
-		-- Peer Review F5, thread 0b7ff9c0: this used to pass Add a table inside a
-		-- pcall, so the queue stayed empty and the example drew nothing.
 		ns.CraftQueue:Clear()
 		ns.CraftQueue:Add(171, 2, 3)
 		CT:RefreshQueue()
@@ -1118,8 +1007,6 @@ describe("the queue panel", function()
 	end)
 
 	it("reacts to the session changing", function()
-		-- Switching profession mid-session: the path that used to leave the
-		-- previous profession's rows on screen.
 		env.drawTab(CT)
 		assert.has_no.errors(function() CT:OnSessionChanged() end)
 	end)

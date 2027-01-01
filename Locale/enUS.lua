@@ -1,26 +1,12 @@
--- Ultimate Profession Master — English (enUS) locale
--- This is the authoritative locale and serves as the fallback for all other
--- locales. Add a new file under Locale/ for each additional language, using
--- the same keys. Missing keys fall back to the enUS string automatically via
--- AceLocale's silent-fill feature.
---
--- Uses addon.NewLocale (defined in Locale/_init.lua, which loads first) so
--- writes flow to BOTH AceLocale (auto-detect path) AND addon.Locales.enUS
--- (UI-language-override path).
-
 local _, addon = ...
-local L = addon.NewLocale("enUS", true)   -- true = default fallback for missing keys
+local L = addon.NewLocale("enUS", true)
 
--- ---------------------------------------------------------------------------
--- Main window
--- ---------------------------------------------------------------------------
 L["WindowTitle"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r"
 L["SyncLogTitle"]       = "Ultimate Profession Master \226\128\148 Sync Log"
 L["SyncLogPause"]       = "Pause"
 L["SyncLogResume"]      = "Resume"
 L["SyncLogPausedNote"]  = "  |cffffcc00(paused \226\128\148 %d buffered)|r"
 
--- Tab labels
 L["TabProfessions"]     = "Professions"
 L["TabCooldowns"]       = "Cooldowns"
 L["TabReagents"]        = "Reagents"
@@ -33,9 +19,6 @@ L["ProfitSubtabHistory"] = "Historical Profit"
 L["ProfitCraftTabHidden"]    = "Enable the Crafting tab (Settings) to open recipes there."
 L["ProfitCraftNotKnownHere"] = "Your current character doesn't know that recipe — switch to a character that does."
 
--- ---------------------------------------------------------------------------
--- Crafting tab
--- ---------------------------------------------------------------------------
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"
 L["CraftHaveMaterials"]   = "Have Materials"
@@ -95,9 +78,6 @@ L["CraftDecrease"]        = "Decrease quantity"
 L["CraftButtonDesc"]      = "Craft the selected recipe now."
 L["CraftQueueDesc"]       = "Add the selected recipe to the queue."
 
--- ---------------------------------------------------------------------------
--- Browser tab
--- ---------------------------------------------------------------------------
 L["SearchPlaceholder"]  = "Search recipes\226\128\166"
 L["ViewGuild"]          = "Guild"
 L["ViewMine"]           = "My Characters"
@@ -118,13 +98,11 @@ L["BrowserShowAllRecipesDesc"] = "Include every recipe in the shipped database, 
 L["ViewMissing"]               = "Show Missing"
 L["ViewMissingRequiresShowAll"] = "Requires 'Show all recipes' to be enabled."
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]      = "Skill tier"
 L["BrowserSkillTierTip"]   = "Skill Tier Filter"
 L["BrowserSkillTierDesc"]  = "Show only recipes in the ticked skill tiers. Untick lower tiers to hide their recipes from the list. Tick multiple tiers; the menu stays open. Use Select All / Clear All at the bottom. Recipes with no known skill level always stay visible."
 L["FilterSelectAll"]       = "Select All"
 L["FilterClearAll"]        = "Clear All"
--- Trainer-rank names for the skill-tier bands (numeric range appended in code).
 L["TierApprentice"]        = "Apprentice"
 L["TierJourneyman"]        = "Journeyman"
 L["TierExpert"]            = "Expert"
@@ -134,7 +112,6 @@ L["TierGrandMaster"]       = "Grand Master"
 L["TierIllustrious"]       = "Illustrious"
 L["TierZenMaster"]         = "Zen Master"
 
--- Guild tab
 L["GuildTabChars"]          = "%d characters tracked"
 L["GuildColProfession"]     = "Profession"
 L["GuildColProfessionDesc"] = "Each profession and how many guild characters have it. Expand a profession to see every specialization (shown even at zero), then expand a specialization to list its characters."
@@ -150,7 +127,6 @@ L["GuildMinSkill"]          = "Min skill"
 L["GuildMaxSkill"]          = "Max skill"
 L["GuildSkillTip"]          = "Show only characters whose crafting skill in each profession is within this range. Type a skill or use - and +; the full range (1 to %d) shows everyone. Characters with no recorded skill above 0 in a profession are hidden from it while the range is narrowed."
 L["GuildNoMatches"]         = "No characters match the filter."
--- Guild tab help ("i" tooltip)
 L["GuildHelpTitle"]         = "Guild Professions"
 L["GuildHelpIntro"]         = "A headcount of the guild's crafting capacity: how many characters have each profession, broken down by specialization."
 L["GuildHelpExpand"]        = "Click a profession to expand its specializations, then click a specialization to list the characters in it (online first, offline greyed). Professions without specializations expand straight to the character list."
@@ -158,14 +134,10 @@ L["GuildHelpFilter"]        = "Use the strip at the top to narrow the list: the 
 L["GuildHelpSpecs"]         = "Every specialization is listed even at zero, so you can spot coverage gaps at a glance. A character's spec comes from their learned specialization, or is inferred from the spec-only recipes they are known to craft."
 L["GuildHelpCoverage"]      = "Counts include everyone the addon knows: synced profession skills plus every character seen crafting the profession's recipes \226\128\148 not only players running the addon."
 
--- Recipe detail popup
 L["PopupCrafters"]       = "Known by"
 L["PopupOnList"]         = "On shopping list"
 L["PopupNotOnList"]      = "Not on shopping list"
 
--- ---------------------------------------------------------------------------
--- Cooldowns tab
--- ---------------------------------------------------------------------------
 L["ReadyOnly"]              = "Ready Only"
 L["ShowAll"]                = "All"
 L["ReadyOnlyTooltip"]       = "Toggle: show only cooldowns that are Ready, or show every cooldown."
@@ -176,8 +148,6 @@ L["FilterProfessionDesc"]   = "Filter the cooldown list to a single profession (
 L["FilterCooldownDesc"]     = "Within the selected profession, filter to a single shared-timer cooldown (e.g. Transmute, Mooncloth)."
 L["FilterViewDesc"]         = "Switch between every guild member's cooldowns and just your own characters."
 L["AllCooldowns"]           = "All Cooldowns"
--- Cooldown filter entry labels (one per shared-timer entry in
--- COOLDOWN_BY_PROFESSION). Display names shown in the cooldown dropdown.
 L["FilterTransmute"]            = "Transmute"
 L["FilterAlchResearch"]         = "Alchemy Research"
 L["FilterMooncloth"]            = "Mooncloth"
@@ -212,15 +182,9 @@ L["MailBtnTooltipDesc"]     = "Open a mailbox, then click to attach reagents and
 L["BankBtn"]                = "[Bank]"
 L["CloseBtn"]               = "Close"
 
--- Profession-spec bonus-output indicator (small icon left of crafter name).
--- The header line on the indicator's tooltip is the spec's name, pulled
--- automatically from GetSpellInfo and localized by the WoW client.
 L["SpecBonusGuaranteedDouble"]  = "Guaranteed 2x output"
 L["SpecBonusProcChance"]        = "Chance to proc extra output"
 
--- ---------------------------------------------------------------------------
--- Shopping list tab
--- ---------------------------------------------------------------------------
 L["SectionShoppingList"]    = "Shopping List"
 L["SectionMissingReagents"] = "Missing Reagents"
 L["SectionReagentWatch"]    = "Reagent Watch"
@@ -236,9 +200,6 @@ L["ColNeed"]                = "Need"
 L["ColShort"]               = "Short"
 L["ColItem"]                = "Item"
 
--- ---------------------------------------------------------------------------
--- Missing Recipes tab
--- ---------------------------------------------------------------------------
 L["MissingCharacterLabel"]      = "|c" .. (addon.BrandColor or "ffFF8000") .. "Character|r"
 L["MissingProfessionLabel"]     = "|c" .. (addon.BrandColor or "ffFF8000") .. "Profession|r"
 L["MissingSearchLabel"]         = "|c" .. (addon.BrandColor or "ffFF8000") .. "Search recipes\226\128\166|r"
@@ -265,8 +226,6 @@ L["MissingAddToWatchTooltip"]   = "Watch this recipe scroll"
 L["MissingAddToWatchDesc"]      = "Add the recipe scroll to your Reagent Watch list so you'll see it the moment it lands in your bags."
 L["MissingRemoveFromWatch"]     = "\226\156\147"
 L["MissingRemoveFromWatchTooltip"] = "Already on Reagent Watch \226\128\148 click to stop watching"
--- Format intentionally "%d %s" so the inflected adjective travels with the
--- singular/plural noun phrase (German adjective endings differ; English doesn't).
 L["MissingCountFormat"]         = "%d %s"
 L["MissingCountSingular"]       = "Missing Recipe"
 L["MissingCountPlural"]         = "Missing Recipes"
@@ -308,54 +267,16 @@ L["MissingSrcTrainer"]          = "Trainer"
 L["MissingSrcOther"]            = "Other"
 L["MissingSrcUnknown"]          = "Unknown"
 
--- Recipe-detail tooltip block (ItemLink.AppendRecipeDetails). Headings only —
--- the source labels themselves are the MissingSrc* strings above, shared so a
--- translator writes "Trainer" once.
 L["TooltipDifficulty"]          = "Difficulty"
 L["TooltipSources"]             = "Sources"
--- Marks a value ProfessionDB borrowed from another game version (WoW Forever
--- shows Vanilla's trainer skill and sources until its own are known):
--- "Requires Tailoring (85, unconfirmed)", "Sources (unconfirmed)".
 L["Unconfirmed"]                = "unconfirmed"
--- Tooltip line on a recipe row marked "(unconfirmed)" because the only list that
--- says it was never in the game is another version's (WoW Forever borrows
--- Vanilla's), so it is shown, but it may not be obtainable here.
 L["UnconfirmedRecipe"]          = "Unconfirmed: this recipe may not exist in this version of the game."
--- Trailing colon is deliberate: RecipeMaster puts one on this heading and not on
--- the other two, and the block is meant to read the same whichever addon drew it.
 L["TooltipUnlearned"]           = "Unlearned:"
 L["TooltipSkill"]               = "Skill %d"
---- What a vendor PAYS YOU for the recipe scroll — GetItemInfo's `sellPrice`.
---- Worded to match TradeSkillMaster's line exactly, because this exists to give
---- players without TSM the same number in the same words. NOT the cost to buy
---- it, which is roughly 4x larger and answered by Modules/Price.lua tier 2c.
 L["TooltipVendorPrice"]         = "Vendor Sell Price"
 
---- The vendor block on EVERY item tooltip, not just recipes.
----
---- TWO INDEPENDENT HEADINGS, not one heading with two sub-rows. Each is a fact
---- in its own right and either can be absent — a drop has a sell price and no
---- buy price, a vendor-only item may have both — so they read as siblings of
---- Difficulty and Sources rather than as a nested pair:
----
----     Vendor Buy Price
----       1g 20s
----     Vendor Sell Price
----       40s
----
---- `TooltipVendorPrice` above is REUSED as the sell heading rather than
---- duplicated. It is already worded to match TradeSkillMaster's line verbatim,
---- which is the whole point of that string, and having two translations of
---- "Vendor Sell Price" would be the same fact maintained twice.
 L["TooltipVendorBuyPrice"]      = "Vendor Buy Price"
 
--- `SettingsTooltipMaxWidth` / `…Desc` were added here for a width slider that
--- was removed the same evening: the cap is not a preference, it is the width WoW
--- itself gave the tooltip, measured per item. Both strings are deleted rather
--- than left in place — an unused locale string is work for every translator and
--- a false signal to the next reader that a setting exists. Audit finding 12.
-
--- Settings: global item tooltip lines
 L["SettingsTooltipHeader"]          = "Item tooltip"
 L["SettingsTooltipShowCrafters"]    = "Show guild crafters on item tooltips"
 L["SettingsTooltipShowCraftersDesc"]= "Append a [UPM] line listing every guildmate who can craft the item you're hovering. Online crafters in white, offline in grey. Bind-on-Pickup items are skipped (can't be traded anyway)."
@@ -369,9 +290,6 @@ L["SettingsTooltipRecipeDetailsDesc"]   = "Add a block showing the recipe's skil
 L["SettingsTooltipRecipeDetailsAuto"]   = "Automatic — skip it when RecipeMaster is loaded"
 L["SettingsTooltipRecipeDetailsAlways"] = "Always — even alongside RecipeMaster"
 L["SettingsTooltipRecipeDetailsNever"]  = "Never"
--- One toggle per line the tooltip can carry, so a player can keep the parts they
--- read and drop the rest. The recipe-details select above still decides WHETHER
--- the recipe block may appear (RecipeMaster coexistence); these pick its parts.
 L["SettingsTooltipDifficulty"]          = "Show recipe difficulty in tooltips"
 L["SettingsTooltipDifficultyDesc"]      = "The skill levels at which the recipe is orange, yellow, green and grey. Applies to item tooltips and to this addon's own windows."
 L["SettingsTooltipSources"]             = "Show recipe sources in tooltips"
@@ -383,7 +301,6 @@ L["SettingsTooltipVendorBuyDesc"]       = "What a vendor charges for the item. S
 L["SettingsTooltipVendorSell"]          = "Show vendor sell price on item tooltips"
 L["SettingsTooltipVendorSellDesc"]      = "What a vendor pays you for the item. Hidden automatically when the game already shows its own sell price on the tooltip."
 
--- Settings: TBC Anniversary phase filter
 L["SettingsTBCPhaseHeader"]     = "TBC Anniversary phase"
 L["SettingsTBCPhase"]           = "Current content phase"
 L["SettingsTBCPhaseDesc"]       = "Hide Missing Recipes that come from later phases than the one Anniversary is currently in. Bump this each time Blizzard advances the phase. (Recipes you can already access on the live phase stay visible.)"
@@ -392,9 +309,6 @@ L["SettingsTBCPhase2"]          = "Phase 2 — Serpentshrine Cavern / Tempest Ke
 L["SettingsTBCPhase3"]          = "Phase 3 — Black Temple / Mount Hyjal"
 L["SettingsTBCPhase4"]          = "Phase 4 — Sunwell / Magisters' Terrace"
 
--- ---------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------
 L["SettingsDisplayHeader"]  = "Display"
 L["SettingsMinimapBtn"]          = "Show minimap button"
 L["SettingsMinimapBtnDesc"]      = "Show or hide the minimap launcher button."
@@ -473,33 +387,22 @@ L["SettingsCrossGuildPullDesc"] = "Enter the name of an online member of an alli
 L["SettingsCrossGuildSyncNow"]     = "Sync allied-guild list to my guild now"
 L["SettingsCrossGuildSyncNowDesc"] = "Send your allied-guild list and the allied rosters you hold to your guild immediately so other members pick them up. Both also propagate automatically — when the list changes, and every few minutes."
 
--- ---------------------------------------------------------------------------
--- Sync log
--- ---------------------------------------------------------------------------
 L["SyncLogModuleMissing"]   = "|cffaaaaaa(SyncLog module not loaded)|r"
 L["SyncLogNoEntries"]       = "|cffaaaaaa(no sync events recorded yet)|r"
 
--- ---------------------------------------------------------------------------
--- Minimap
--- ---------------------------------------------------------------------------
 L["MinimapHidden"]          = "Minimap button hidden. Use |cffFF8000/upm minimap|r to restore."
+L["LegacyImported"]         = "Your settings and guild data from before the folder rename were brought across."
+L["LegacyLoadFailed"]       = "Your settings from before the folder rename could not be loaded (%s). "
+    .. "Make sure \"Ultimate Profession Master (old settings)\" is enabled in the AddOns list, then log out and back in."
 
--- ---------------------------------------------------------------------------
--- Tooltip
--- ---------------------------------------------------------------------------
 L["CraftedBy"]              = "Crafted by:"
 
--- ---------------------------------------------------------------------------
--- Alerts
--- ---------------------------------------------------------------------------
 L["AlertReadyFormat"]       = "|cff00ff00Ready to craft:|r %s \195\151 %d  (%s \195\151 %d in bags)"
 L["AlertReadyAllFormat"]    = "|cff00ff00Ready to craft:|r %s \195\151 %d  (all %d reagents in bags)"
 
--- Shopping list crafter alert
 L["ShoppingAlertEnable"]               = "Enable crafter alert for this recipe"
 L["ShoppingAlertDisable"]              = "Disable crafter alert for this recipe"
 
--- Shopping list sharing (import / export)
 L["ShoppingShareButton"]               = "Share List"
 L["ShoppingShareTitle"]                = "Share Shopping List"
 L["ShoppingShareTipBody"]              = "Copy your shopping list to another account or a friend, or paste theirs in. Importing adds to your list and never replaces it."
@@ -514,7 +417,6 @@ L["ShoppingShareSkipped"]              = "%d skipped: not on this game version."
 L["ShoppingWantedBy"]                  = "for %s"
 L["ShoppingWantedByTip"]               = "Wanted by:"
 
--- Missing Recipes sharing (import / export between accounts)
 L["MissingShareTitle"]                 = "Share Missing Recipes"
 L["MissingShareTipBody"]               = "Copy every character's missing recipe scrolls to another account, or paste another account's in. Their characters then appear in the Character list, and \"All characters\" shows every scroll anyone needs."
 L["MissingShareHelp"]                  = "To share: copy the text below (Ctrl+A, then Ctrl+C) and paste it on your other account.\nTo import: paste a shared list over it and press Import. Each character in it appears in the Character list; importing a character again replaces what was shared for them before."
@@ -529,12 +431,10 @@ L["MissingForgetDesc"]                 = "Remove this shared character from the 
 L["AlertCrafterOnline"]                = "|cffFFD700[UPM]|r %s is online — can craft: %s"
 L["AlertCrafterOnlineAlt"]             = "|cffFFD700[UPM]|r %s is online (alt of %s) — can craft: %s"
 
--- Cooldown-ready alert (own characters only; toggled per row in the Cooldowns tab)
 L["CooldownAlertEnable"]               = "Enable ready alert for this cooldown"
 L["CooldownAlertDisable"]              = "Disable ready alert for this cooldown"
 L["AlertCooldownReady"]                = "|cff00ffff[UPM]|r Cooldown ready: %s — %s"
 
--- Settings
 L["SettingsAlertsHeader"]              = "Crafter Alerts"
 L["SettingsCrafterAlert"]              = "Enable crafter alerts"
 L["SettingsCrafterAlertDesc"]          = "Play a sound and flash the screen when a guild member who can craft an alerted shopping list item comes online."
@@ -559,9 +459,6 @@ L["SettingsAHHeader"]                      = "Auction House"
 L["SettingsAHPriceSources"]                = "Price sources & AH scan (ItemDB)..."
 L["SettingsAHPriceSourcesDesc"]            = "Which price sources are used (Auctionator, Auctioneer, TradeSkillMaster, ItemDB's own Auction House scan), their order, auto-scan and the scan delay are set once in ItemDB, for every TOG addon. Opens ItemDB's price window (also /itemdb)."
 
--- ---------------------------------------------------------------------------
--- Tooltips & button hover-text (column headers, action buttons)
--- ---------------------------------------------------------------------------
 L["TooltipRecipeTitle"]          = "Recipe"
 L["TooltipRecipeDesc"]           = "The name of the craftable item or spell."
 L["TooltipCraftersTitle"]        = "Crafters"
@@ -603,9 +500,6 @@ L["TooltipClickTransmutes"]      = "Click to see transmutes"
 L["TooltipClickDetailsFormat"]   = "Click to see %s"
 L["TooltipClickDetailsFallback"] = "details"
 
--- ---------------------------------------------------------------------------
--- Mail composer (Cooldowns tab supply-mail flow)
--- ---------------------------------------------------------------------------
 L["MailSubjectFormat"]      = "Cooldown supply: %s"
 L["MailBodyFormat"]         = "Hi %s! Please use these materials to make %s. Please send me the %s when you have time to craft it. Thanks!"
 L["MailMsgNeedEmptySlots"]  = "Need %d free bag slot(s) to split into \226\128\148 make room, then click Mail again."
@@ -633,18 +527,11 @@ L["SentAgoMinutes"]          = "%dm ago"
 L["SentAgoHours"]            = "%dh ago"
 L["SentAgoDays"]             = "%dd ago"
 
--- ---------------------------------------------------------------------------
--- Minimap button tooltip (LDB)
--- ---------------------------------------------------------------------------
 L["MinimapTooltipLeftClick"]   = "|cffffd100Left-click|r to toggle profession browser"
 L["MinimapTooltipRightClick"]  = "|cffffd100Right-click|r to toggle reagents"
 L["MinimapTooltipShiftLeft"]   = "|cffffd100Shift+Left|r to open settings"
 L["MinimapButtonShown"]        = "Minimap button shown."
 
--- ---------------------------------------------------------------------------
--- Slash command help (/upm help)
--- Command names (/upm, reagents, sync, etc.) are NOT translated.
--- ---------------------------------------------------------------------------
 L["SlashHelpHeader"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r \226\128\148 commands:"
 L["SlashHelpOpen"]          = "open profession browser"
 L["SlashHelpReagents"]      = "open missing reagents"
@@ -661,18 +548,12 @@ L["AHScannerOpenAH"]        = "Open the auction house to search."
 L["AHOpenFirst"]            = "Open the auction house first."
 L["AHNoItemsToScan"]        = "No items to scan in the current view."
 
--- ---------------------------------------------------------------------------
--- Bank request dialog (Compat.lua)
--- ---------------------------------------------------------------------------
 L["BankDialogTitle"]        = "Request from Guild Bank"
 L["BankDialogBanker"]       = "Banker:"
 L["BankDialogQty"]          = "Qty:"
 L["BankDialogSend"]         = "Send Request"
 L["BankDialogCancel"]       = "Cancel"
 
--- ---------------------------------------------------------------------------
--- Purge confirmations & misc slash output
--- ---------------------------------------------------------------------------
 L["MsgGuildDataPurged"]      = "All guild data purged."
 L["MsgOwnDataPurged"]        = "Your character data purged."
 L["SlashForceBroadcastSent"] = "Force broadcast sent."
@@ -680,9 +561,6 @@ L["SlashDebugEnabled"]       = "|cff00ff00enabled|r"
 L["SlashDebugDisabled"]      = "|cffff4444disabled|r"
 L["SlashDebugToggleFormat"]  = "Debug output %s"
 
--- ---------------------------------------------------------------------------
--- Profession display names (feeds addon.PROF_NAMES in TOGProfessionMaster.lua)
--- ---------------------------------------------------------------------------
 L["ProfAlchemy"]        = "Alchemy"
 L["ProfBlacksmithing"]  = "Blacksmithing"
 L["ProfCooking"]        = "Cooking"

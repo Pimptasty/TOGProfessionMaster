@@ -1,17 +1,3 @@
--- addon.RecipeGate — the single client-validity gate for recipe lists.
---
--- This file exists because the rule it covers was written out TWICE, in
--- GUI/BrowserTab.lua and GUI/MissingRecipesTab.lua, and each copy grew a gate
--- the other lacked. Specs existed for both tabs and both passed: every gate had
--- a test somewhere, and nothing tested that the two tabs AGREED. So the last
--- describe block here is the important one — it asserts the rule has exactly
--- one implementation, which is the only property that cannot drift.
---
--- Shipped consequence of the drift: Netherweave Bandage (27032) and Heavy
--- Netherweave Bandage (27033) are TBC First Aid recipes whose spells AND items
--- both resolve on a 1.15 Era client, so they survive every generic gate. Only
--- the explicit blacklist stops them, and Missing Recipes never had it.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -22,8 +8,6 @@ local ALCHEMY  = 171
 local FIRSTAID = 129
 local COOKING  = 185
 
--- Saved so a flavour flag set by one example cannot leak into a later spec
--- FILE — the whole suite shares one Lua state and one `ns`.
 local savedFlags, savedGetItemInfoInstant
 
 setup(function()
@@ -31,8 +15,6 @@ setup(function()
 	env.loadModule("Data/CooldownIds.lua")
 	env.loadModule("Modules/HashManager.lua")
 	env.loadModule("Scanner.lua")
-	-- SharedWidgets before the tab, mirroring the TOC — MissingRecipesTab reads
-	-- addon.ItemLink at file scope.
 	env.loadModule("GUI/SharedWidgets.lua")
 	MR = env.loadModule("GUI/MissingRecipesTab.lua").MissingRecipesTab
 end)
@@ -43,8 +25,6 @@ before_each(function()
 		isVanilla = ns.isVanilla, isTBC = ns.isTBC, isWrath = ns.isWrath,
 		isCata = ns.isCata, isMoP = ns.isMoP,
 	}
-	-- Saved from the NAMESPACED spelling, because that is the one
-	-- addon.Item.GetInfoInstant actually resolves. See env.itemAPI.
 	savedGetItemInfoInstant = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
 	ns.isVanilla, ns.isTBC, ns.isWrath, ns.isCata, ns.isMoP = true, false, false, false, false
 end)
@@ -54,7 +34,6 @@ after_each(function()
 	env.itemAPI("GetItemInfoInstant", savedGetItemInfoInstant)
 end)
 
---- Verdict + reason for a recipe, on whatever client the example has set up.
 local function gate(profId, id, meta)
 	return ns.RecipeGate:IsValidOnClient(profId, id, meta)
 end
@@ -85,11 +64,6 @@ describe("RecipeGate:Client", function()
 	end)
 end)
 
--- WoW Forever reports Interface 16001, so addon.isVanilla is true there -- and
--- the gate treated it as Classic Era. The SoD id floor then hid every recipe
--- Forever added: operator, 2026-11-17, Brawler's Leather Gloves (1255130,
--- ProfessionDB Data/Forever/_core/Leatherworking.lua) shown in the Crafting
--- tab but missing from the Professions tab.
 describe("RecipeGate:IsValidOnClient — WoW Forever", function()
 	local savedIsForever
 	before_each(function()
@@ -98,7 +72,6 @@ describe("RecipeGate:IsValidOnClient — WoW Forever", function()
 	end)
 	after_each(function() ns.IsForeverClient = savedIsForever end)
 
-	-- The exact row ProfessionDB ships for it.
 	local BRAWLERS = { craftedItemId = 252494, itemId = 252777, requiredSkill = 75,
 	                   reagents = { [1210] = 2, [2318] = 12, [2321] = 1, [4231] = 3, [249427] = 2 } }
 
@@ -109,8 +82,6 @@ describe("RecipeGate:IsValidOnClient — WoW Forever", function()
 	end)
 
 	it("applies none of the 1.15 Era table heuristics (no-spell, untagged high id)", function()
-		-- Forever's data comes from its own DBC, so a spell the resolver cannot
-		-- see yet is not evidence the recipe is from another expansion.
 		local ok, why = gate(165, 1255130, BRAWLERS)
 		assert.is_true(ok, why)
 	end)
@@ -163,22 +134,11 @@ describe("RecipeGate:IsValidOnClient — Classic Era", function()
 	end)
 
 	it("KEEPS a recipe whose requiredSkill is above the client's cap", function()
-		-- This spec asserted the opposite and was wrong, which is how "flask of
-		-- blinding light is not showing up on tbc" shipped. A skill number
-		-- higher than the expansion's cap means the DATA is wrong or the recipe
-		-- is out of reach for now; it never means the recipe does not exist on
-		-- this client. Measured: the old rule hid all twelve of TBC's high-end
-		-- Alchemy recipes, every flask included, and on Era it hid Gurubashi
-		-- Mojo Madness (24266, skill 315 against a 300 cap) -- a Zul'Gurub
-		-- recipe a Vanilla player can genuinely learn.
 		env.spellsExist(2330)
 		assert.is_true(gate(ALCHEMY, 2330, { name = "Above the cap", requiredSkill = 375 }))
 	end)
 
 	it("keeps the real TBC flask that was reported missing", function()
-		-- The exact recipe from the report, with the exact numbers ProfessionDB
-		-- ships for it: Flask of Blinding Light, requiredSkill 390, on a TBC
-		-- client whose cap is 375.
 		ns.isVanilla, ns.isTBC = false, true
 		env.spellsExist(28590)
 		assert.is_true(gate(ALCHEMY, 28590, {
@@ -193,8 +153,6 @@ describe("RecipeGate:IsValidOnClient — Classic Era", function()
 		assert.equal("season", why)
 	end)
 
-	-- Deliberately NOT a blacklisted id: the blacklist returns first, so reusing
-	-- one here would assert "blacklist" and leave this path unexercised.
 	it("rejects an untagged high-ID recipe whose item does not resolve", function()
 		env.spellsExist(26000)
 		env.itemAPI("GetItemInfoInstant", function() return nil end)
@@ -210,10 +168,6 @@ describe("RecipeGate:IsValidOnClient — Classic Era", function()
 	end)
 
 	it("still passes it with the bare GetItemInfoInstant ABSENT and C_Item present (finding 30)", function()
-		-- The CVar-off client. The old `GetItemInfoInstant and (...)` guard tested
-		-- the deprecation-fallback alias, went false, and gated every untagged
-		-- high-ID Era recipe out of the UI while the resolver could have
-		-- answered through C_Item -- the site with teeth.
 		env.spellsExist(26000)
 		env.itemAPI("GetItemInfoInstant", nil)
 		_G.C_Item.GetItemInfoInstant = function(id) return id end
@@ -221,10 +175,6 @@ describe("RecipeGate:IsValidOnClient — Classic Era", function()
 	end)
 end)
 
--- The regression the drift produced. Each of these resolves as a spell AND as
--- an item on a 1.15 client, so it clears the SoD range, the minExpansion tag,
--- the spell-presence check and the untagged high-ID rule. The blacklist is the
--- only thing standing between it and a "you are missing this" row.
 describe("RecipeGate — TBC recipes that survive every generic Era gate", function()
 	before_each(function()
 		env.itemAPI("GetItemInfoInstant", function(id) return id end)
@@ -253,15 +203,10 @@ describe("RecipeGate — TBC recipes that survive every generic Era gate", funct
 
 	it("blacklists by profession, not by id alone", function()
 		env.spellsExist(27032)
-		-- The same id under a different profession is not the leaked recipe.
 		assert.is_true(gate(ALCHEMY, 27032, { name = "Some alchemy recipe", craftedItemId = 21877 }))
 	end)
 end)
 
--- Every check is an independent early return, never an elseif chain. The old
--- Missing Recipes copy WAS a chain, and its untagged-high-ID branch could
--- evaluate true without rejecting — which short-circuited the branches below it
--- and switched off the season, skill-cap and phase gates for that recipe.
 describe("RecipeGate — no gate can be short-circuited by an earlier one", function()
 	before_each(function()
 		env.itemAPI("GetItemInfoInstant", function(id) return id end)
@@ -275,10 +220,6 @@ describe("RecipeGate — no gate can be short-circuited by an earlier one", func
 	end)
 
 	it("still applies the PHASE gate to an untagged high-ID recipe", function()
-		-- Replaces a skill-cap case. The skill cap is no longer a gate at all
-		-- (see "KEEPS a recipe whose requiredSkill is above the client's cap"),
-		-- so it cannot demonstrate what this describe is about -- but the phase
-		-- gate sits in the same position below the untagged branch and can.
 		ns.isVanilla, ns.isTBC = false, true
 		ns.lib.db.profile.tbcAnniversaryPhase = 2
 		env.spellsExist(25704)
@@ -312,9 +253,6 @@ describe("RecipeGate — TBC content phase", function()
 	end)
 end)
 
---- The DEFAULT, which is the half that shipped broken. Every test above sets
---- the phase explicitly, so none of them could ever have caught a wrong default
---- -- the filter was measured working while nobody checked what it was set to.
 describe("RecipeGate -- the TBC phase filter is OPT-IN, not opt-out", function()
 	before_each(function()
 		ns.isVanilla, ns.isTBC = false, true
@@ -322,21 +260,12 @@ describe("RecipeGate -- the TBC phase filter is OPT-IN, not opt-out", function()
 	end)
 
 	it("hides NOTHING on a profile that has never touched the setting", function()
-		-- Reported as "a lot of missing recipes" on TBC. The default was 2,
-		-- described in the code as the live state "as of v0.5.4", with a plan to
-		-- patch it forward each phase that never happened. Measured against the
-		-- shipped data: it hid 194 of 2170 TBC recipes, 109 at phase 3 and 85 at
-		-- phase 4, across every profession.
 		ns.lib.db.profile.tbcAnniversaryPhase = nil
 		assert.is_true(gate(ALCHEMY, 28596, { name = "Sunwell pattern", phase = 4 }))
 		assert.is_true(gate(ALCHEMY, 28596, { name = "Black Temple pattern", phase = 3 }))
 	end)
 
 	it("ships a DB default that hides nothing either", function()
-		-- Belt and braces, and the two halves really are separate: the fallback
-		-- above only fires for a profile with no value written, while a fresh
-		-- install gets the AceDB default. Them disagreeing is how this comes
-		-- back. Read the same way tooltipwrap_spec reads its defaults.
 		local defaults = ns.SETTINGS_DEFAULTS or (ns.lib and ns.lib.db
 		                 and ns.lib.db.defaults and ns.lib.db.defaults.profile)
 		assert.is_table(defaults)
@@ -357,8 +286,6 @@ describe("RecipeGate — never-implemented recipes", function()
 	before_each(function()
 		env.spellsExist(2336)
 		savedLib = LibStub.libs["LibProfessionDB-1.0"]
-		-- RecipeGate reads the library through addon:GetProfessionDB, which
-		-- caches it on first use: clear the cache so each test's swap is seen.
 		ns._profDB = nil
 	end)
 
@@ -384,16 +311,11 @@ describe("RecipeGate — never-implemented recipes", function()
 		assert.is_true(gate(ALCHEMY, 2330, { name = "Minor Healing Potion", requiredSkill = 1 }))
 	end)
 
-	-- ProfessionDB gained IsHiddenRecipe in MINOR 9. TOGPM ships against older
-	-- copies too, and an absent method must leave the check inert, not error.
 	it("stays inert against a ProfessionDB that predates IsHiddenRecipe", function()
 		LibStub.libs["LibProfessionDB-1.0"] = { LoadNames = function() end }
 		assert.is_true(gate(ALCHEMY, 2336, { name = "Elixir of Tongues", requiredSkill = 100 }))
 	end)
 
-	-- LibProfessionDB MINOR 13: a hidden flag BORROWED from another flavour
-	-- (WoW Forever borrows Vanilla's) is shown, not hidden -- borrowed values
-	-- are shown and marked unconfirmed.
 	it("does not hide a recipe whose hidden flag is borrowed", function()
 		LibStub.libs["LibProfessionDB-1.0"] = {
 			IsHiddenRecipe = function(_, id) return id == 2336 end,
@@ -562,7 +484,6 @@ describe("RecipeGate -- Current release", function()
 	end)
 end)
 
--- The Missing Recipes tab end-to-end, because that is where the leak was seen.
 describe("Missing Recipes applies the shared gate", function()
 	it("does not offer Netherweave bandages to an Era First Aid character", function()
 		_G.GetItemInfoInstant = function(id) return id end
@@ -592,21 +513,15 @@ describe("Missing Recipes applies the shared gate", function()
 	end)
 end)
 
--- The anti-drift guard. Not a behaviour test — a structural one. Every gate
--- already had a behaviour test in one tab or the other before this file
--- existed, and the bug still shipped, because nothing asserted that the two
--- tabs share an implementation. Coverage cannot see this: both copies ran.
 describe("the gate has exactly one implementation", function()
 	local TABS = { "GUI/BrowserTab.lua", "GUI/MissingRecipesTab.lua" }
 
-	--- Source with comments removed, so prose describing the gate does not
-	--- read as a re-inlined copy of it.
 	local function code(path)
 		local f = assert(io.open(path, "r"), "missing source file: " .. path)
 		local body = f:read("*a")
 		f:close()
-		body = body:gsub("%-%-%[%[.-%]%]", " ")   -- block comments
-		body = body:gsub("%-%-[^\n]*", " ")       -- line comments
+		body = body:gsub("%-%-%[%[.-%]%]", " ")
+		body = body:gsub("%-%-[^\n]*", " ")
 		return body
 	end
 
@@ -618,8 +533,6 @@ describe("the gate has exactly one implementation", function()
 		end)
 	end
 
-	-- The literals that used to be duplicated. If one of these reappears in a
-	-- tab, someone has started a second copy of the rule.
 	local FORBIDDEN = {
 		["200000"]      = "the Season of Discovery ID floor",
 		["30047"]       = "the Crystal Throat Lozenge blacklist entry",

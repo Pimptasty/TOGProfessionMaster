@@ -1,13 +1,3 @@
--- The tab toolbars on LibAceGUIWidgets controls, and the main window's refusal
--- to redraw under the player's hands (LAGW adoption step 6, v1.1.3).
---
--- Driven through the real window and the real library: menus are opened with
--- the dropdown box's own OnClick and picked by clicking the row the library
--- built, as a player would. Peer Review asked for these three first (thread
--- a0cbde36): every band ticked collapses back to "all"; a redraw asked for
--- while a menu is open waits and runs once when it closes; a redraw asked for
--- while a box is focused waits.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -46,9 +36,6 @@ before_each(function()
 	env.installFrames()
 	local gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true } })
-	-- A toolbar anchor report on an ordinary draw is a false "please report
-	-- this line" to every player; after_each fails any case that prints one.
-	-- The cases that build a broken toolbar on purpose replace ns.Print.
 	ns.GUI._anchorReported.loop, ns.GUI._anchorReported.fail = false, false
 	anchorPrints = {}
 	ns.Print = function(_, msg)
@@ -76,9 +63,6 @@ after_each(function()
 	assert.same({}, anchorPrints)
 end)
 
--- AceGUI runs a tab draw through the client's error handler, so a draw that
--- raised would surface only as a missing toolbar. Every error the handler sees
--- during a case is kept here, so expectToolbar can name it.
 local caught, savedHandler = {}, nil
 before_each(function()
 	caught = {}
@@ -96,7 +80,6 @@ local function expectToolbar()
 		.. (#caught > 0 and table.concat(caught, " | ") or "no error reported"))
 end
 
---- Open a toolbar dropdown's menu the way a click does, and hand it back.
 local function openMenu(rec)
 	local box = assert(rec and rec.box, "no dropdown box")
 	box:GetScript("OnClick")(box)
@@ -105,7 +88,6 @@ local function openMenu(rec)
 	return menu
 end
 
---- Click the shown menu row whose text is `text`.
 local function clickRow(menu, text)
 	for _, row in ipairs(menu.rows or {}) do
 		if row:IsShown() and row._lagwItem and row._lagwItem.text == text then
@@ -131,11 +113,11 @@ describe("the Professions tab's skill-tier menu", function()
 		local band  = BT._SKILL_TIER_BANDS[1]
 		local label = BT._TierBandLabel(band)
 		local menu  = openMenu(BT._toolbar.tier)
-		clickRow(menu, label)                   -- untick the first band
+		clickRow(menu, label)
 		assert.is_table(BT._selectedTiers)
 		assert.is_nil(BT._selectedTiers[band.key])
 		assert.is_true(menu:IsShown(), "a tick-box menu stays open while ticking")
-		clickRow(menu, label)                   -- tick it again: every band on
+		clickRow(menu, label)
 		assert.is_nil(BT._selectedTiers)
 	end)
 
@@ -148,10 +130,6 @@ describe("the Professions tab's skill-tier menu", function()
 		assert.is_false(menu:IsShown())
 	end)
 
-	-- Retail measures each expansion line on its own scale (Khaz Algar 1-100),
-	-- so the classic 75-point trainer bands cannot classify a Retail recipe, and
-	-- the menu offered bands up to Zen Master that matched nothing (self-audit
-	-- cd8c79f4 #5). The records are session-lifetime, so start from none.
 	describe("on Retail", function()
 		local savedRetail
 		before_each(function()
@@ -181,9 +159,6 @@ describe("the Professions tab's skill-tier menu", function()
 	end)
 end)
 
--- The window's stop icon: Questbook's own control (its red X, dimmed while
--- nothing is guided, its universal stop) in the bottom row beside the gear, on
--- every tab. Only with Questbook installed (operator, 2026-10-01).
 describe("the window's Questbook stop icon", function()
 	local AceAddon = LibStub("AceAddon-3.0")
 	local savedIdb, stopped, tracking
@@ -282,7 +257,6 @@ describe("the main window does not redraw under the player's hands", function()
 		local before = MW._redrawCount or 0
 		MW:Refresh()
 		assert.equal(before, MW._redrawCount or 0)
-		-- Close it the way a pick does; the deferred redraw is queued, then runs.
 		clickRow(menu, "Guild")
 		wow.advanceTime(0.1)
 		assert.equal(before + 1, MW._redrawCount or 0)
@@ -311,9 +285,6 @@ describe("the main window does not redraw under the player's hands", function()
 	end)
 end)
 
--- The two edges Peer Review named (thread a0cbde36): the library closes a menu
--- only AFTER a row's onClick returns, and nothing it does closes a menu when
--- the window that owns it goes away.
 describe("a toolbar menu at the edges", function()
 	it("closes with the window that owns it", function()
 		MW:Open("browser")
@@ -323,8 +294,6 @@ describe("a toolbar menu at the edges", function()
 	end)
 
 	it("closes, and reports the error, when a pick's handler raises", function()
-		-- A raising handler would otherwise skip the library's close, leaving the
-		-- menu open and the window's deferred redraw waiting on it.
 		local saved = _G.geterrorhandler
 		local reported
 		_G.geterrorhandler = function() return function(err) reported = err end end
@@ -346,13 +315,6 @@ describe("a toolbar menu at the edges", function()
 	end)
 end)
 
--- Peer Review thread 329b6368: in game, laying out a toolbar slot raised "SetPoint
--- would result in anchor family connection" and the cause could not be found
--- offline. toolbarSlot now prints the anchor chain the first time the slot it
--- was handed is already reachable from the toolbar, so the report names the
--- widget. The loop is built by hand up to its last link; AceGUI's Flow layout
--- closes it, and the harness (since baca63c) refuses that SetPoint with the
--- client's message, inside AceGUI's safecall, as it would in game.
 describe("a toolbar slot already anchored above its toolbar", function()
 	it("prints the anchor chain once, naming each widget and frame in it", function()
 		ns.GUI._anchorReported.loop = false
@@ -394,15 +356,10 @@ describe("a toolbar slot already anchored above its toolbar", function()
 			table.concat(printed, " | "))
 		assert.truthy(printed[1]:find("Toolbar anchor loop: ", 1, true))
 		assert.truthy(printed[1]:find("SimpleGroup", 1, true))
-		-- The refused SetPoint leaves the slot with no anchor, so the failure
-		-- report fires too. Each prints once per session, not once per slot.
 		assert.equal(2, #printed, table.concat(printed, " | "))
 		assert.truthy(printed[2]:find("Toolbar anchor error (no anchor set", 1, true))
 		assert.truthy(printed[2]:find("toolbar [TOPLEFT->TOGPMAnchorLoopProbe:TOPLEFT]", 1, true))
 
-		-- Undo the loop before anything goes back to the shared pool: the stale
-		-- slot is listed twice (Release would raise on the second), and the
-		-- content frame gets SimpleGroup's own anchors back for its next owner.
 		for i = #parent.children, 1, -1 do
 			if parent.children[i] == stale then table.remove(parent.children, i) end
 		end
@@ -416,8 +373,6 @@ describe("a toolbar slot already anchored above its toolbar", function()
 	end)
 end)
 
--- The two reports above must stay silent on an ordinary draw, or they print a
--- false "please report this line" to every player once a session.
 describe("drawing every tab", function()
 	it("prints no toolbar anchor report", function()
 		ns.GUI._anchorReported.loop = false
@@ -431,8 +386,6 @@ describe("drawing every tab", function()
 		assert.same({}, printed)
 	end)
 
-	-- Fill places only children[1] (AceGUI-3.0.lua:655-665), so a second
-	-- control under Fill is unplaced on purpose. after_each fails on a print.
 	it("prints no report for a second control under a Fill layout", function()
 		local AceGUI = LibStub("AceGUI-3.0")
 		local parent = AceGUI:Create("SimpleGroup")
@@ -445,13 +398,6 @@ describe("drawing every tab", function()
 	end)
 end)
 
--- Peer Review replies 93223be9, 5dc5beac and ca0596a1 on 329b6368: the wiki
--- names anchoring to the screen after a frame is gone, not a loop, as the cause
--- of this error, and whether the client RAISES it or only reports it and skips
--- the SetPoint is not known. Either way AceGUI's own safecall around the layout
--- keeps it from reaching the toolbar code, so what is checked is the result: a
--- control left with no anchor. Both shapes are driven through the real
--- AddChild and the real Flow layout, with only the slot's SetPoint replaced.
 describe("a toolbar control whose placement fails", function()
 	local AceGUI, parent, printed, savedPrint, made
 
@@ -473,7 +419,6 @@ describe("a toolbar control whose placement fails", function()
 
 	local box = { get = function() return false end, set = function() end }
 
-	--- Add one toolbar check box whose slot has `setPoint` in place of its own.
 	local function addWithSetPoint(key, setPoint)
 		local slot = AceGUI:Create("SimpleGroup")
 		local ownSetPoint = rawget(slot.frame, "SetPoint")

@@ -1,16 +1,3 @@
--- The Cooldowns tab as it is actually drawn, and the group popup behind it.
---
--- `cooldownrows_spec.lua` covers the row PIPELINE — what BuildRows emits. This
--- one covers what a player then SEES: DrawRow (440 lines) and ShowGroupPopup
--- (360 more), neither of which had ever executed outside the game. That is
--- where the row's real decisions live — the readiness colour, "You" versus a
--- guildmate's name, the online/offline shade, whether a group row is clickable
--- at all, and whether the popup tells you you can afford to mail the reagent.
---
--- Everything here asserts on the text and colour that ends up in a fontstring,
--- not on how many widgets got made. A widget count passes just as happily when
--- every row says the wrong thing.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -22,8 +9,6 @@ local MATE  = "Bob-Testrealm"
 local NOW   = 100000
 local HOUR  = 3600
 
--- Colour prefixes DrawRow paints the time column with. Named here so a test
--- reads as the rule it is checking rather than as a hex literal.
 local GREEN, YELLOW, ORANGE, RED = "|cff00ff00", "|cffffff00", "|cffff8800", "|cffff2200"
 
 setup(function()
@@ -50,25 +35,17 @@ before_each(function()
 	env.setRecipeDB({})
 	data = ns:GetCooldownData()
 
-	-- The tab remembers its filters and its open popup on the module table, so
-	-- state left by one test would silently change the next one's rows.
 	CD._readyOnly, CD._viewMode = false, "guild"
 	CD._filterProfId, CD._filterCd = 0, "all"
 	CD._sortCol, CD._sortAsc = nil, nil
 	if CD._groupPopup then CD._groupPopup:Hide(); CD._groupPopup = nil end
 end)
 
--- ---------------------------------------------------------------------------
--- Fixtures
--- ---------------------------------------------------------------------------
-
 local function give(charKey, spellId, expiresAt)
 	gdb.cooldowns[charKey] = gdb.cooldowns[charKey] or {}
 	gdb.cooldowns[charKey][spellId] = expiresAt
 end
 
---- A whitelisted single-spell cooldown that carries a reagent, so the reagent /
---- [AH] / [Bank] / mail half of the row is exercised too.
 local function singleWithReagent()
 	for spellId in pairs(data.cooldowns) do
 		if not data.transmutes[spellId]
@@ -81,11 +58,9 @@ local function singleWithReagent()
 end
 
 local function anyTransmute()
-	-- `next` rather than a one-iteration `for`: "any key from this set".
 	return (next(data.transmutes))
 end
 
---- Draw the tab and hand back every fontstring's text, in creation order.
 local function drawAndReadText()
 	local container = env.drawTab(CD)
 	local out = {}
@@ -105,8 +80,6 @@ local function anyMatching(texts, needle)
 	end
 end
 
--- ---------------------------------------------------------------------------
-
 describe("the tab draws a row per cooldown", function()
 	it("renders nothing but the empty-state label with no cooldowns at all", function()
 		local texts = drawAndReadText()
@@ -118,7 +91,6 @@ describe("the tab draws a row per cooldown", function()
 		give(MATE, spellId, NOW + HOUR)
 		local texts = drawAndReadText()
 		assert.is_truthy(anyMatching(texts, "Bob"))
-		-- and the empty state is gone, which is the other half of the claim
 		assert.is_nil(anyMatching(texts, L["NoCooldownData"]))
 	end)
 
@@ -127,17 +99,12 @@ describe("the tab draws a row per cooldown", function()
 		give(MATE, spellId, NOW + HOUR)
 		give(ME,   spellId, NOW + HOUR)
 		local texts = drawAndReadText()
-		-- Neither is flagged as an account character here, so both render under
-		-- their own names — the "You" substitution is a separate claim below.
 		assert.is_truthy(anyMatching(texts, "Bob"))
 		assert.is_truthy(anyMatching(texts, "Testchar"))
 	end)
 end)
 
 describe("the readiness colour", function()
-	-- Four bands, and the boundaries are the interesting part: a cooldown that
-	-- is ready must not read as "1 second left", and one at 23h59m must not
-	-- read the same as one at 25h.
 	local function timeTextFor(secondsLeft)
 		local spellId = assert(singleWithReagent())
 		give(MATE, spellId, NOW + secondsLeft)
@@ -190,12 +157,7 @@ describe("whose cooldown it is", function()
 	end)
 
 	it("disambiguates an alt as You (AltName), not a bare You", function()
-		-- Two of your own characters on the list is the case where a bare "You"
-		-- twice is useless — you cannot tell which alt is ready.
 		local spellId = assert(singleWithReagent())
-		-- The alt has to be IN the guild too. Guild view scopes rows to roster
-		-- members, so an alt in a different guild is dropped before it can be
-		-- named — which is correct, and was my fixture being wrong, not the tab.
 		env.roster({
 			{ name = "Testchar", isOnline = true },
 			{ name = "Testalt",  isOnline = true },
@@ -228,9 +190,6 @@ describe("whose cooldown it is", function()
 	end)
 
 	it("credits an offline crafter's online alt by name", function()
-		-- The point of the feature: Bob is offline but his alt Bobby is on, so
-		-- you can still reach him. Showing a plain grey "Bob" would tell you to
-		-- give up on a cooldown you can actually get at.
 		local spellId = assert(singleWithReagent())
 		env.roster({
 			{ name = "Testchar", isOnline = true },
@@ -271,8 +230,6 @@ describe("the reagent column", function()
 	end)
 
 	it("leaves it blank rather than printing a raw id while the item is uncached", function()
-		-- An uncached item is the NORMAL state early in a session. Printing
-		-- "14256" there would be worse than printing nothing.
 		local spellId, reagentId = singleWithReagent()
 		give(MATE, spellId, NOW + HOUR)
 		local texts = drawAndReadText()
@@ -280,9 +237,6 @@ describe("the reagent column", function()
 	end)
 end)
 
--- In game 2026-09-30: "attempt to index local 'anchorBelow' (a number value)"
--- from this exact click. select(2, GetInfo(id)) as the LAST argument handed the
--- dialog every return after the link; the 4th landed in anchorBelow.
 describe("a cooldown row's [Bank] button", function()
 	it("hands the [Bank] dialog exactly the item, its name and its link", function()
 		local ITEM = 12359
@@ -304,12 +258,8 @@ describe("a cooldown row's [Bank] button", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- The group popup
--- ---------------------------------------------------------------------------
-
 describe("the transmute popup", function()
-	local TRANSMUTE_RECIPE = 11479   -- Transmute: Iron to Gold
+	local TRANSMUTE_RECIPE = 11479
 	local IRON, GOLD = 3575, 3577
 
 	local function setUpTransmuteRow()
@@ -334,7 +284,6 @@ describe("the transmute popup", function()
 		return t
 	end
 
-	--- Draw, find the group row's clickable name cell, and click it.
 	local function openPopup()
 		local container = env.drawTab(CD)
 		local cdHit
@@ -346,7 +295,7 @@ describe("the transmute popup", function()
 				if txt and txt:find("[+] ", 1, true) then cdHit = btn end
 			end
 		end
-		assert.is_truthy(cdHit)   -- precondition: the group row drew and is clickable
+		assert.is_truthy(cdHit)
 		cdHit:GetScript("OnClick")(cdHit, "LeftButton")
 		return CD._groupPopup, container, cdHit
 	end
@@ -359,14 +308,12 @@ describe("the transmute popup", function()
 		return out
 	end
 
-	-- The popup's rows are a LibAceGUIWidgets RowList (popup._list) since v1.2.0.
 	local function popupColumn(popup, key)
 		for _, col in ipairs(popup._list.columns) do
 			if col.key == key then return col end
 		end
 	end
 
-	--- The reagent cell as drawn for the row that carries `name`, colour code and all.
 	local function reagentCell(popup, name)
 		local col = assert(popupColumn(popup, "reagent"))
 		for _, row in ipairs(popup._list.data) do
@@ -411,8 +358,6 @@ describe("the transmute popup", function()
 	end)
 
 	it("greys the reagent when the viewer cannot afford to send it", function()
-		-- The whole point of the colour: white means "you have these, you can
-		-- mail them", grey means "you don't". Bags are empty here.
 		env.wow.items[IRON] = { name = "Iron Bar", link = "|Hitem:" .. IRON .. "|h" }
 		setUpTransmuteRow()
 		local popup = openPopup()
@@ -431,11 +376,8 @@ describe("the transmute popup", function()
 		assert.equal("|cffffffffIron Bar|r", cell)
 	end)
 
-	-- One mail per COOLDOWN (v1.1.0). A two-reagent transmute draws a row per
-	-- reagent -- each with its own [Bank] request -- but the mail button is on
-	-- the first row only, and it carries every reagent of that transmute.
 	describe("with a two-reagent transmute", function()
-		local ARCANITE_RECIPE = 20201   -- Recipe: Transmute Arcanite
+		local ARCANITE_RECIPE = 20201
 		local THORIUM, CRYSTAL, ARCANITE = 12359, 12360, 12655
 
 		local function setUpArcaniteRow()
@@ -463,8 +405,6 @@ describe("the transmute popup", function()
 			return t
 		end
 
-		-- The rows that draw the mail icon. Since v1.2.0 the mail button is the
-		-- list's `mail` icon column: the icon shows on a row that carries a mail.
 		local function mailButtons(popup)
 			local col, out = assert(popupColumn(popup, "mail")), {}
 			for _, row in ipairs(popup._list.data) do
@@ -483,7 +423,6 @@ describe("the transmute popup", function()
 		end)
 
 		it("draws each reagent white or grey by what the viewer's bags hold", function()
-			-- One Thorium Bar carried, no Arcane Crystal: one can be sent, one not.
 			env.wow.bags[0] = { slots = 1, [1] = { itemID = THORIUM, count = 1, link = "|Hitem:" .. THORIUM .. "|h" } }
 			setUpArcaniteRow()
 			local popup = openPopup()
@@ -506,7 +445,6 @@ describe("the transmute popup", function()
 			local mail = assert(popupColumn(popup, "mail"))
 			local rows = mailButtons(popup)
 			assert.equal(1, #rows)
-			-- A row without the icon ignores the click and leaves it unhandled.
 			for _, row in ipairs(popup._list.data) do
 				if row ~= rows[1] then assert.is_nil(mail.onCellClick(row, 1, popup._list, "LeftButton")) end
 			end
@@ -520,9 +458,6 @@ describe("the transmute popup", function()
 			assert.same({ [THORIUM] = 1, [CRYSTAL] = 1 }, onMail)
 		end)
 
-		-- In game 2026-09-30: "attempt to index local 'anchorBelow' (a number
-		-- value)" from the [Bank] click. A bare select(2, GetInfo(id)) as the
-		-- last argument handed the dialog every return after the link.
 		it("hands the [Bank] dialog exactly the item, its name and its link", function()
 			setUpArcaniteRow()
 			env.wow.items[THORIUM].link = "|Hitem:" .. THORIUM .. "|h[Thorium Bar]|h"
@@ -541,11 +476,9 @@ describe("the transmute popup", function()
 		end)
 
 		it("builds no new frames when it is opened again", function()
-			-- Up to v1.1.2 every open built a new shell, overlay and row frames,
-			-- and WoW never frees a frame.
 			setUpArcaniteRow()
 			local popup, _, cdHit = openPopup()
-			cdHit:GetScript("OnClick")(cdHit, "LeftButton")   -- close
+			cdHit:GetScript("OnClick")(cdHit, "LeftButton")
 			local made, realCreate = 0, _G.CreateFrame
 			_G.CreateFrame = function(...) made = made + 1; return realCreate(...) end
 			local ok, err = pcall(cdHit:GetScript("OnClick"), cdHit, "LeftButton")
@@ -564,9 +497,6 @@ describe("the transmute popup", function()
 				[2] = { itemID = CRYSTAL, count = 1, link = "|Hitem:" .. CRYSTAL .. "|h" },
 			}
 			MailFrame:Show()
-			-- The body box is the client's MailEditBox, not modelled by the
-			-- harness; a one-method stand-in captures the text and is removed
-			-- again below (not env-owned, so it would leak into later files).
 			local body
 			_G.MailEditBox = { SetText = function(_, t) body = t end }
 			setUpArcaniteRow()
@@ -581,8 +511,6 @@ describe("the transmute popup", function()
 			end
 			assert.same({ [THORIUM] = 1, [CRYSTAL] = 1 }, onMail)
 			assert.equal("Bob", SendMailNameEditBox:GetText())
-			-- The body names the PRODUCT, not the spell: "make Arcanite Bar",
-			-- not "make Transmute: Arcanite" (the user's first in-game mail).
 			assert.is_true(body:find("make Arcanite Bar", 1, true) ~= nil)
 			assert.is_nil(body:find("make Transmute", 1, true))
 		end)

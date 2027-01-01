@@ -1,16 +1,3 @@
--- The revision-2 hash rollout.
---
--- Revision 1 renders a number and its string form identically — `{v = 1}` and
--- `{v = "1"}` hash the same — so a real difference between two clients can be
--- invisible and the sync is simply skipped. Revision 2 types each scalar.
---
--- Both ship side by side and every comparison picks the highest revision BOTH
--- ends advertise. That is what makes the rollout coordination-free, and it is
--- also the whole risk: get the fallback wrong and a mixed-version guild sees
--- phantom differences and re-syncs the same leaf forever. These specs pin the
--- rules in both directions, including the roll-up composition, which is the one
--- place a half-upgraded set of children could produce an incomparable value.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -76,7 +63,6 @@ describe("minting", function()
 	end)
 
 	it("keeps revision 1 byte-identical, so old peers still agree", function()
-		-- Revision 1 is frozen and compared against clients we will never update.
 		gdb.cooldowns[ME] = { [17187] = NOW + 60 }
 		HM:InvalidateCharCooldowns(DS, gdb, ME)
 		assert.equal(DS:ComputeHash(gdb.cooldowns[ME]), gdb.hashes["cooldown:" .. ME].hash)
@@ -107,12 +93,8 @@ describe("roll-up composition", function()
 	end)
 
 	it("drops to V1-only the moment ANY child is V1-only", function()
-		-- A roll-up mixing V2 tokens with V1 fallbacks is not comparable to
-		-- another client's mix: two clients holding identical data would compute
-		-- different V2 roll-ups and re-sync forever. Advertising no V2 makes both
-		-- ends fall back to revision 1, which they agree on.
 		twoOwners()
-		HM:StoreDeliveredCooldownLeaf(DS, gdb, "C", 4242, 500, true, nil)  -- old peer
+		HM:StoreDeliveredCooldownLeaf(DS, gdb, "C", 4242, 500, true, nil)
 		assert.is_nil(gdb.hashes["guild:cooldowns"].hashV2)
 		assert.is_true(gdb.hashes["guild:cooldowns"].hash ~= nil)
 	end)
@@ -121,20 +103,17 @@ describe("roll-up composition", function()
 		twoOwners()
 		HM:StoreDeliveredCooldownLeaf(DS, gdb, "C", 4242, 500, true, nil)
 		assert.is_nil(gdb.hashes["guild:cooldowns"].hashV2)
-		-- The owner upgrades and re-mints, carrying a V2 token this time.
 		HM:StoreDeliveredCooldownLeaf(DS, gdb, "C", 5555, 600, true, 7777)
 		assert.is_true(gdb.hashes["guild:cooldowns"].hashV2 ~= nil)
 	end)
 
 	it("composes the roll-up from STORED child tokens, never by re-hashing", function()
-		-- The owner-authoritative rule: an adopted token must reach the roll-up
-		-- exactly as its owner minted it.
-		gdb.cooldowns.A = { [17187] = 999999 }         -- our copy differs
+		gdb.cooldowns.A = { [17187] = 999999 }
 		HM:StoreDeliveredCooldownLeaf(DS, gdb, "A", 1234, 500, true, 5678)
 		local mine = gdb.hashes["guild:cooldowns"]
 
 		local other = env.newGdb()
-		other.cooldowns.A = { [17187] = 111111 }        -- a different local copy
+		other.cooldowns.A = { [17187] = 111111 }
 		HM:StoreDeliveredCooldownLeaf(DS, other, "A", 1234, 500, true, 5678)
 		assert.equal(mine.hash,   other.hashes["guild:cooldowns"].hash)
 		assert.equal(mine.hashV2, other.hashes["guild:cooldowns"].hashV2)
@@ -220,8 +199,6 @@ describe("comparison picks the highest revision both ends advertise", function()
 	end)
 
 	it("and stay silent when revision 2 agrees", function()
-		-- V1 differs but V2 agrees: revision 2 is the authority for this pair, so
-		-- a stale V1 value must NOT trigger a fetch.
 		assert.same({}, subhashes({ hash = 999, hashV2 = 200, updatedAt = 20 }))
 	end)
 
@@ -237,8 +214,6 @@ describe("comparison picks the highest revision both ends advertise", function()
 	end)
 
 	it("a mixed-version pair holding the same data sees no phantom difference", function()
-		-- The failure this rollout has to avoid: an old peer and a new one
-		-- offering each other the same leaf forever.
 		assert.same({}, subhashes({ hash = 100, updatedAt = 5 }))
 	end)
 end)

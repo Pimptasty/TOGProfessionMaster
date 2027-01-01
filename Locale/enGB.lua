@@ -1,20 +1,6 @@
--- Ultimate Profession Master -- English (Great Britain) locale
---
--- enGB clients fall back to enUS for every key not explicitly overridden
--- below. The UPM string set has no current US/UK divergence (no "color"
--- vs "colour" / "center" vs "centre" / etc. that the user would see), so
--- this file just registers the locale so the client recognises it and
--- inherits enUS verbatim. Add UK-specific overrides here if any string
--- ever genuinely needs to differ from US English.
-
 local _, addon = ...
 local L = addon.NewLocale("enGB")  --luacheck: ignore L
 
--- (no overrides — full fallback to enUS via AceLocale and addon.Locales)
-
--- ---------------------------------------------------------------------------
--- Crafting tab (added in v0.8.0) -- TODO: translate (English fallback for now)
--- ---------------------------------------------------------------------------
 L["TabCrafting"]        = "Crafting"
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"
@@ -61,7 +47,6 @@ L["CraftQueueDesc"]       = "Add the selected recipe to the queue."
 L["CraftedBy"]              = "Crafted by:"
 L["CraftersColHeader"]           = "Crafters"
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]      = "Skill tier"
 L["BrowserSkillTierTip"]   = "Skill Tier Filter"
 L["BrowserSkillTierDesc"]  = "Show only recipes in the ticked skill tiers. Untick lower tiers to hide their recipes from the list. Tick multiple tiers; the menu stays open. Use Select All / Clear All at the bottom. Recipes with no known skill level always stay visible."
@@ -76,7 +61,6 @@ L["TierGrandMaster"]       = "Grand Master"
 L["TierIllustrious"]       = "Illustrious"
 L["TierZenMaster"]         = "Zen Master"
 
--- Guild tab
 L["TabGuild"]               = "Guild"
 L["GuildTabChars"]          = "%d characters tracked"
 L["GuildColProfession"]     = "Profession"

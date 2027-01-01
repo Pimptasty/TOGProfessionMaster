@@ -1,16 +1,3 @@
--- The scans that establish what THIS character has: the profession registry and
--- the specialisation read.
---
--- The profession registry is the owner side of the dropped-profession fix, and
--- the guards on its DELETE path are what the specs below are really about. A
--- dropped profession has no trade-skill window to re-scan, so the only way it
--- ever leaves the guild's data is the owner noticing it is gone — which means a
--- wrong "gone" reading permanently destroys data the player still has. Hence:
--- delete only from a read that can be TRUSTED (locale-independent ids, or an
--- English client), and only when the profession is absent from TWO consecutive
--- such reads, because a partial skill-line read seconds after login looks
--- exactly like a drop.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -18,7 +5,6 @@ local env = require("env_togpm")
 local ns, S, gdb
 local ME = "Testchar-Testrealm"
 
--- The character-panel skill lines the client reports.
 local skillLines = {}
 
 local function setSkills(list)
@@ -27,7 +13,6 @@ local function setSkills(list)
 	_G.GetSkillLineInfo = function(i)
 		local s = skillLines[i]
 		if not s then return nil end
-		-- name(1), isHeader(2), isExpanded(3), rank(4), _, _, maxRank(7)
 		return s.name, s.header or false, true, s.rank or 0, 0, 0, s.max or 300
 	end
 end
@@ -47,7 +32,7 @@ before_each(function()
 	S.DS = nil
 	S._scanningGather  = nil
 	S._dropCandidates  = nil
-	_G.GetProfessions    = nil          -- Classic: no such API
+	_G.GetProfessions    = nil
 	_G.GetProfessionInfo = nil
 	_G.ExpandSkillHeader = function(_index) end
 	setSkills({})
@@ -60,14 +45,12 @@ describe("DetectSpecializations", function()
 	end)
 
 	it("records the spec spell the character knows", function()
-		env.wow.knownSpells[10656] = true   -- Dragonscale LW (read through C_SpellBook)
+		env.wow.knownSpells[10656] = true
 		S:DetectSpecializations()
 		assert.equal(10656, gdb.specializations[ME][165])
 	end)
 
 	it("prefers the finer Blacksmithing sub-spec over its parent", function()
-		-- A swordsmith knows BOTH Weaponsmith and Swordsmith; the more specific
-		-- one is what the Guild tab should break down by.
 		env.wow.knownSpells[17039], env.wow.knownSpells[9787] = true, true
 		S:DetectSpecializations()
 		assert.equal(17039, gdb.specializations[ME][164])
@@ -120,7 +103,6 @@ describe("ScanGatheringProfessions", function()
 	end)
 
 	it("does NOT drop a missing profession on the first read", function()
-		-- A partial skill-line read moments after login looks exactly like a drop.
 		gdb.skills[ME] = { [182] = { skillRank = 225, skillMax = 300 } }
 		setSkills({ { name = "Alchemy", rank = 300, max = 300 } })
 		S:ScanGatheringProfessions()
@@ -150,8 +132,6 @@ describe("ScanGatheringProfessions", function()
 	end)
 
 	it("forgets the candidate when the profession comes back", function()
-		-- The self-correcting half: a partial read flags it, the next full read
-		-- clears the flag, so it is never deleted.
 		gdb.skills[ME] = { [182] = { skillRank = 225, skillMax = 300 } }
 		setSkills({ { name = "Alchemy", rank = 300, max = 300 } })
 		S:ScanGatheringProfessions()
@@ -166,8 +146,6 @@ describe("ScanGatheringProfessions", function()
 	end)
 
 	it("never deletes from a read it cannot trust", function()
-		-- A non-English client can't map skill-line NAMES to ids, so the read is
-		-- unreliable and the delete path must not run at all.
 		local realGetLocale = _G.GetLocale
 		_G.GetLocale = function() return "frFR" end
 		gdb.skills[ME] = { [182] = { skillRank = 225, skillMax = 300 } }
@@ -179,10 +157,6 @@ describe("ScanGatheringProfessions", function()
 		assert.is_true(gdb.skills[ME][182] ~= nil)
 	end)
 
-	-- Discord 2026-10-24, German Era client: "the German client don't scan the
-	-- profession". Era has no GetProfessions, so names went through the English
-	-- map only; the client's own names now resolve through
-	-- C_TradeSkillUI.GetTradeSkillDisplayName.
 	describe("on a non-English client", function()
 		local saved, savedLocale
 		local GERMAN = { [171] = "Alchimie", [182] = "Kräuterkunde", [197] = "Schneiderei",
@@ -203,8 +177,8 @@ describe("ScanGatheringProfessions", function()
 		it("resolves the client's own profession names to their ids", function()
 			assert.equal(197, S:ResolveProfessionId("Schneiderei"))
 			assert.equal(333, S:ResolveProfessionId("Verzauberkunst"))
-			assert.equal(171, S:ResolveProfessionId("Alchemy"))     -- English still works
-			assert.is_nil(S:ResolveProfessionId("Verteidigung"))    -- Defense: not a profession
+			assert.equal(171, S:ResolveProfessionId("Alchemy"))
+			assert.is_nil(S:ResolveProfessionId("Verteidigung"))
 		end)
 
 		it("records the professions a German character holds", function()
@@ -242,7 +216,6 @@ describe("ScanGatheringProfessions", function()
 	end)
 
 	it("uses the locale-independent ids where the client offers them", function()
-		-- Cata+ hands over skillLine ids directly, which is always trustworthy.
 		_G.GetProfessions = function() return 1, 2 end
 		_G.GetProfessionInfo = function(idx)
 			if idx == 1 then return "Alchemy", nil, 300, 300, nil, nil, 171 end
@@ -254,7 +227,6 @@ describe("ScanGatheringProfessions", function()
 	end)
 
 	it("guards against re-entering itself", function()
-		-- Expanding a header fires SKILL_LINES_CHANGED, which would re-enter.
 		local depth, maxDepth = 0, 0
 		setSkills({ { name = "Herbalism", rank = 1, max = 300 } })
 		_G.ExpandSkillHeader = function(_index)
@@ -280,8 +252,6 @@ describe("ScanTradeSkillInto", function()
 	end)
 
 	it("records the character's real rank and cap", function()
-		-- The 3-return Classic signature: reading it as the 4-return modern one
-		-- silently stored maxRank as the current rank for the addon's whole history.
 		S:ScanTradeSkillInto(ME)
 		assert.same({ skillRank = 267, skillMax = 300 }, gdb.skills[ME][171])
 	end)
@@ -312,16 +282,10 @@ describe("ScanTradeSkillInto", function()
 	it("skips rows that are headers rather than recipes", function()
 		_G.GetTradeSkillInfo = function(_index) return "Potions", "header", 0, true end
 		S:ScanTradeSkillInto(ME)
-		-- The profession table is still created (the scan ran); it just has no
-		-- recipes in it.
 		assert.same({}, gdb.recipes[171])
 	end)
 end)
 
--- WoW Forever's scan, through C_TradeSkillUI. In game 2026-09-29 every
--- profession switched to scanned "16 recipes" -- the Blacksmithing count -- and
--- was broadcast: the recipe list did not follow the open profession, and those
--- recipes were stored as the character's crafts in other professions.
 describe("ScanModernTradeSkillInto (WoW Forever)", function()
 	local SMITH, COOK = 164, 185
 	local saved, open, changing
@@ -329,8 +293,6 @@ describe("ScanModernTradeSkillInto (WoW Forever)", function()
 	before_each(function()
 		saved = _G.C_TradeSkillUI
 		open, changing = { id = COOK, name = "Cooking" }, false
-		-- The list the client hands back still holds a Blacksmithing recipe (2663)
-		-- beside the Cooking one (2538): the state the in-game log showed.
 		local lineOf = { [2538] = COOK, [2663] = SMITH }
 		_G.C_TradeSkillUI = {
 			IsDataSourceChanging = function() return changing end,
@@ -367,18 +329,12 @@ describe("ScanModernTradeSkillInto (WoW Forever)", function()
 		assert.is_not_nil(gdb.recipes[COOK][2663].crafters[ME])
 	end)
 
-	-- Forever has no GetAllRecipeIDs, only the window's filtered list. A search
-	-- or filter in the window made the scan treat a partial list as the whole
-	-- profession: the character was removed from every recipe it did not show,
-	-- and that shortened set was shared with the guild as authoritative.
 	describe("on the filtered list (no GetAllRecipeIDs)", function()
 		local T
 		before_each(function()
 			T = _G.C_TradeSkillUI
 			T.GetAllRecipeIDs = nil
 			T.GetFilteredRecipeIDs = function() return { 2538 } end
-			-- A first, unfiltered scan already recorded 2538 and another
-			-- Cooking recipe the filtered list will not show.
 			gdb.recipes[COOK] = { [2539] = { crafters = { [ME] = "home" } } }
 		end)
 
@@ -420,15 +376,6 @@ describe("ScanModernTradeSkillInto (WoW Forever)", function()
 	end)
 end)
 
---- A LINKED trade skill -- someone in the guild has linked their window to you.
----
---- This whole entry point had NO spec, and the guard inside it -- "record it only
---- if the linker is a guildmate" -- had therefore never executed in either
---- direction. Found by the "does anything diagnose from an ABSENCE?" sweep the
---- harness asked consumers to run: `IsInGuild` is a STRICT membership check with
---- a live-scan fallback before the roster's first build, so an unready roster
---- answers "not a guildmate" for everybody, and the symptom is a linked window
---- that silently records nothing.
 describe("OnTradeSkillEvent -- a linked window", function()
 	before_each(function()
 		env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = true } })
@@ -447,8 +394,6 @@ describe("OnTradeSkillEvent -- a linked window", function()
 	end)
 
 	it("records NOTHING for someone who is not in the guild", function()
-		-- The gate this describe exists for. A stranger's linked window is not
-		-- guild data and must not enter the database under any key.
 		local stranger = "Stranger"
 		_G.IsTradeSkillLinked = function() return true, stranger end
 		S:OnTradeSkillEvent()
@@ -464,8 +409,6 @@ describe("OnTradeSkillEvent -- a linked window", function()
 	end)
 
 	it("never falls through to scanning a linked window into OUR OWN key", function()
-		-- The failure that would be worst and quietest: a linked window read as
-		-- our own recipes, so the guild is told we know things we do not.
 		_G.IsTradeSkillLinked = function() return true, "Stranger" end
 		S:OnTradeSkillEvent()
 		assert.is_nil(gdb.recipes[171])

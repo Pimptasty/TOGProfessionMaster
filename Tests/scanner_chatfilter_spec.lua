@@ -1,11 +1,3 @@
--- The system-message filter that hides the "No player named X is currently
--- playing." spam the sync's own whispers to logged-off guildmates produce.
---
--- Player report, 2026-11-05 (Retail): chat payloads can arrive as secret
--- values, which type() still calls "string" but which error when indexed. The
--- filter runs on every system message, so it must pass a secret one through
--- untouched rather than call :find on it.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")

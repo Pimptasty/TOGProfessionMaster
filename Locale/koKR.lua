@@ -1,25 +1,14 @@
--- Ultimate Profession Master -- Korean (koKR) locale
--- Any missing key falls back to enUS automatically via AceLocale.
--- Translations are best-effort; native-speaker review welcome.
-
 local _, addon = ...
 local L = addon.NewLocale("koKR")
 
--- ---------------------------------------------------------------------------
--- Main window
--- ---------------------------------------------------------------------------
 L["WindowTitle"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r"
 L["SyncLogTitle"]       = "Ultimate Profession Master — 동기화 기록"
 
--- Tab labels
 L["TabProfessions"]     = "전문기술"
 L["TabCooldowns"]       = "재사용 대기시간"
 L["TabReagents"]        = "재료"
 L["TabMissingRecipes"]  = "미보유 제조법"
 
--- ---------------------------------------------------------------------------
--- Browser tab
--- ---------------------------------------------------------------------------
 L["SearchPlaceholder"]  = "제조법 검색…"
 L["ViewGuild"]          = "길드"
 L["ViewMine"]           = "내 캐릭터"
@@ -35,7 +24,6 @@ L["NoMatchingRecipes"]  = "|cffaaaaaa(일치하는 제조법이 없습니다)|r"
 L["AddToShoppingList"]  = "+"
 L["You"]                = "본인"
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]      = "숙련 등급"
 L["BrowserSkillTierTip"]   = "숙련 등급 필터"
 L["BrowserSkillTierDesc"]  = "선택한 숙련 등급의 제조법만 표시합니다. 낮은 등급의 체크를 해제하면 목록에서 해당 제조법이 숨겨집니다. 여러 등급을 선택할 수 있으며 메뉴는 열린 상태로 유지됩니다. 하단의 전체 선택 / 전체 해제를 사용하세요. 숙련도 수치를 알 수 없는 제조법은 항상 표시됩니다."
@@ -50,7 +38,6 @@ L["TierGrandMaster"]       = "명인"
 L["TierIllustrious"]       = "위대한 명인"
 L["TierZenMaster"]         = "선(禪)의 대가"
 
--- Guild tab
 L["TabGuild"]               = "길드"
 L["GuildTabChars"]          = "%d명의 캐릭터 추적 중"
 L["GuildColProfession"]     = "전문 기술"
@@ -60,14 +47,10 @@ L["GuildColCountDesc"]      = "해당 전문 기술(또는 특화)을 보유한 
 L["GuildUnspecialized"]     = "특화 없음"
 L["GuildTabEmpty"]          = "아직 전문 기술 데이터가 없습니다. 애드온을 사용하는 길드원이 숙련도를 동기화하면 채워집니다."
 
--- Recipe detail popup
 L["PopupCrafters"]       = "보유 캐릭터"
 L["PopupOnList"]         = "쇼핑 목록에 있음"
 L["PopupNotOnList"]      = "쇼핑 목록에 없음"
 
--- ---------------------------------------------------------------------------
--- Cooldowns tab
--- ---------------------------------------------------------------------------
 L["ReadyOnly"]              = "준비 완료만"
 L["ShowAll"]                = "전체"
 L["FilterColProfession"]    = "전문기술"
@@ -111,13 +94,9 @@ L["MailBtnTooltipDesc"]     = "우편함을 연 다음 클릭하여 재료를 �
 L["BankBtn"]                = "[은행]"
 L["CloseBtn"]               = "닫기"
 
--- 전문기술 특화 보너스 산출 표시기
 L["SpecBonusGuaranteedDouble"]  = "확정 2배 산출"
 L["SpecBonusProcChance"]        = "추가 산출 확률"
 
--- ---------------------------------------------------------------------------
--- Shopping list tab
--- ---------------------------------------------------------------------------
 L["SectionShoppingList"]    = "쇼핑 목록"
 L["SectionMissingReagents"] = "부족한 재료"
 L["SectionReagentWatch"]    = "재료 감시"
@@ -133,9 +112,6 @@ L["ColNeed"]                = "필요"
 L["ColShort"]               = "부족"
 L["ColItem"]                = "아이템"
 
--- ---------------------------------------------------------------------------
--- Missing Recipes tab
--- ---------------------------------------------------------------------------
 L["MissingCharacterLabel"]      = "|c" .. (addon.BrandColor or "ffFF8000") .. "캐릭터|r"
 L["MissingProfessionLabel"]     = "|c" .. (addon.BrandColor or "ffFF8000") .. "전문기술|r"
 L["MissingSearchLabel"]         = "|c" .. (addon.BrandColor or "ffFF8000") .. "제조법 검색…|r"
@@ -182,14 +158,12 @@ L["MissingSrcTrainer"]          = "교관"
 L["MissingSrcOther"]            = "기타"
 L["MissingSrcUnknown"]          = "알 수 없음"
 
--- Settings: global item tooltip lines
 L["SettingsTooltipHeader"]          = "아이템 툴팁"
 L["SettingsTooltipShowCrafters"]    = "아이템 툴팁에 길드 제작자 표시"
 L["SettingsTooltipShowCraftersDesc"]= "현재 가리키는 아이템을 제작할 수 있는 모든 길드 동료를 나열하는 [UPM] 줄을 추가합니다. 접속 중은 흰색, 접속하지 않음은 회색. 획득 시 귀속 아이템은 건너뜁니다(어차피 거래 불가)."
 L["SettingsTooltipShowIds"]         = "툴팁에 아이템 ID / 주문 ID 표시"
 L["SettingsTooltipShowIdsDesc"]     = "아이템 ID와 (알 경우) 제조법 주문 ID를 포함한 [UPM] 줄을 추가합니다. 잘못된 아이콘이나 누락된 제조법을 진단할 때 주로 유용 — ID를 Wowhead에 붙여넣어 일치 여부를 확인하세요."
 
--- Settings: TBC Anniversary phase filter
 L["SettingsTBCPhaseHeader"]     = "TBC 기념 단계"
 L["SettingsTBCPhase"]           = "현재 콘텐츠 단계"
 L["SettingsTBCPhaseDesc"]       = "현재 기념 단계보다 늦은 단계의 미보유 제조법을 숨깁니다. 블리자드가 단계를 진행할 때마다 값을 올리세요. (활성 단계에서 이미 접근 가능한 제조법은 계속 표시됩니다.)"
@@ -198,9 +172,6 @@ L["SettingsTBCPhase2"]          = "2단계 — 뱀파이어 동굴 / 폭풍우 �
 L["SettingsTBCPhase3"]          = "3단계 — 검은 사원 / 하이잘 산"
 L["SettingsTBCPhase4"]          = "4단계 — 태양샘 / 마법사단의 영지"
 
--- ---------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------
 L["SettingsDisplayHeader"]  = "표시"
 L["SettingsMinimapBtn"]          = "미니맵 버튼 표시"
 L["SettingsMinimapBtnDesc"]      = "미니맵 실행 버튼을 표시하거나 숨깁니다."
@@ -230,39 +201,24 @@ L["SettingsViewLogDesc"]    = "최근 동기화 이벤트(최근 200개)의 스�
 L["SettingsClearLog"]       = "동기화 기록 지우기"
 L["SettingsClearLogConfirm"]= "모든 동기화 기록 항목을 지우시겠습니까?"
 
--- ---------------------------------------------------------------------------
--- Sync log
--- ---------------------------------------------------------------------------
 L["SyncLogModuleMissing"]   = "|cffaaaaaa(SyncLog 모듈이 로드되지 않음)|r"
 L["SyncLogNoEntries"]       = "|cffaaaaaa(아직 기록된 동기화 이벤트가 없습니다)|r"
 
--- ---------------------------------------------------------------------------
--- Minimap
--- ---------------------------------------------------------------------------
 L["MinimapHidden"]          = "미니맵 버튼 숨김. |cffFF8000/upm minimap|r을 사용하여 복원하세요."
 
--- ---------------------------------------------------------------------------
--- Tooltip
--- ---------------------------------------------------------------------------
 L["CraftedBy"]              = "제작자:"
 
--- ---------------------------------------------------------------------------
--- Alerts
--- ---------------------------------------------------------------------------
 L["AlertReadyFormat"]       = "|cff00ff00제작 준비 완료:|r %s × %d  (%s × %d 가방 안)"
 
--- Shopping list crafter alert
 L["ShoppingAlertEnable"]               = "이 제조법에 대한 제작자 알림 활성화"
 L["ShoppingAlertDisable"]              = "이 제조법에 대한 제작자 알림 비활성화"
 L["AlertCrafterOnline"]                = "|cffFFD700[UPM]|r %s 접속 — 제작 가능: %s"
 L["AlertCrafterOnlineAlt"]             = "|cffFFD700[UPM]|r %s 접속 (%s의 부캐) — 제작 가능: %s"
 
--- Cooldown-ready alert
 L["CooldownAlertEnable"]               = "이 재사용 대기시간 준비 알림 활성화"
 L["CooldownAlertDisable"]              = "이 재사용 대기시간 준비 알림 비활성화"
 L["AlertCooldownReady"]                = "|cff00ffff[UPM]|r 재사용 대기시간 준비: %s — %s"
 
--- Settings
 L["SettingsAlertsHeader"]              = "제작자 알림"
 L["SettingsCrafterAlert"]              = "제작자 알림 활성화"
 L["SettingsCrafterAlertDesc"]          = "쇼핑 목록의 알림 설정된 아이템을 제작할 수 있는 길드원이 접속하면 소리를 재생하고 화면을 깜빡입니다."
@@ -285,9 +241,6 @@ L["SettingsCooldownReminderInvalid"]       = "0에서 1440 사이의 정수 또�
 
 L["SettingsAHHeader"]                      = "경매장"
 
--- ---------------------------------------------------------------------------
--- Tooltips & button hover-text
--- ---------------------------------------------------------------------------
 L["TooltipRecipeTitle"]          = "제조법"
 L["TooltipRecipeDesc"]           = "제작 가능한 아이템 또는 주문의 이름입니다."
 L["TooltipCraftersTitle"]        = "제작자"
@@ -306,9 +259,6 @@ L["TooltipClickTransmutes"]      = "변환 보려면 클릭"
 L["TooltipClickDetailsFormat"]   = "%s 보려면 클릭"
 L["TooltipClickDetailsFallback"] = "세부 정보"
 
--- ---------------------------------------------------------------------------
--- Mail composer
--- ---------------------------------------------------------------------------
 L["MailSubjectFormat"]      = "재사용 대기시간 보급: %s"
 L["MailBodyFormat"]         = "안녕하세요 %s님! 이 재료들을 사용하여 %s을(를) 만들어 주세요. 제작할 시간이 있을 때 %s을(를) 보내주세요. 감사합니다!"
 L["MailMsgOpenMailbox"]     = "먼저 우편함을 여세요."
@@ -316,17 +266,11 @@ L["MailMsgHasItems"]        = "우편에 이미 첨부된 아이템이 있습니
 L["MailMsgCannotFulfill"]   = "이행할 수 없습니다."
 L["MailMsgCouldNotAttach"]  = "아이템을 첨부할 수 없습니다."
 
--- ---------------------------------------------------------------------------
--- Minimap button tooltip (LDB)
--- ---------------------------------------------------------------------------
 L["MinimapTooltipLeftClick"]   = "|cffffd100왼쪽 클릭|r으로 전문기술 탐색기 표시/숨김"
 L["MinimapTooltipRightClick"]  = "|cffffd100오른쪽 클릭|r으로 재료 표시/숨김"
 L["MinimapTooltipShiftLeft"]   = "|cffffd100쉬프트+왼쪽|r으로 설정 열기"
 L["MinimapButtonShown"]        = "미니맵 버튼 표시됨."
 
--- ---------------------------------------------------------------------------
--- Slash command help (/upm help) -- 명령어 이름은 번역되지 않음
--- ---------------------------------------------------------------------------
 L["SlashHelpHeader"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r — 명령어:"
 L["SlashHelpOpen"]          = "전문기술 탐색기 열기"
 L["SlashHelpReagents"]      = "부족한 재료 열기"
@@ -343,18 +287,12 @@ L["AHScannerOpenAH"]        = "검색하려면 경매장을 여세요."
 L["AHOpenFirst"]            = "먼저 경매장을 여세요."
 L["AHNoItemsToScan"]        = "현재 보기에 검색할 아이템이 없습니다."
 
--- ---------------------------------------------------------------------------
--- Bank request dialog (Compat.lua)
--- ---------------------------------------------------------------------------
 L["BankDialogTitle"]        = "길드 은행에 요청"
 L["BankDialogBanker"]       = "은행원:"
 L["BankDialogQty"]          = "수량:"
 L["BankDialogSend"]         = "요청 보내기"
 L["BankDialogCancel"]       = "취소"
 
--- ---------------------------------------------------------------------------
--- 삭제 확인 및 기타 명령어 출력
--- ---------------------------------------------------------------------------
 L["MsgGuildDataPurged"]      = "모든 길드 데이터가 삭제되었습니다."
 L["MsgOwnDataPurged"]        = "캐릭터 데이터가 삭제되었습니다."
 L["SlashForceBroadcastSent"] = "강제 브로드캐스트 전송됨."
@@ -362,9 +300,6 @@ L["SlashDebugEnabled"]       = "|cff00ff00활성화|r"
 L["SlashDebugDisabled"]      = "|cffff4444비활성화|r"
 L["SlashDebugToggleFormat"]  = "디버그 출력 %s"
 
--- ---------------------------------------------------------------------------
--- 전문기술 이름 (공식 Blizzard koKR, 전체 15)
--- ---------------------------------------------------------------------------
 L["ProfAlchemy"]        = "연금술"
 L["ProfBlacksmithing"]  = "대장기술"
 L["ProfCooking"]        = "요리"
@@ -381,9 +316,6 @@ L["ProfInscription"]    = "주문각인"
 L["ProfFishing"]        = "낚시"
 L["ProfSmelting"]       = "제련"
 
--- ---------------------------------------------------------------------------
--- Crafting tab (added in v0.8.0) -- TODO: translate (English fallback for now)
--- ---------------------------------------------------------------------------
 L["TabCrafting"]        = "Crafting"
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"

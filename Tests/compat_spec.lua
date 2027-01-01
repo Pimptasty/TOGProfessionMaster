@@ -1,24 +1,9 @@
--- Compat: the version flags and API shims every other module branches on.
---
--- These are decided ONCE at load time from the client build, so the only honest
--- way to test them is to load the file again under each build — which is what
--- this spec does. It matters because `addon.isTBC` and friends gate real
--- behaviour (the separate Craft window on Vanilla/TBC, the skill cap shown on
--- every skill readout), and a wrong flag is invisible until someone logs into
--- that flavour.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
 
 local wow = env.wow
 
--- Load a FRESH copy of Compat.lua at a given client build.
---
--- The namespace INHERITS the booted addon (Compat is a member of it and calls
--- back into it — addon:DebugPrint at file scope, for one) but WRITES land on the
--- scratch table, so re-loading at five different builds never disturbs the real
--- addon's flags for the other spec files sharing this Lua state.
 local function compatAt(iface)
 	wow.setProject(WOW_PROJECT_CLASSIC, { iface = iface })
 	local ns = setmetatable({}, { __index = env.boot() })
@@ -37,8 +22,6 @@ before_each(function()
 end)
 
 after_each(function()
-	-- Any spec here leaves the flavour where it found it; the whole suite shares
-	-- one Lua state and a stray build number would silently re-flavour later files.
 	wow.useClassicEra()
 end)
 
@@ -49,7 +32,6 @@ describe("version flags", function()
 		{ iface = 30403, flag = "isWrath",   cap = 450 },
 		{ iface = 40402, flag = "isCata",    cap = 525 },
 		{ iface = 50500, flag = "isMoP",     cap = 600 },
-		-- Retail: caps are per expansion line, so there is no one cap.
 		{ iface = 120100, flag = "isRetail", cap = nil },
 	}
 	local ALL = { "isVanilla", "isTBC", "isWrath", "isCata", "isMoP", "isRetail" }
@@ -69,8 +51,6 @@ describe("version flags", function()
 
 	it("sets the profession skill cap for the expansion", function()
 		for _, case in ipairs(CASES) do
-			-- rawget: the scratch namespace inherits the booted addon, so a nil
-			-- written here would otherwise read through to Era's 300.
 			assert.equal(case.cap, rawget(compatAt(case.iface), "SKILL_CAP"))
 		end
 	end)
@@ -124,14 +104,10 @@ describe("GetRecipeSkillRank", function()
 	end)
 
 	it("answers another character's SYNCED rank for the recipe's line", function()
-		-- The per-line ranks arrive on the owner's professions leaf and are stored
-		-- under the profession's record; the gate reads that line, not the
-		-- profession-wide rank (90), which is on another line's scale.
 		local ns = compatAt(120100)
 		local gdb = env.boot():GetGuildDb()
 		gdb.skills["Other-Realm"][164].lines = { [2872] = { skillRank = 35, skillMax = 100 } }
 		assert.equal(35, ns:GetRecipeSkillRank("Other-Realm", 164, { skillLine = 2872 }))
-		-- A line nobody recorded stays unknown: nil = do not gate.
 		assert.is_nil(ns:GetRecipeSkillRank("Other-Realm", 164, { skillLine = 2822 }))
 	end)
 
@@ -141,13 +117,10 @@ describe("GetRecipeSkillRank", function()
 		gdb.skills[ME][164].lines = { [2872] = { skillRank = 12, skillMax = 100 } }
 		_G.C_TradeSkillUI = nil
 		assert.equal(12, ns:GetRecipeSkillRank(ME, 164, { skillLine = 2872 }))
-		-- The live read still wins when it answers.
 		_G.C_TradeSkillUI = { GetProfessionInfoBySkillLineID = function() return { skillLevel = 44 } end }
 		assert.equal(44, ns:GetRecipeSkillRank(ME, 164, { skillLine = 2872 }))
 	end)
 
-	-- In game on Retail with no profession window open the live call answers
-	-- skillLevel 0 (operator, 2026-10-04). Taken as a rank it hid every recipe.
 	it("treats a live 0 as no answer, and a recorded 0 as unknown", function()
 		local ns = compatAt(120100)
 		local gdb = env.boot():GetGuildDb()
@@ -184,9 +157,6 @@ describe("container shim", function()
 			GetContainerNumSlots  = function() return 20 end,
 			GetContainerItemLink  = function() return "link" end,
 		}
-		-- The shim closes over the GLOBAL, not a captured upvalue, so it has to
-		-- stay installed for the call — as it is in game, where C_Container never
-		-- disappears mid-session.
 		local ns = compatAt(11508)
 		assert.equal(102, ns:GetContainerItemInfo(1, 2).itemID)
 		assert.equal(20, ns:GetContainerNumSlots(1))
@@ -208,9 +178,6 @@ describe("container shim", function()
 	end)
 
 	it("derives the item id from the link on builds that omit it", function()
-		-- Older Classic/TBC builds return only 7 values. Without this the
-		-- cooldown supply-mail bag scan matched nothing and told the player they
-		-- had no reagents when they did.
 		_G.C_Container = nil
 		_G.GetContainerItemInfo = function()
 			return "tex", 5, false, 2, false, false,
@@ -246,14 +213,6 @@ describe("container shim", function()
 	end)
 end)
 
--- Audit finding 33: `addon.GetAddOnMetadata`, `addon:GetSpellInfo` and
--- `addon:GetItemInfo` were shims with NO production caller, and three cases
--- here vouched for them -- a green spec about dead code. Those
--- three cases are gone because the shims were deleted on purpose (the only
--- GetAddOnMetadata resolution that runs is TOGProfessionMaster.lua's own,
--- which loads before Compat; GetSpellInfo is the real function on every
--- flavour and is called bare; the item path is addon.Item.GetInfo, specced
--- below). What replaces them asserts the copy that actually runs.
 describe("addon-info shims", function()
 	it("prefers the C_AddOns namespace when present", function()
 		_G.C_AddOns = {
@@ -273,14 +232,6 @@ describe("addon-info shims", function()
 	end)
 
 	it("addon.Version is the product of the main file's own resolution, not of a Compat shim", function()
-		-- The main file loads before Compat.lua, so it cannot use a shim here;
-		-- this pins that the value the /togpm version command prints is the one
-		-- the harness's TOC metadata carried at boot (env_togpm seeds it before
-		-- loading the core -- the PACKAGED branch of that line). The "dev"
-		-- fallback branch is NOT pinned: addon.Version is resolved once at load
-		-- and AceAddon refuses a second NewAddon, so the main file cannot be
-		-- booted again with the metadata absent. Said so it is not read as
-		-- covered.
 		local ns = env.boot()
 		assert.equal(env.VERSION, ns.Version)
 		assert.is_nil(ns.GetAddOnMetadata)
@@ -289,18 +240,6 @@ describe("addon-info shims", function()
 	end)
 end)
 
--- The item API resolver. Audit findings 26 and 27.
---
--- Every bare name it covers is a DEPRECATION FALLBACK that
--- Blizzard_DeprecatedItemScript.lua assigns from C_Item only when the
--- `loadDeprecationFallbacks` CVar is on -- so on a client with it off the bare
--- global is nil, an unguarded call raises and a presence-guarded one silently
--- skips. Both shapes shipped here.
---
--- Finding 27's point, and the reason each case sets the two spellings to
--- DIFFERENT functions: the harness env installs both names as the SAME function
--- object, so a spec that stubs one name and asserts the answer cannot tell which
--- one was called. Different answers per spelling is the only shape that can.
 describe("item API resolver", function()
 	local ns
 
@@ -322,17 +261,12 @@ describe("item API resolver", function()
 	end)
 
 	it("answers nil when NEITHER spelling exists, instead of raising", function()
-		-- This is the CVar-off client. The old code either raised here or, worse,
-		-- skipped its whole branch behind `if GetItemInfo and ... then`.
 		_G.C_Item = {}
 		_G.GetItemInfo = nil
 		assert.is_nil(ns.Item.GetInfo(1))
 	end)
 
 	it("resolves at CALL time, so a later stub is honoured", function()
-		-- Early binding would capture whatever was installed when Compat loaded
-		-- and ignore every later assignment -- specs would pass while measuring
-		-- the env's function rather than their own.
 		_G.C_Item = {}
 		_G.GetItemInfo = function() return "first" end
 		assert.equal("first", ns.Item.GetInfo(1))
@@ -341,9 +275,6 @@ describe("item API resolver", function()
 	end)
 
 	it("maps GetItemIcon to GetItemIconByID, which is NOT the same name", function()
-		-- The bare-to-namespaced mapping is not one-to-one. A mechanical rename
-		-- to C_Item.GetItemIcon produces a nil that only shows up in game as a
-		-- missing texture.
 		_G.C_Item = { GetItemIconByID = function() return 4242 end,
 		              GetItemIcon     = function() return "WRONG" end }
 		assert.equal(4242, ns.Item.GetIcon(1))
@@ -363,8 +294,6 @@ describe("item API resolver", function()
 		assert.equal("icon",     ns.Item.GetIcon(1))
 		assert.equal("count",    ns.Item.GetCount(1))
 		assert.equal("quality",  ns.Item.GetQualityColor(1))
-		-- Findings 29/31: the one name the sweep left out, and the one bare
-		-- unguarded call left in the addon (ScanSaltShaker's second tier).
 		assert.equal("cooldown", ns.Item.GetCooldown(1))
 	end)
 
@@ -462,9 +391,6 @@ describe("tooltip anchoring", function()
 	end)
 end)
 
--- WoW Forever (in game 2026-09-27): no bare GetSpellCooldown, and IsSpellKnown
--- only as an off-by-default deprecation fallback. The helpers must answer the
--- classic shape from the namespaced API there, and the bare one elsewhere.
 describe("the spell API helpers", function()
 	local ns, saved
 	local NAMES = { "C_Spell", "C_SpellBook", "GetSpellCooldown", "IsSpellKnown", "Enum",
@@ -521,15 +447,11 @@ describe("the spell API helpers", function()
 		assert.is_nil((ns.Spell.GetCooldown(1)))
 	end)
 
-	-- From here on, the HARNESS's C_Spell / C_SpellBook (WoWAPITesting a7675ce,
-	-- inbox a092c095), fed through wow.spells / wow.knownSpells, instead of
-	-- hand-built stand-ins. The helpers resolve the namespaced API FIRST.
-
 	it("unpacks C_Spell.GetSpellInfo's table into the classic list", function()
 		wow.spells[17041] = { name = "Axesmith", icon = 99, maxRange = 5 }
 		local name, rank, icon, castTime, minRange, maxRange, spellID = ns.Spell.GetInfo(17041)
 		assert.equal("Axesmith", name)
-		assert.is_nil(rank)   -- the SpellInfo table carries no rank
+		assert.is_nil(rank)
 		assert.equal(99, icon)
 		assert.equal(0, castTime)
 		assert.equal(0, minRange)
@@ -597,11 +519,7 @@ describe("the spell API helpers", function()
 		assert.is_false(ns.Spell.IsKnown(8, false))
 	end)
 
-	-- WoW Forever as the harness models it: Mainline with no bare GetSpellInfo /
-	-- GetSpellTexture / GetSpellCooldown, and IsSpellKnown removed with the other
-	-- deprecation fallbacks. The Guild tab raised on exactly this, in game 2026-09-27.
 	it("answers every helper on a WoW Forever client", function()
-		-- Present on the classic client first, so the absence below is real.
 		local GONE = { "GetSpellInfo", "IsSpellKnown" }
 		for _, name in ipairs(GONE) do
 			assert.is_function(_G[name], name .. " should exist before the switch")
@@ -618,9 +536,6 @@ describe("the spell API helpers", function()
 		assert.is_true(ns.Spell.IsKnown(17041, false))
 	end)
 end)
-
--- Tooltip.AnchorFrame's specs left with the function: popup placement is
--- LibAceGUIWidgets' AnchorPopup now, specced in that library.
 
 describe("TOGBankClassic integration", function()
 	local ns
@@ -651,10 +566,6 @@ describe("TOGBankClassic integration", function()
 	end)
 
 	it("does not count an EX-banker whose stored inventory TOGBank still holds", function()
-		-- TOGBank keeps a record for a character whose bank note was removed
-		-- (its TOOLTIP-002 class); it is in Info.alts but not in GetBanks().
-		-- Counting it lit the [Bank] button against stock nobody could send.
-		-- TOGBankClassic's finding, thread 5eef0788 F2.
 		installBank({
 			Bank1 = { items = { { ID = 2589, Count = 20 } } },
 			Retired = { items = { { ID = 2589, Count = 20 } } },
@@ -680,9 +591,6 @@ describe("TOGBankClassic integration", function()
 	end)
 
 	it("sums every stack a banker holds, not just the first", function()
-		-- A bank stores one entry per STACK, so a reagent held in bulk is
-		-- always several entries. Reporting the first one under-counted the
-		-- tooltip AND capped ShowRequestDialog's maxRequestable at one stack.
 		installBank({
 			Abe = { items = {
 				{ ID = 2589, Count = 20 },
@@ -697,8 +605,6 @@ describe("TOGBankClassic integration", function()
 	end)
 
 	it("agrees with GetStock when every alt is a banker", function()
-		-- GetStock IS the sum of GetBanksWithItem since v1.1.0; this pins that
-		-- the composition holds rather than two walks happening to agree.
 		installBank({
 			Abe = { items = { { ID = 2589, Count = 20 }, { ID = 2589, Count = 7 } } },
 			Zed = { items = { { ID = 2589, Count = 12 } } },
@@ -722,21 +628,13 @@ describe("TOGBankClassic integration", function()
 	end)
 
 	it("delegates the banker test to TOGBank's own normalising check", function()
-		-- Rolling our own short-name match broke on connected realms, where
-		-- GetBanks() returns "Name-Realm".
 		installBank({})
 		assert.is_true(ns.Bank.IsBanker("Banker-Testrealm"))
 		assert.is_false(ns.Bank.IsBanker("Someone-Testrealm"))
 		assert.is_false(ns.Bank.IsBanker(nil))
 	end)
 
-	-- TOGBankClassic v1.4.2, INV2-RETIRE-003 (peer-review thread 18f6cc11):
-	-- the per-alt `items` rows are gone -- not written, stripped on load -- and
-	-- the inventory is read through `Guild:GetAltItemTotal(altName, itemId)`.
-	-- These install THAT shape: an alt record with no `items` at all, and the
-	-- accessor answering.
 	describe("against a TOGBankClassic where alt.items is nil and GetAltItemTotal exists", function()
-		--- `store[altName][itemId] = count`, the way the V2 store answers.
 		local function installV2(store, banks, opts)
 			_G.TOGBankClassic_Guild = {
 				Info = { alts = {} },
@@ -748,7 +646,7 @@ describe("TOGBankClassic integration", function()
 				NormalizeName = opts and opts.normalize,
 			}
 			for altName in pairs(store) do
-				_G.TOGBankClassic_Guild.Info.alts[altName] = { lastScan = 1 }   -- no items field
+				_G.TOGBankClassic_Guild.Info.alts[altName] = { lastScan = 1 }
 			end
 		end
 
@@ -769,7 +667,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("would have reported EMPTY everywhere on the old reader -- the failure the finding describes", function()
-			-- Same fixture, read the old way: nothing.
 			installV2({ Bank1 = { [2589] = 20 } }, { "Bank1" })
 			local legacy = 0
 			for _, alt in pairs(_G.TOGBankClassic_Guild.Info.alts) do
@@ -780,8 +677,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("prefers the accessor over stale rows when a record carries both", function()
-			-- An older SavedVariable read by a newer client before the strip ran,
-			-- or a shim answering `items`: the accessor is the truth either way.
 			installV2({ Bank1 = { [2589] = 20 } }, { "Bank1" })
 			_G.TOGBankClassic_Guild.Info.alts.Bank1.items = { { ID = 2589, Count = 999 } }
 			assert.equal(20, ns.Bank.GetStock(2589))
@@ -789,8 +684,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("normalizes the roster name before asking the store, and reports the roster name back", function()
-			-- GetBanks hands out roster names; the store is keyed by TOGBank's
-			-- normalized form. The player sees the name GetBanks gave.
 			installV2({ ["Abe-Testrealm"] = { [2589] = 7 } }, { "Abe" },
 			          { normalize = function(_, n) return n .. "-Testrealm" end })
 			local out = ns.Bank.GetBanksWithItem(2589)
@@ -800,8 +693,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("still opens the request dialog's gate on accessor-reported stock", function()
-			-- ShowRequestDialog sums GetBanksWithItem into totalStock; with the
-			-- rows gone that sum was 0 and the dialog refused every request.
 			local said
 			_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) said = msg end }
 			installV2({ Bank1 = { [111] = 1 } }, { "Bank1" })
@@ -829,18 +720,11 @@ describe("TOGBankClassic integration", function()
 		assert.is_nil(said)
 	end)
 
-	-- TOGBank SETTINGS-CANON-001 (peer-review thread 17a1f2c9): Guild:AddRequest
-	-- ENFORCES the officer's maximum request %, per bank, less the requester's open
-	-- orders there. The dialog used to offer a percent of the WHOLE GUILD's stock,
-	-- so it offered quantities Send was then refused for, and printed "Check that
-	-- TOGBankClassic is synced" in place of the reason AddRequest gave.
 	describe("the request dialog against TOGBank's enforced allowance", function()
 		local said, added
 
 		after_each(function() _G.TOGBankClassic_Options = nil end)
 
-		--- Two bankers (Abe 10, Zed 30) at `pct`, with `open[bank]` already on order,
-		--- modelled on TOGBank's own RequestAllowance/RequestLimitText shapes.
 		local function installLimited(pct, open, addResult, addWhy)
 			installBank({
 				Abe = { items = { { ID = 2589, Count = 10 } } },
@@ -876,17 +760,11 @@ describe("TOGBankClassic integration", function()
 		it("offers the selected bank's allowance, not a percent of the guild's stock", function()
 			installLimited(50, { Abe = 2 }, true)
 			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
-			-- Abe (sorted first) holds 10: 50% is 5, less 2 on order. The old
-			-- whole-guild figure was floor(40 * 50%) = 20.
 			assert.equal(3, dialog().maxRequestable)
 			assert.equal("/ max 3", dialog().maxLbl:GetText())
 		end)
 
 		it("hovers and clicks the item through TOGPM's own item-link code", function()
-			-- LibAceGUIWidgets MINOR 39 (TOGPM contract 1d7a76ba): the item row's
-			-- onEnter / onLeave / onClick replace the library's built-in hover and
-			-- click, so the dialog keeps hold-to-compare (ItemLink.SetItem starts
-			-- the modifier watch, EndHover stops it) and a rebound chat-link key.
 			installLimited(50, nil, true)
 			local calls = {}
 			local tip = {
@@ -895,10 +773,6 @@ describe("TOGBankClassic integration", function()
 				Hide = function() calls[#calls + 1] = { "hide" } end,
 			}
 			_G.GameTooltip = tip
-			-- On the BOOTED addon, not this test's scratch namespace: the library
-			-- caches the dialog by name, so its row callbacks close over whichever
-			-- scratch namespace built it first, and every scratch namespace reads
-			-- through to the booted addon.
 			local base = env.boot()
 			local savedItemLink = rawget(base, "ItemLink")
 			base.ItemLink = {
@@ -989,7 +863,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("caps at the bank's own stock when the officer sets no limit", function()
-			-- At 100% AddRequest gates nothing; the order is from one bank.
 			installLimited(100, { Abe = 9 }, true)
 			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
 			assert.equal(10, dialog().maxRequestable)
@@ -997,17 +870,12 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("pairs the selected banker's stock with that banker's cap on the stock line", function()
-			-- Independent review, finding 3: "Bank stock: 40 | Max requestable: 5
-			-- (50%)" read as a wrong sum -- 5 is 50% of Abe's 10, not of the guild's 40.
 			installLimited(50, nil, true)
 			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
 			assert.equal("Bank stock: 10  |  Max requestable: 5 (50%)", dialog().stockLbl:GetText())
 		end)
 
 		it("re-checks the allowance at Send, keeping the quantity typed", function()
-			-- Independent review, finding 2: an open order filled while the dialog
-			-- sat open raised the allowance, and the stale figure refused an order
-			-- TOGBank would have taken.
 			local open = { Abe = 2 }
 			installLimited(50, open, true)
 			ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
@@ -1020,7 +888,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("never offers a view-only banker, even as the alphabetical first", function()
-			-- Independent review, finding 4: VIEWBANK-001 refuses them in AddRequest.
 			installLimited(50, nil, true)
 			_G.TOGBankClassic_Guild.IsViewOnlyBank = function(_, n) return n == "Abe" end
 			_G.UIDROPDOWNMENU_ADDED = {}
@@ -1097,10 +964,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		describe("while TOGBank's shop is on", function()
-			-- Independent review, finding 1: AddRequest refuses any order without
-			-- shopOrder = true while the shop sells (SHOP-NOFREE-001), so every
-			-- [Bank] order failed. Guild:ShopOrderFields is TOGBank's builder for
-			-- other addons: merge every field but `prompt`, show `prompt`.
 			local function installShop(fields)
 				installLimited(50, nil, true)
 				_G.TOGBankClassic_Guild.ShopOrderFields = function(_, itemID)
@@ -1123,7 +986,6 @@ describe("TOGBankClassic integration", function()
 				assert.equal(2, added.quantity)
 			end)
 
-			-- The dialog's height, once with the shop off: what the line must add to.
 			local function heightWithoutShop()
 				installShop(nil)
 				ns.Bank.ShowRequestDialog(2589, "Linen Cloth")
@@ -1164,15 +1026,9 @@ describe("TOGBankClassic integration", function()
 		end)
 	end)
 
-	-- The user, 2026-09-14, of TOGBank's green dots: "i would like to add those
-	-- dots next to the items in TOGPM as well if they have the bank button
-	-- available, so folks can tell at a glance if it's stale or not." The
-	-- state per banker is TOGBank's `Guild:GetAltStaleness`; the colours are
-	-- read from its Browse window's tables when present.
 	describe("the staleness dot on [Bank]", function()
 		local DOT = "\226\128\162"
 
-		--- TOGBank with the staleness accessor: `states[altName] = state`.
 		local function installStale(alts, banks, states)
 			installBank(alts, banks)
 			_G.TOGBankClassic_Guild.GetAltStaleness = function(_, norm)
@@ -1199,8 +1055,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("is the WORST state across the bankers holding the item", function()
-			-- One dot stands for every banker; a red among greens is what the
-			-- glance is for.
 			installStale({ Abe = { items = { { ID = 2589, Count = 1 } } },
 			               Bob = { items = { { ID = 2589, Count = 1 } } },
 			               Zed = { items = { { ID = 2589, Count = 1 } } } },
@@ -1220,9 +1074,6 @@ describe("TOGBankClassic integration", function()
 		end)
 
 		it("paints the dot in TOGBank's own colour when its Browse window publishes one", function()
-			-- The palette is read from TOGBankClassic_UI_Browse.STATE_COLOR so a
-			-- change there reaches these dots; the local table is only the
-			-- fallback for a TOGBank that has the accessor but not the window.
 			installStale({ Abe = { items = { { ID = 2589, Count = 1 } } } }, { "Abe" }, { Abe = "current" })
 			_G.TOGBankClassic_UI_Browse = {
 				STATE_COLOR = { current = "ff123456" },
@@ -1248,17 +1099,15 @@ describe("TOGBankClassic integration", function()
 			ns.Bank.Decorate(raw, 2589)
 			assert.equal(ns.Bank.ButtonText(2589), raw.text)
 			assert.equal(2589, raw._bankItemId)
-			-- A widget is pooled account-wide: no field may ride into its next owner.
 			local widget = { frame = {}, SetText = function(self, t) self.text = t end }
 			ns.Bank.Decorate(widget, 2589, nil, "Bank")
 			assert.equal("|cff00ff00" .. DOT .. "|r Bank", widget.text)
 			assert.is_nil(widget._bankItemId)
-			-- A button whose text lives on a separate FontString.
 			local fs, btn = { SetText = function(self, t) self.text = t end }, {}
 			ns.Bank.Decorate(btn, 2589, fs)
 			assert.equal(ns.Bank.ButtonText(2589), fs.text)
 			assert.equal(2589, btn._bankItemId)
-			ns.Bank.Decorate(nil, 2589)   -- tolerated
+			ns.Bank.Decorate(nil, 2589)
 		end)
 
 		it("adds one tooltip line per banker, name, count and status, in TOGBank's colour", function()

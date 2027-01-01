@@ -1,12 +1,3 @@
--- The Missing Recipes tab's set computation.
---
--- "Missing" is a subtraction: the shipped recipe universe for a profession minus
--- what the character (personal scope) or anyone in the guild (guild scope)
--- already knows. Both halves of that subtraction have been wrong in shipped
--- versions — the known-set because scanned recipes could be keyed by crafted
--- item id rather than spell id, and the guild half because a cross-guild alt's
--- recipe counted as "the guild has it".
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -16,7 +7,6 @@ local ME   = "Testchar-Testrealm"
 local MATE = "Bob-Testrealm"
 local ALCHEMY = 171
 
--- Three Alchemy recipes at different learn skills.
 local A, B, C = 2330, 2331, 2332
 
 setup(function()
@@ -24,25 +14,14 @@ setup(function()
 	env.loadModule("Data/CooldownIds.lua")
 	env.loadModule("Modules/HashManager.lua")
 	env.loadModule("Scanner.lua")
-	-- The On AH column reads addon.Price. Same story as SharedWidgets below: a
-	-- whole-suite run had it from an earlier spec, a single-file run did not.
 	env.loadModule("Modules/Price.lua")
-	-- SharedWidgets before the tab, mirroring the TOC. MissingRecipesTab reads
-	-- addon.ItemLink.SOURCE_LABELS at FILE scope, so loading it first is not
-	-- optional — without this the file errors on load. It passed for a while
-	-- anyway, because in a whole-suite run an earlier spec had already put
-	-- ItemLink on the shared namespace; only a single-file run showed it.
 	env.loadModule("GUI/SharedWidgets.lua")
 	M = env.loadModule("GUI/MissingRecipesTab.lua").MissingRecipesTab
-	-- The locale table is a file-local in every addon file; fetch our own the
-	-- same way they do rather than reaching for a namespace field that isn't there.
 	L = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
 end)
 
 before_each(function()
 	env.install()
-	-- See browserlist_spec: recipes have to exist on the simulated client or
-	-- the Vanilla spell-existence filter drops them.
 	env.spellsExist(A, B, C)
 	gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = true } })
@@ -56,13 +35,10 @@ before_each(function()
 	ns.sourceDB = { [ALCHEMY] = {} }
 	gdb.skills[ME] = { [ALCHEMY] = { skillRank = 150, skillMax = 300 } }
 	gdb.accountChars[ME] = true
-	-- Both spellings -- the code reads through addon.Item.*, which prefers
-	-- C_Item exactly as the client does. See env.itemAPI.
 	env.itemAPI("GetItemInfo", function() return nil end)
 	env.itemAPI("GetItemIcon", function() return nil end)
 end)
 
--- Rows are keyed by the recipe's SPELL id.
 local function ids(list)
 	local out = {}
 	for _, row in ipairs(list) do out[#out + 1] = assert(row.spellId, "row carried no spellId") end
@@ -93,9 +69,6 @@ describe("BuildMissingList — personal scope", function()
 	end)
 
 	it("recognises a recipe stored under its crafted-item id", function()
-		-- Vanilla/Hardcore scans key by crafted item; the recipe universe is
-		-- keyed by spell. A direct lookup missed every non-Enchanting recipe and
-		-- the tab told players they were missing things they had.
 		knows(ME, A, 118)
 		assert.same({ B, C }, ids(M._BuildMissingList(ME, ALCHEMY, true, false, false, "char")))
 	end)
@@ -106,7 +79,6 @@ describe("BuildMissingList — personal scope", function()
 	end)
 
 	it("can learn now hides recipes above the character's rank", function()
-		-- Rank 150: the 200-skill recipe is out of reach.
 		assert.same({ A, B }, ids(M._BuildMissingList(ME, ALCHEMY, true, true, false, "char")))
 	end)
 
@@ -138,8 +110,6 @@ describe("BuildMissingList — guild scope", function()
 	end)
 
 	it("still counts a recipe as missing when only a cross-guild alt knows it", function()
-		-- The guild view answers "what can nobody HERE make?" — an alt parked in
-		-- another guild doesn't cover the gap.
 		knows("Away-Testrealm", A)
 		assert.same({ A, B, C }, ids(M._BuildMissingList(nil, ALCHEMY, true, false, false, "guild")))
 	end)
@@ -168,7 +138,7 @@ describe("row contents", function()
 		env.setRecipeDB({
 			[ALCHEMY] = {
 				[A] = { name = "a", requiredSkill = 200 },
-				[B] = { name = "b" },                      -- no learn skill shipped
+				[B] = { name = "b" },
 				[C] = { name = "c", requiredSkill = 1 },
 			},
 		})
@@ -226,7 +196,7 @@ describe("character and profession pickers", function()
 		local seen = {}
 		for _, ck in ipairs(list) do seen[ck] = true end
 		assert.is_true(seen["Alt-Testrealm"])
-		assert.is_nil(seen[MATE])      -- not one of ours
+		assert.is_nil(seen[MATE])
 	end)
 
 	it("always includes the logged-in character, even with no scan yet", function()
@@ -235,7 +205,7 @@ describe("character and profession pickers", function()
 	end)
 
 	it("lists a character's professions we ship data for, by name", function()
-		gdb.skills[ME][999] = { skillRank = 1, skillMax = 1 }   -- no recipe data
+		gdb.skills[ME][999] = { skillRank = 1, skillMax = 1 }
 		assert.same({ ALCHEMY }, M._GetProfessionsForCharacter(ME))
 	end)
 
@@ -257,17 +227,7 @@ describe("character and profession pickers", function()
 	end)
 end)
 
--- Skill-RANK books (audit finding 24). A rank book raises the profession CAP; it
--- is not a recipe and must vanish once the character has read it, while staying
--- listed for a character who has not. The filter that used to be here never ran
--- once -- it tested `type(data.teaches) == "string"` against a table keyed by
--- rank NAME, and `teaches` is a spell id -- so a maxed character was told
--- forever to go and buy books they had already consumed.
 describe("BuildMissingList -- skill-rank books", function()
-	-- Two of the three fixture recipes stand in for rank books: B requires 100,
-	-- C requires 200. Classification is addon.ItemLink.TeachingItem's second
-	-- return in production; stubbed here so this spec measures the SKILL GATE
-	-- and not ProfessionDB's classifier, which has its own specs upstream.
 	local savedTeachingItem
 
 	before_each(function()
@@ -278,7 +238,6 @@ describe("BuildMissingList -- skill-rank books", function()
 		ns.ItemLink.TeachingItem = savedTeachingItem
 	end)
 
-	-- Mark the given recipe ids as rank books.
 	local function rankBooks(...)
 		local flagged = {}
 		for _, id in ipairs({ ... }) do flagged[id] = true end
@@ -294,21 +253,17 @@ describe("BuildMissingList -- skill-rank books", function()
 	end
 
 	it("derives the cap a rank book grants from every requiredSkill that ships", function()
-		-- 125 / 200 / 275 / 300 are the ONLY values carried by any rank book in
-		-- ProfessionDB, across all five flavours (measured against the shipped
-		-- _core data, 2026-08-18). Note the last two: a flat requiredSkill + 100
-		-- would put Master First Aid at 400 and never hide it.
-		assert.equal(225, M._RankBookGrantedCap(125))   -- Expert
-		assert.equal(300, M._RankBookGrantedCap(200))   -- Artisan
-		assert.equal(375, M._RankBookGrantedCap(275))   -- Master Fishing
-		assert.equal(375, M._RankBookGrantedCap(300))   -- Master First Aid
-		assert.equal(600, M._RankBookGrantedCap(600))   -- clamped at the ceiling
+		assert.equal(225, M._RankBookGrantedCap(125))
+		assert.equal(300, M._RankBookGrantedCap(200))
+		assert.equal(375, M._RankBookGrantedCap(275))
+		assert.equal(375, M._RankBookGrantedCap(300))
+		assert.equal(600, M._RankBookGrantedCap(600))
 		assert.is_nil(M._RankBookGrantedCap(nil))
-		assert.is_nil(M._RankBookGrantedCap("Expert"))  -- the old key type
+		assert.is_nil(M._RankBookGrantedCap("Expert"))
 	end)
 
 	it("hides a rank book once the cap it grants has been reached", function()
-		rankBooks(B)                       -- requiredSkill 100 -> grants 225
+		rankBooks(B)
 		assert.same({ A, C }, listAt(225))
 	end)
 
@@ -318,39 +273,27 @@ describe("BuildMissingList -- skill-rank books", function()
 	end)
 
 	it("hides only the ranks already taken, not every rank book", function()
-		-- The reviewer's own acceptance test, and the half that a blanket
-		-- "hide all rank books" fix would get wrong: at cap 300 the Expert-tier
-		-- book (grants 225) is gone and the Artisan-tier one (grants 375) stays.
-		rankBooks(B, C)                    -- B grants 225, C (200) grants 300
+		rankBooks(B, C)
 		assert.same({ A }, listAt(300))
 		assert.same({ A, C }, listAt(225))
 	end)
 
 	it("leaves ordinary recipes alone at any skill", function()
-		rankBooks()                        -- nothing is a rank book
+		rankBooks()
 		assert.same({ A, B, C }, listAt(600))
 	end)
 
 	it("keeps listing a rank book when its requiredSkill is missing", function()
-		-- No requiredSkill means no derivable cap, so there is nothing to compare
-		-- against. Show it rather than hide it: a false positive costs a wasted
-		-- vendor trip, a false negative hides the only route past a cap.
 		ns.recipeDB[ALCHEMY][B].requiredSkill = nil
 		rankBooks(B)
 		assert.same({ A, B, C }, listAt(600))
 	end)
 end)
 
--- [Where]: the row button that opens LibItemDB's "Where to get it" window on the
--- recipe scroll (Discord request 2026-09-29, "lead you to where patterns are
--- sold/dropped"). LibItemDB is stubbed: the window and its Questbook hand-off
--- are ItemDB's, specced there; this pins when TOGPM offers the button and what
--- it hands over.
 describe("the [Where] button", function()
 	local SCROLL = 6663
 	local savedIdb, opened, built
 
-	-- A LibItemDB that knows `nRows` places for SCROLL and records what it opens.
 	local function itemDB(nRows, opts)
 		opts = opts or {}
 		built = 0
@@ -399,8 +342,6 @@ describe("the [Where] button", function()
 	end)
 
 	it("is not offered when LibItemDB knows no source for the scroll", function()
-		-- A scroll ItemDB has no places for (an older ItemDB had none for WoW
-		-- Forever at all); a button that opens "No known source" is a dead end.
 		itemDB(0)
 		assert.is_false(whereColumn().show({ spellId = B, itemId = SCROLL }))
 	end)
@@ -413,13 +354,10 @@ describe("the [Where] button", function()
 	end)
 
 	it("counts sources with the window's own faction filter", function()
-		-- The window hides the other faction's vendors by default; a scroll only
-		-- they sell must not get a button that opens an empty list.
 		itemDB(2)
 		local idb, asked = ns._itemDB, "unset"
 		idb.GetWhereOwnFactionOnly = function() return true end
 		idb.BuildWhereRows = function(_, _, faction) asked = faction; return {} end
-		-- The env's faction seam (reset to its default at every install).
 		env.faction = "Alliance"
 		assert.is_false(whereColumn().show({ spellId = B, itemId = SCROLL }))
 		assert.equal("Alliance", asked)
@@ -434,9 +372,6 @@ describe("the [Where] button", function()
 		assert.equal(1, built)
 	end)
 
-	-- Trainer-only recipes (operator, 2026-11-30, WoW Forever Nightscape
-	-- Pants/Boots: "why does it not say where? or have a guide to one of the
-	-- vendors, or all of them?"). LibItemDB MINOR 51 places trainers by npc id.
 	describe("for a trainer-taught recipe", function()
 		local TRAINERS = { { id = 1385, name = "Brawn" }, { id = 5127, name = "Fimble" }, total = 29 }
 		local npcAsked, npcFaction, npcOpened
@@ -515,8 +450,6 @@ describe("the [Where] button", function()
 		end)
 	end)
 
-	-- Operator, 2026-10-04 (Retail, which ships no ProfessionDB sources): "itemdb
-	-- has a lot of the drop info, and you're showing it as unkown".
 	describe("the Sources cell falls back to LibItemDB's places", function()
 		local function srcColumn()
 			local list = M:BuildRowList(CreateFrame("Frame", nil, UIParent))
@@ -550,17 +483,10 @@ describe("the [Where] button", function()
 		end)
 	end)
 
-	-- Sorting by Sources asks LibItemDB for every row without ProfessionDB
-	-- sources -- on Retail, nearly every row -- and each answer decodes every
-	-- spawn of the scroll's places. Self-audit cd8c79f4 #1: that must not all
-	-- land in one frame. Each lookup below costs 1 ms on a fake clock; the
-	-- slice budget is 4 ms.
 	describe("sorting by Sources", function()
 		local savedNow, savedList, savedRowList, savedCol, savedAsc, savedProf
 		local clock, setData
 
-		-- Rows whose scrolls are ids 1..n; scroll i's only place kind is
-		-- kinds[i]. Lookups advance the clock and count themselves.
 		local function rows(kinds)
 			local list = {}
 			for i, kind in ipairs(kinds) do
@@ -620,7 +546,6 @@ describe("the [Where] button", function()
 			local list = rows(kinds)
 			M._list = list
 			M:SortList(list)
-			-- The slice spends 4 ms, then one more lookup crosses it.
 			assert.equal(5, built)
 			assert.equal(0, setData)
 			env.wow.flushTimers()
@@ -637,21 +562,16 @@ describe("the [Where] button", function()
 			local before = env.wow.pendingTimerCount()
 			M:SortList(list)
 			M:SortList(list)
-			-- Each sort spent its own slice; only one continuation is pending.
 			assert.equal(10, built)
 			assert.equal(list, M._sourceResortList)
 			assert.equal(before + 1, env.wow.pendingTimerCount())
 			env.wow.flushTimers()
-			-- Every key is known after the frames run, and the list was
-			-- redrawn once, at the end, not on every frame of the warm.
 			assert.equal(30, built)
 			assert.equal(1, setData)
 			assert.equal(nil, M._sourceResortList)
 		end)
 
 		it("does no new lookups when a rebuilt list sorts again (Peer Review N6)", function()
-			-- FillList builds new entry tables on every keystroke and sync; the
-			-- places are static for the session, so the second sort is free.
 			local list = rows({ "Vendor", "Drop", "Quest" })
 			M._list = list
 			M:SortList(list)
@@ -672,7 +592,7 @@ describe("the [Where] button", function()
 			local list = rows(kinds)
 			M._list = list
 			M:SortList(list)
-			M._list = {}                  -- FillList built a new list
+			M._list = {}
 			env.wow.flushTimers()
 			assert.equal(0, setData)
 			assert.equal(5, built)
@@ -681,7 +601,7 @@ describe("the [Where] button", function()
 			M._list = again
 			built = 0
 			M:SortList(again)
-			M._sortCol = "skill"          -- the player sorted by Skill instead
+			M._sortCol = "skill"
 			env.wow.flushTimers()
 			assert.equal(0, setData)
 			assert.equal(5, built)
@@ -701,10 +621,6 @@ describe("the [Where] button", function()
 	end)
 end)
 
--- [Guide]: one click hands the best place for the scroll to Questbook through
--- LibItemDB:WhereTrack (Discord request 2026-09-29; operator 2026-10-01: "give
--- us the guide route/cancel route inside TOGPM too"). Questbook is optional:
--- without it there is no route, so no button.
 describe("the [Guide] button", function()
 	local SCROLL = 6663
 	local AceAddon = LibStub("AceAddon-3.0")
@@ -760,7 +676,6 @@ describe("the [Guide] button", function()
 	end)
 
 	it("is not offered when no place has coordinates", function()
-		-- A quest or crafted source has a zone name but no point to route to.
 		itemDB({ { kind = "Quest", name = "", zone = "Elwynn Forest" } })
 		assert.is_false(guideColumn().show({ spellId = B, itemId = SCROLL }))
 	end)
@@ -800,9 +715,6 @@ describe("the [Guide] button", function()
 		assert.equal(0, #printed)
 	end)
 
-	-- Discord report, 2026-10-30: "takes you to the vendor but will not quit
-	-- after you talk to the vendor and buy." Questbook keeps a place until it is
-	-- stopped, so the guide we started has to end when the scroll arrives.
 	describe("once the scroll is in the bags", function()
 		local count, stops, tracking
 
@@ -823,7 +735,7 @@ describe("the [Guide] button", function()
 			assert.is_true(M:Guide({ spellId = B, itemId = SCROLL }))
 			assert.same({ itemId = SCROLL, count = 1 }, M._guided)
 			package.loaded["env.frames"].fireEvent("BAG_UPDATE_DELAYED")
-			assert.equal(0, stops)                 -- the scroll already held does not count
+			assert.equal(0, stops)
 			count = 2
 			package.loaded["env.frames"].fireEvent("BAG_UPDATE_DELAYED")
 			assert.equal(1, stops)
@@ -831,7 +743,7 @@ describe("the [Guide] button", function()
 			assert.is_nil(M._guided)
 			count = 3
 			package.loaded["env.frames"].fireEvent("BAG_UPDATE_DELAYED")
-			assert.equal(1, stops)                 -- the watch ended with the guide
+			assert.equal(1, stops)
 		end)
 
 		it("leaves Questbook alone once it has stopped guiding by other means", function()
@@ -849,16 +761,12 @@ describe("the [Guide] button", function()
 			assert.same({ itemId = SCROLL, count = 1 }, M._guided)
 			M:StopGuide()
 			assert.is_nil(M._guided)
-			M:OnGuidedBagsChanged()                -- nothing to watch: a no-op
+			M:OnGuidedBagsChanged()
 			assert.equal(1, stops)
 		end)
 	end)
 end)
 
--- Discord report, 2026-10-07: "I cannot read what the recipe is without
--- scrolling over it and there is no way to move columns to the right to read
--- it." The window was locked at 720 and Sources took a fixed 180 px for a
--- word like "Drop", leaving the Recipe column about ten characters wide.
 describe("the Recipe column gets the room", function()
 	local function columns()
 		local list = M:BuildRowList(CreateFrame("Frame", nil, UIParent))
@@ -868,7 +776,6 @@ describe("the Recipe column gets the room", function()
 	end
 
 	it("lets the player widen the window", function()
-		-- The whole spec, so a `locked` (or a fixed width) coming back fails here.
 		assert.same({ minWidth = 720, minHeight = 500 }, M.WINDOW_SIZE)
 	end)
 
@@ -885,12 +792,8 @@ describe("the Recipe column gets the room", function()
 	end)
 end)
 
--- Discord 2026-10-24: "filter missing recipes to just the ones you can run
--- around and buy from a vendor and if they are faction vendors, only show if
--- you have the faction to get them".
 describe("the Vendor only filter", function()
 	local savedIdb, savedFaction
-	-- Places per scroll: [itemId] = { both = rows, Alliance = rows, Horde = rows }
 	local places
 
 	before_each(function()
@@ -937,7 +840,7 @@ describe("the Vendor only filter", function()
 
 	describe("a reputation-gated scroll", function()
 		local savedInfo, savedRep
-		local standing -- [factionID] = standingID; nil = never met
+		local standing
 
 		before_each(function()
 			savedInfo, savedRep = _G.GetFactionInfoByID, _G.C_Reputation
@@ -948,7 +851,6 @@ describe("the Vendor only filter", function()
 				return "Faction" .. id, "", standing[id]
 			end
 			places[7010] = { both = vendor, Alliance = vendor }
-			-- Cenarion Circle (609), Honored (6), as LibItemDB answers it.
 			ns._itemDB.GetRequiredReputation = function(_, id)
 				if id == 7010 then return 609, 6 end
 				return nil
@@ -999,10 +901,6 @@ describe("the Vendor only filter", function()
 	end)
 end)
 
--- Discord 2026-10-24: "Could we add a column in the Missing Recipes column
--- that indicates if the Recipe is available in the Item DB Scan of the
--- Auction House?" The [AH] button only showed with the AH open; this column
--- reads the last scan, so it stays after the player walks away.
 describe("the On AH column", function()
 	local SEEN, UNSEEN = 6271, 6272
 	local savedGet, savedCol, savedAsc, savedProf, savedIdb
@@ -1036,7 +934,6 @@ describe("the On AH column", function()
 		assert.equal(L["MissingColAH"], col.header)
 		assert.equal(ns.Price.Money(225), col.format(nil, { spellId = 1, itemId = SEEN }))
 		assert.equal("", col.format(nil, { spellId = 2, itemId = UNSEEN }))
-		-- A trainer-only recipe has no scroll to buy.
 		assert.equal("", col.format(nil, { spellId = 3 }))
 	end)
 
@@ -1056,7 +953,6 @@ describe("the On AH column", function()
 		assert.same({ 10, 11, 12 }, { list[1].itemId, list[2].itemId, list[3].itemId })
 	end)
 
-	-- Whether the row tooltip for `entry` carries the line `want`.
 	local function tooltipHas(entry, want)
 		local tip, lines = _G.GameTooltip, {}
 		local savedAdd = tip.AddLine

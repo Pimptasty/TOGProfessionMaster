@@ -1,20 +1,3 @@
--- The craft queue: what to craft next, and keeping the queue honest as crafts
--- complete.
---
--- The completion model is the part that matters. Crafting a stack produces items
--- ONE AT A TIME, each firing UNIT_SPELLCAST_SUCCEEDED, so the queue decrements
--- per item — it must never optimistically remove the whole entry, because a
--- player who walks away mid-stack has to keep the remainder queued. v0.8.1 fixed
--- two holes in exactly that: crafts started from the detail-panel button weren't
--- tracked at all, and an Enchanting batch expected one success per item when
--- DoCraft only ever makes one.
---
--- The REAL CraftingEngine is driven here, with the trade-skill WoW APIs stubbed —
--- that is the honest seam. Substituting a fake engine would test the queue
--- against our assumptions about the engine rather than the engine.
-
--- Every spec installs its own _G stubs over the same WoW globals; that is the
--- point of a stub, not a mistake worth a warning per line.
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -22,9 +5,6 @@ local env = require("env_togpm")
 local ns, Queue, Engine, trackFrame
 local crafted
 
--- Install a fake open trade-skill window. `rows` is an array of
--- { name=, recipeId=, num= } (num = how many the mats allow), header rows use
--- { name=, header=true }.
 local function openWindow(rows)
 	_G.GetTradeSkillLine       = function() return "Alchemy", 300, 300 end
 	_G.GetNumTradeSkills       = function() return #rows end
@@ -57,8 +37,6 @@ setup(function()
 	env.loadModule("Scanner.lua")
 	env.loadModule("Modules/Crafting/CraftingEngine.lua")
 
-	-- Capture the module's own event frame so the real UNIT_SPELLCAST_* wiring
-	-- (including its "player" unit filter) is exercised, not bypassed.
 	local realCreateFrame, last = _G.CreateFrame, nil
 	_G.CreateFrame = function(...) last = realCreateFrame(...); return last end
 	Queue = env.loadModule("Modules/Crafting/CraftQueue.lua").CraftQueue
@@ -187,7 +165,7 @@ describe("NextEligible", function()
 
 	it("takes the highest-ranked entry that can actually be made now", function()
 		openWindow({ { name = "Minor Healing Potion", recipeId = 2330, num = 5 } })
-		Queue:Add(171, 2331, 1)   -- not in the open window at all
+		Queue:Add(171, 2331, 1)
 		Queue:Add(171, 2330, 1)
 		local i, entry = Queue:NextEligible()
 		assert.equal(2, i)
@@ -223,8 +201,6 @@ describe("CraftNext", function()
 	end)
 
 	it("resolves the LIVE index rather than a remembered one", function()
-		-- Indices shift with expand/filter state; crafting a stale one would make
-		-- the wrong item.
 		openWindow({
 			{ name = "Potions", header = true },
 			{ name = "Minor Healing Potion", recipeId = 2330, num = 1 },
@@ -320,9 +296,6 @@ describe("completion tracking", function()
 end)
 
 describe("CraftAll", function()
-	-- These tests swap in a synchronous C_Timer; put the real one back, or a
-	-- later spec file that depends on the deferral (tooltiphooks' Show-hook
-	-- ordering) runs against ours and fails.
 	local realTimer
 	before_each(function() realTimer = _G.C_Timer end)
 	after_each(function() _G.C_Timer = realTimer end)
@@ -333,8 +306,6 @@ describe("CraftAll", function()
 	end)
 
 	it("ends the run at once when no batch could start", function()
-		-- Queued, but not craftable with current mats: no batch is tracked, so a
-		-- later unrelated batch must not finish inside a stale run and prompt.
 		openWindow({ { name = "Minor Healing Potion", recipeId = 2330, num = 0 } })
 		Queue:Add(171, 2330, 1)
 		Queue:CraftAll()
@@ -343,10 +314,6 @@ describe("CraftAll", function()
 	end)
 
 	it("NEVER starts the next entry itself — DoTradeSkill needs a click", function()
-		-- v1.1.1 chained the next batch from a C_Timer; the client blocks
-		-- DoTradeSkill outside a hardware event (ADDON_ACTION_BLOCKED, reported
-		-- in-game 2026-09-26). Finishing a batch waits for the next click and
-		-- prompts; the run stays open so the button reads Continue.
 		openWindow({
 			{ name = "Minor Healing Potion", recipeId = 2330, num = 1 },
 			{ name = "Elixir", recipeId = 2331, num = 1 },
@@ -368,9 +335,6 @@ describe("CraftAll", function()
 	end)
 
 	it("the next click carries the run down the WHOLE queue", function()
-		-- The operator's report (2026-12-05, thread fc36c079): with three queued,
-		-- Craft All made only the first. Each click must make the next one and
-		-- the run must end only when the queue is done.
 		openWindow({
 			{ name = "A", recipeId = 2330, num = 1 },
 			{ name = "B", recipeId = 2331, num = 1 },

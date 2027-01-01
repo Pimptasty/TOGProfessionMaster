@@ -1,65 +1,3 @@
--- Ultimate Profession Master -- public read API (TOGPM.API).
---
--- The supported way for another addon to read UPM's per-character data, so it
--- never depends on the shape of TOGPM_GuildDB. Asked for by Ultimate Guild
--- Roster (inbox cfb23d25, 2026-11-13), which writes guild notes from each
--- member's spec and professions.
---
--- Stability: everything below is kept working across releases. A change that
--- would break a caller raises VERSION; an addition raises MINOR.
---
---   TOGPM.API.VERSION                  -> 1
---   TOGPM.API.MINOR                    -> 2 (nil before MINOR 2). MINOR 2 adds
---                                         GetSpec's activeGroup.
---   TOGPM.API.GetCharacterKey()        -> the logged-in character's key
---   TOGPM.API.GetCharacters()          -> array of every character key UPM holds
---                                         profession or spec data for
---   TOGPM.API.HasData(charKey)         -> true when UPM holds either
---   TOGPM.API.GetProfessions(charKey)  -> array of { profId, name, skillRank,
---                                         skillMax, isPrimary }, primaries
---                                         first, then by profId; {} when none
---   TOGPM.API.GetSpec(charKey)         -> { active, activeId, other, otherId,
---                                         activeGroup } or nil when UPM has no
---                                         spec for them. activeGroup (MINOR 2)
---                                         is the talent group `active` is in,
---                                         1 or 2, so group 1's spec is `active`
---                                         when it is 1 and `other` when it is 2.
---                                         nil on Retail (one spec, no groups),
---                                         on a client that does not report the
---                                         group, and for a character last
---                                         scanned on a UPM before MINOR 2.
---                                         Asked for by Ultimate Guild Roster
---                                         (inbox 35d27db6, 2026-12-06).
---   TOGPM.API.RegisterCallback(owner, "CharacterChanged", fn)
---                                      -> fn(event, charKey) whenever that
---                                         character's professions or spec change,
---                                         from their own scan or from guild sync
---   TOGPM.API.UnregisterCallback(owner, "CharacterChanged")
---   TOGPM.API.ShowMember(charKey, anchor)
---                                      -> true, or false plus a reason. Opens
---                                         UPM's window on the Guild tab showing
---                                         that one character's professions. With
---                                         `anchor` (a frame) the window's top-left
---                                         goes to the anchor's top-right, beside
---                                         it; without, it opens where it always
---                                         does. Reasons: "no_record" (UPM holds no
---                                         professions for the key -- the check is
---                                         GetProfessions, not HasData, which also
---                                         counts a spec), "no_ui" (the window could
---                                         not be opened). Asked for by Ultimate
---                                         Guild Roster (inbox 7ea82459, 2026-12-02).
---
--- Character keys are "Name-Realm" ("Name-NormalizedRealm"), and on WoW Forever
--- the guild roster's own regional "First Last" name (addon:GetCharacterKey).
---
--- Spec names are the OWNER'S client's own words (its locale) and ids are that
--- client's: a talent-tab or specialization id on Era / TBC / MoP / Retail, a
--- talent-tree group id on WoW Forever. `active` is the spec in use; on
--- talent-tab clients it is the tab with the most points. `other` is the second
--- talent group's spec and is nil where the client has no dual spec. Either can
--- be nil when nothing is spent there; a returned table with both nil means
--- "known, no spec". Every returned table is a fresh copy.
-
 local _, addon = ...
 
 local API = { VERSION = 1, MINOR = 2 }
@@ -69,8 +7,6 @@ TOGPM.API = API
 
 API.callbacks = LibStub("CallbackHandler-1.0"):New(API)
 
--- Secondary professions: Cooking, First Aid, Fishing, Archaeology. Everything
--- else UPM records is a primary (crafting or gathering).
 local SECONDARY = { [185] = true, [129] = true, [356] = true, [794] = true }
 
 local function gdb()
@@ -139,15 +75,12 @@ function API.ShowMember(charKey, anchor)
     local MW, GT = addon.MainWindow, addon.GuildTab
     if not (MW and GT and GT.FocusMember) then return false, "no_ui" end
     GT:FocusMember(charKey)
-    -- Open selects the tab whether or not the window was already open, and
-    -- selecting it redraws with the focus just set.
     MW:Open("guild")
     if not MW.frame then return false, "no_ui" end
     if anchor ~= nil then MW:DockBeside(anchor) end
     return true
 end
 
--- Internal: Scanner calls this when a character's professions or spec change.
 function API:_FireCharacterChanged(charKey)
     if charKey then self.callbacks:Fire("CharacterChanged", charKey) end
 end

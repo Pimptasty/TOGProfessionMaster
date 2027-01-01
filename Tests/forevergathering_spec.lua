@@ -1,8 +1,3 @@
--- WoW Forever camp objects: Herbalism, Skinning and Fishing have real recipes
--- there (Greenhouse, Camp Chair, Fish Bowl ...), so they count as recipe
--- professions on Forever and on no other client. CRAFTING_PROFS itself must
--- not change, because it also shapes the frozen gathering skills: sync leaf.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -12,7 +7,6 @@ local PDB = "LibProfessionDB-1.0"
 
 local ns, HashManager, DS, savedLib
 
--- A ProfessionDB stand-in answering only the flavour question.
 local function asFlavour(name)
 	LibStub.libs[PDB] = { IsGameVersion = function(_, v) return v == name end }
 end

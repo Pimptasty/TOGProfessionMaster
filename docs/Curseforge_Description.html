@@ -1,0 +1,408 @@
+<h1 id="top">Ultimate Profession Master &mdash; Guild-Wide Profession &amp; Cooldown Tracker for WoW Classic</h1>
+
+<p><em>Formerly TOG Profession Master. Same addon, same saved data, new name &mdash; nothing to reinstall.</em></p>
+
+<p>Stop whispering every alchemist in the guild to ask &quot;is your transmute up?&quot; and stop opening five different alts to remember who knows the recipe you need. Ultimate Profession Master keeps a live, shared view of every guild member&apos;s professions, recipes, and cooldowns &mdash; and lets you mail reagents straight to the crafter without typing a single character name.</p>
+
+<h2 id="integrations">Works Even Better With</h2>
+
+<ul>
+<li><strong>Ultimate Bank</strong> &mdash; see your guild bank&apos;s stock next to every reagent, and request it from a banker in two clicks, right from the recipe, cooldown, shopping-list and reagent-tracker views. <em>See <strong>Ultimate Bank Integration</strong> below.</em></li>
+<li><strong>Ultimate Questbook</strong> &mdash; one click on a recipe you&apos;re missing and you&apos;re guided to the best vendor or drop for its scroll, with the route stopping by itself once the scroll is in your bags. <em>See <strong>Ultimate Questbook Integration</strong> below.</em></li>
+<li><strong>Personal Shopper</strong> &mdash; a <strong>[List]</strong> button on the Missing Recipes tab adds the recipe scroll to your Personal Shopper shopping list.</li>
+<li><strong>Ultimate Guild Roster Helper</strong> (WoW Forever) &mdash; brings in every guild member&apos;s known recipes from Blizzard&apos;s armory, so guildmates who don&apos;t run Ultimate Profession Master show up as crafters, for the whole guild.</li>
+<li><strong>Ultimate Guild Roster</strong> &mdash; shows each member&apos;s talent specs and professions in the roster and their guild notes, and opens a member&apos;s professions here with one click. It can also show guild members here by nickname.</li>
+</ul>
+
+<p>All are optional. Ultimate Profession Master works fully without them; install any of them and its buttons appear automatically.</p>
+
+<h2 id="problem">The Problem</h2>
+
+<p>WoW&apos;s built-in profession UI shows you exactly one thing: <em>your own</em> professions on the character you&apos;re currently logged into. The information you actually need &mdash; who in my guild can craft this, whose cooldown is up, what reagents do they need &mdash; is scattered across whisper requests and guild-chat noise.</p>
+
+<p>For active guilds with crafting alts, this gets worse fast. Multiple alchemists each on a 24-hour transmute cooldown, four leatherworkers with different specialisations, alts spread across connected realms, and no good way to coordinate without spamming every member.</p>
+
+<h2 id="solution">The Solution</h2>
+
+<p>Ultimate Profession Master uses a <strong>hash-then-fetch peer-to-peer sync protocol</strong> over the guild addon channel to keep every member&apos;s view of guild professions and cooldowns up to date in real time, with near-zero ongoing bandwidth. Recipe details (names, reagents, skill tiers, sources) never travel over the wire at all &mdash; they ship in the offline ProfessionDB database, correct for your exact client version &mdash; so the only things that sync are who knows what, and what is on cooldown.</p>
+
+<p>Every guildmate&apos;s data is <strong>relayable</strong> &mdash; if Alice is offline, Bob&apos;s cached copy of Alice&apos;s cooldowns can serve them to Carol when she logs in. Cooldown coverage no longer requires the data owner to be online.</p>
+
+<h2 id="features">Core Features</h2>
+
+<h3 id="professions">Professions Tab</h3>
+
+<p><em>Browse every recipe your guild can craft, by profession. Search and filter by skill level, see the reagents and who knows each recipe, whisper crafters, check bank and Auction House stock, and build a shopping list you can share.</em></p>
+
+<ul>
+<li>Master-detail layout: scrollable recipe list on the left, full recipe drilldown on the right</li>
+<li>Filter by profession (Alchemy, Blacksmithing, Cooking, Enchanting, Engineering, First Aid, Leatherworking, Mining, Tailoring, plus Jewelcrafting and Inscription on the clients that have them, and Herbalism, Skinning and Fishing on WoW Forever for their camp objects)</li>
+<li>Search box for fast item-name filtering, with persistent filter preference per character &mdash; and it matches more than names: type a <strong>guild member&apos;s name</strong> to list everything that player can craft, or a <strong>stat</strong> (<code>5 agi</code>, <code>12 stam</code>, <code>spirit</code>) to find recipes by what the crafted item actually does</li>
+<li><strong>Skill-tier filter</strong> &mdash; a multi-select dropdown narrows the list to the trainer ranks you tick (Apprentice / Journeyman / Expert / Artisan, plus Master and above on later clients), so you can hide the low-level clutter</li>
+<li><strong>Show all recipes</strong> &mdash; include every recipe in the game, even ones nobody in the guild knows; those are greyed out so officers can see which skills the guild still needs. The <strong>Show Missing</strong> view lists only those gaps</li>
+<li><strong>Current release</strong> (WoW Forever) &mdash; a checkbox here and on the Missing Recipes tab, on by default, hides recipes that aren&apos;t out yet because their materials, crafted item or scroll can&apos;t be obtained. A recipe somebody already knows always shows</li>
+<li>Recipe rows show every guild crafter who knows the recipe &mdash; online (white), offline (grey), and your own characters in the addon&apos;s orange, as &quot;You&quot; or &quot;You (AltName)&quot; when an alt knows it</li>
+<li>Drilldown panel shows reagent list with bag counts, guild bank stock, [AH] buttons and shopping-list quantity controls</li>
+<li>Right-click a crafter row to whisper them with one click</li>
+<li>Virtual scrolling for performance on guilds with thousands of recipes</li>
+</ul>
+
+<h3 id="cooldowns">Cooldowns Tab</h3>
+
+<p><em>Track crafting cooldowns like transmutes and specialty cloth for your whole guild or just your own characters. Filter by profession or ready-only, get an alert when one is ready, whisper the crafter, and mail them the reagents in one click.</em></p>
+
+<ul>
+<li>Cross-character cooldown panel: every guild member&apos;s active and ready cooldowns in one view, or just your own characters</li>
+<li>Tracks transmutes (per expansion), Mooncloth, Salt Shaker, Spellcloth/Shadowcloth, Northrend / Inscription Research, Icy Prism, Titansteel, Dreamcloth (all 5), Truegold, Living Steel, JC daily cuts, Magnificence &mdash; with grouped rows for multi-spell cooldowns (click [+] to expand)</li>
+<li>Two-level filter: pick a profession, then narrow to a specific shared-timer cooldown (Transmute, Mooncloth, Salt Shaker, Dreamcloth group, JC daily cuts, etc.)</li>
+<li>&quot;Ready Only&quot; filter to hide active cooldowns; ready cooldowns sort A-Z by name for stable ordering</li>
+<li>Sortable columns (Character, Cooldown, Time Left)</li>
+<li><strong>Ready alerts</strong> &mdash; switch on an alert for any cooldown and you are told when it comes up. A setting mutes them in raids, dungeons and battlegrounds; any you missed fire the moment you leave</li>
+<li>Spell tooltip on hover, item tooltip on the reagent</li>
+<li><strong>The reagent column tells you whether you can actually feed the cooldown</strong> &mdash; white when your bags hold enough of it to fill the mail, grey when they do not, so one glance down the list is enough. It updates live as you loot or send the reagent</li>
+<li>Right-click to whisper the cooldown owner</li>
+<li>One-click <strong>[Mail]</strong> button per cooldown &mdash; splits every reagent the cooldown needs out of your bags and attaches them all to ONE pre-composed supply mail to the cooldown owner. If you are short on any of them it tells you which, and sends nothing. Crafters on another realm get the mail on their own realm, and if the game refuses the mail, chat tells you why</li>
+<li><strong>Click [Mail] again to send it</strong> &mdash; once the supply mail is attached and addressed, the next click on the same button sends it, so feeding a cooldown is two clicks</li>
+<li><strong>A Sent column shows who you have already supplied</strong> &mdash; &quot;5m ago&quot;, &quot;3h ago&quot;, with the date and time on hover. It clears by itself once that crafter uses the cooldown</li>
+<li>Multi-reagent transmutes (Arcanite Bar = Thorium + Arcane Crystal) expand to one row per reagent so you can bank-request each independently; the mail button on the first row carries both</li>
+</ul>
+
+<h3 id="missing">Missing Recipes Tab</h3>
+
+<p><em>See which recipes you or your guild haven&apos;t learned yet, with each recipe&apos;s skill level, where it comes from and its Auction House price. Filter to vendor-only or ones you can learn now, get guided to the seller, and share the list.</em></p>
+
+<ul>
+<li><strong>Personal and Guild views</strong> &mdash; <strong>My Character</strong> shows what one character hasn&apos;t learned; <strong>Guild</strong> shows recipes <em>nobody</em> in the guild knows, so you can spot guild-wide coverage gaps at a glance</li>
+<li>Pick a character and a profession and see every recipe scroll they haven&apos;t learned yet &mdash; no more wondering &quot;what am I missing&quot;</li>
+<li>Each row shows the scroll icon, the skill level required, and where to obtain it (vendor, drop, quest, crafted, container, fishing)</li>
+<li>Search by name, filter to a single profession, or toggle whether trainer-only recipes show</li>
+<li>Every search box in UPM ignores accents: typing &quot;Helena&quot; finds H&euml;lena (needs LibAceGUIWidgets 0.25.0 or newer)</li>
+<li><strong>Can learn now</strong> &mdash; hide recipes the character isn&apos;t skilled enough to learn yet</li>
+<li><strong>Vendor only</strong> &mdash; narrow the list to scrolls you can go and buy from a vendor your faction can use; a scroll that needs reputation shows once your standing is high enough</li>
+<li><strong>On AH column</strong> &mdash; the cheapest buyout each scroll had at your last ItemDB Auction House scan, still there after you close the Auction House; hover a row for the listing count and how old the scan is, or sort by it</li>
+<li><strong>Where to get it</strong> &mdash; a <strong>[Where]</strong> button opens every vendor, drop and zone for the recipe&apos;s scroll, with drop chances and map coordinates (from ItemDB). For a recipe only a trainer teaches, it lists the trainers who teach it and where they stand (ItemDB 1.14.0 or newer)</li>
+<li><strong>Guided there</strong> &mdash; with Ultimate Questbook installed, a <strong>[Guide]</strong> button routes you to the scroll, or to a trainer for a trainer-taught recipe, in one click. <em>See <strong>Ultimate Questbook Integration</strong> below.</em></li>
+<li>Shift-click a row to insert the scroll&apos;s link into chat; <strong>[Bank]</strong> button when your guild bank has it in stock (Ultimate Bank)</li>
+<li><strong>[List]</strong> &mdash; with Personal Shopper installed, one click adds the recipe scroll to your Personal Shopper shopping list</li>
+<li>Defaults to the currently logged-in character; switch to any tracked alt on your account</li>
+<li><strong>Share between accounts</strong> &mdash; <strong>Share List</strong> copies every character&apos;s missing scrolls as text to paste on your other account; <strong>All characters</strong> then lists every scroll any of them needs, with who wants it, for one shopping trip to the Auction House</li>
+<li>Smart filtering: rank-up books (Expert / Artisan / etc. for Cooking / First Aid / Fishing) hide automatically once you&apos;ve outgrown them</li>
+<li><strong>TBC content-phase filter (optional)</strong> &mdash; on The Burning Crusade Classic, a setting hides recipes from content phases that are not live yet. It ships <em>off</em>, so by default nothing is hidden from you</li>
+</ul>
+
+<h3 id="guild">Guild Tab</h3>
+
+<p><em>See how many guild members have each profession and specialization, including the ones nobody has yet. Expand a profession to see who has it, their skill level and who is online. Search by name or filter by skill range.</em></p>
+
+<ul>
+<li><strong>Headcount down to the people</strong> &mdash; tallies how many guild characters have each profession, then drills in: click a <strong>profession</strong> to expand its <strong>specializations</strong>, then a specialization to list the <strong>characters</strong> in it, each with their skill level (<code>You (300/300)</code>)</li>
+<li><strong>Coverage gaps are obvious</strong> &mdash; every profession and every specialization is listed <strong>even at 0</strong>, so &quot;nobody&apos;s an Axesmith&quot; jumps out instead of silently missing</li>
+<li><strong>Specs are inferred, not just recorded</strong> &mdash; a crafter&apos;s specialization comes from their recorded spec <em>or</em> is deduced from the spec-only recipes they&apos;re known to craft, so a Tribal leatherworker who has never run the addon still lands under Tribal</li>
+<li><strong>Gathering professions included</strong> &mdash; Herbalism, Skinning and Fishing (plus Archaeology on Cata/MoP) have no trade-skill window to open, so they&apos;re read straight from your skill lines and synced guild-wide. Now you can find out who actually herbs</li>
+<li>Names colour-coded exactly like the Professions tab: white online, grey offline, orange <strong>You</strong> &mdash; and an online alt surfaces its offline main</li>
+<li><strong>Find exactly who you need</strong> &mdash; search by profession, specialization or character name, and set <strong>Min skill</strong> / <strong>Max skill</strong> to keep only characters in a skill range in that profession (&quot;a 250&ndash;260 tailor&quot;). The counts update to show how many match</li>
+<li><strong>Click a character to see their recipes</strong> &mdash; opens the Professions tab showing just that character&apos;s recipes in that profession</li>
+<li><strong>Opens from Ultimate Guild Roster</strong> &mdash; click the professions line in a member&apos;s details there and this window opens beside it, showing that character&apos;s professions</li>
+</ul>
+
+<h3 id="crafting">Crafting Tab</h3>
+
+<p><em>Replaces the profession window with a larger crafting view. Search recipes or show only what you have materials for, then see reagent cost, AH price and profit. Craft right away or queue several recipes and craft them one after another.</em></p>
+
+<ul>
+<li><strong>A full crafting screen in UPM&apos;s style</strong> &mdash; a clean Crafting tab that pre-populates a dropdown from your known professions and lists every recipe with a difficulty-coloured name and an orange&rarr;yellow&rarr;green&rarr;grey skill-up tier column. By default UPM stays out of the way when you open a profession &mdash; Blizzard&apos;s window (or TSM / Skillet) keeps the window, with a UPM button on it to jump to the tab. Prefer the old behavior? One setting opens straight into the UPM tab; another hides the Crafting tab entirely if you craft with another addon</li>
+<li><strong>Have materials</strong> &mdash; show only the recipes your bags can make right now</li>
+<li><strong>Crafting stations and tools</strong> &mdash; a &quot;Requires:&quot; line under the selected recipe&apos;s reagents names the station or tool it needs, such as a loom, anvil or blacksmith hammer, in red until you have it or are standing near it</li>
+<li><strong>Craft queue</strong> &mdash; queue recipes, drag to reorder, and Craft All works down the whole queue: the game needs a click to start each recipe, so between recipes the button turns into <strong>Continue (N left)</strong> and each click makes the next one, with completion tracking so the queue keeps itself current</li>
+<li><strong>List scroll speed</strong> &mdash; a slider in Settings sets how many rows one turn of the mouse wheel moves (1&ndash;10) in every list in the window, Crafting included</li>
+<li><strong>Skill levels for trainer-taught recipes on WoW Forever</strong> &mdash; the game files there do not say what skill a trainer asks for, so the skill column shows &quot;?&quot; until you visit a trainer who teaches the recipe; UPM reads it from the trainer window and fills it in (tick <strong>Used</strong> in the trainer&apos;s filter for recipes you already know)</li>
+<li><strong>Enchanting included, and a hunter&apos;s pets are left alone</strong> &mdash; the Enchanting window is supported with recipe tooltips. On Classic and TBC a hunter&apos;s Beast Training shares that same window; the takeover recognises it and hands it back to the game, so pets can always be trained</li>
+<li><strong>Cost-to-craft with profit preview</strong> &mdash; every recipe shows total material cost and current AH sell price, with profit calculated in real time (green if you&apos;d profit, red if you&apos;d lose gold). Prices come from ItemDB&apos;s price sources &mdash; Auctionator, TSM, Auctioneer or ItemDB&apos;s own Auction House scan, in the order you set with <code>/itemdb</code> &mdash; and, for a reagent a vendor sells, the vendor price: the one you actually paid if you have opened that vendor, ItemDB&apos;s base price otherwise. A vendor-sold reagent is always costed at the vendor price, even if someone has listed it on the AH</li>
+<li><strong>No pricing addon required</strong> &mdash; ItemDB (a required dependency) scans the Auction House itself and builds a price database shared by every addon in the family, or reads Auctionator / TSM / Auctioneer if you already use them. Your price sources are set once, in ItemDB, for all of them</li>
+<li><strong>Powered by ProfessionDB</strong> &mdash; recipe details (names, reagents, difficulty tiers, enchant effect text) come from the standalone offline database, so crafting works for any known profession with no scan wait</li>
+</ul>
+
+<h3 id="profit">Profit Planner Tab</h3>
+
+<p><em>See which recipes your characters know are worth crafting. Each one shows its material cost, Auction House sell price and profit, sorted by profit. Switch between live and historical prices, and filter by profession, price source or name.</em></p>
+
+<ul>
+<li><strong>See which recipes make gold at a glance</strong> &mdash; every recipe your characters know, with craft cost, current Auction House sell price, and profit (green if profitable, red if losing gold) in one sortable view</li>
+<li><strong>Live AH vs. Historical pricing</strong> &mdash; switch between real-time auction prices and long-term averages to spot short-term flips or stable moneymakers</li>
+<li><strong>Filter and search</strong> &mdash; multi-select profession, crafter, and pricing source filters let you narrow to exactly what you want to see; search by recipe name to find specific crafts instantly</li>
+<li><strong>Works with your pricing addons</strong> &mdash; prices come from ItemDB, which reads <strong>Auctionator</strong>, <strong>TradeSkillMaster (TSM)</strong>, <strong>Auctioneer</strong>, or its own Auction House scan &mdash; use what you already have or let ItemDB handle it; pick which and in what order with <code>/itemdb</code></li>
+<li><strong>Smart profit tracking</strong> &mdash; recipes with missing prices stay visible (so you know what needs scanning), and the &quot;+ Profit only&quot; filter hides anything that&apos;s currently unprofitable</li>
+</ul>
+
+<h3 id="shopping">Reagent Tracker &amp; Shopping List</h3>
+
+<ul>
+<li>Add any recipe to your personal shopping list with the &quot;+&quot; button on the recipe row</li>
+<li>Floating Reagent Tracker window aggregates every reagent needed across all queued recipes &mdash; <em>have</em> from your bags, <em>need</em> from the shopping list, color-coded green / yellow / red</li>
+<li>The tracker stays on screen like Questie&apos;s tracker &mdash; Escape does not close it, it comes back after a <code>/reload</code> or logout, and its <strong>-</strong> / <strong>+</strong> button folds it down to its title bar</li>
+<li>Its own <strong>scale</strong> and <strong>opacity</strong> sliders in Settings &rarr; Display, and a dark background that keeps it readable &mdash; the opacity slider fades only the background, never the text</li>
+<li><strong>Share List</strong> exports your shopping list as text and imports one from another account or a friend, adding to your list and showing who wants each item</li>
+<li>Shopping-list alerts: a chat notification when your bags hold every reagent for a craft on your list</li>
+<li>Shift-click reagent names to insert item links into chat</li>
+</ul>
+
+<h3 id="ah">Auction House Scanner</h3>
+
+<ul>
+<li>Open the Auction House and press <strong>ItemDB&apos;s scan button</strong> in its top-left corner &mdash; one pass scans the whole house, and every UPM tab reads the results</li>
+<li>After the scan, an <strong>[AH]</strong> button shows up on every row whose item is actually for sale right now &mdash; click to jump the AH browse search to that item with no typing</li>
+<li>Works on the <code>[+] Transmute</code> popup too: each transmute reagent gets its own [AH] button when listings exist, so multi-reagent transmutes like Arcanite (Thorium + Arcane Crystal) get one button per reagent</li>
+<li>Supports Vanilla through Mists of Pandaria via the legacy AuctionFrame UI</li>
+</ul>
+
+<h3 id="bank">Ultimate Bank Integration</h3>
+
+<p>When the optional <strong>Ultimate Bank</strong> addon is installed, Ultimate Profession Master shows your guild bank&apos;s stock everywhere a reagent appears, and lets you ask a banker for it without leaving the window:</p>
+
+<ul>
+<li><strong>[Bank]</strong> button next to every reagent in the recipe drilldown, cooldown panel, Missing Recipes, Crafting tab, shopping-list expansion, and Reagent Tracker &mdash; visible only when the bank actually has stock of that item, with Ultimate Bank&apos;s own status dot in front of it (green current, red or yellow when a newer copy of that bank is on its way) so you can see at a glance whether the stock is current; hover for each banker&apos;s count and status</li>
+<li>Click [Bank] to open a request dialog, pick the banker, set the quantity and send the request to Ultimate Bank. The maximum is the one Ultimate Bank enforces: the officer&apos;s request percentage of that banker&apos;s stock, less what you already have on order from them. View-only bankers aren&apos;t offered, and a refused order shows Ultimate Bank&apos;s own reason</li>
+<li>While Ultimate Bank&apos;s shop is open, a [Bank] request goes in as a shop purchase, with Ultimate Bank&apos;s price estimate shown in the dialog; the bank character sets the final price when the order is filled</li>
+<li>Auto-detects when Ultimate Bank&apos;s data isn&apos;t loaded yet and refreshes bank buttons once it is</li>
+</ul>
+
+<h3 id="questbook">Ultimate Questbook Integration</h3>
+
+<p>When the optional <strong>Ultimate Questbook</strong> addon is installed, the Missing Recipes tab can take you to the recipe you&apos;re missing:</p>
+
+<ul>
+<li>A <strong>[Guide]</strong> button on every missing recipe starts a route to the best place for its scroll in one click &mdash; one in your current zone first, then a vendor, then the best drop chance</li>
+<li>For a recipe only a trainer teaches, <strong>[Guide]</strong> routes you to a trainer who teaches it &mdash; one in your current zone first</li>
+<li>Clicking any vendor, drop, zone or trainer in the <strong>[Where]</strong> window guides you there instead, so you can pick a different source</li>
+<li>The guide to a scroll stops by itself once the scroll is in your bags</li>
+<li>Ultimate Questbook&apos;s own stop button sits in the main window&apos;s bottom row, on every tab, so you can cancel the route at any time</li>
+</ul>
+
+<h3 id="ugrh">Ultimate Guild Roster Helper Integration (WoW Forever)</h3>
+
+<ul>
+<li><strong>See what every guildmate can craft, even the ones who don&apos;t run Ultimate Profession Master.</strong> The Ultimate Guild Roster Helper app downloads each guild member&apos;s professions and known recipes from Blizzard&apos;s armory; when its addon is installed, Ultimate Profession Master adds those members as crafters</li>
+<li><strong>Only one person in the guild needs it.</strong> Whatever they bring in is shared with everyone in the guild running Ultimate Profession Master, through the normal guild sync</li>
+<li><strong>Profession changes are picked up.</strong> When the armory shows a guildmate has dropped a profession, its recipes are removed for the whole guild</li>
+<li>A guildmate&apos;s own Ultimate Profession Master data is used whenever it is newer than the armory&apos;s</li>
+</ul>
+
+<h3 id="crossguild">Cross-Guild Profession Sharing</h3>
+
+<ul>
+<li><strong>Share professions between two allied guilds</strong> &mdash; for communities split across two socially-linked guilds that can&apos;t see each other over the normal guild addon channel. An <strong>officer or the guild leader</strong> sets the allied guild under <strong>Settings &rarr; Cross-Guild</strong> (members see the list read-only) and their crafters appear right alongside your own.</li>
+<li><strong>Bilateral by design</strong> &mdash; data only flows when <em>both</em> guilds list each other. A one-sided config does nothing, and a guild you don&apos;t list can&apos;t pull or inject anything. With no allied guild configured, the addon does nothing cross-guild &mdash; purely local.</li>
+<li><strong>Whole-guild, not just you</strong> &mdash; the allied-guild list propagates across your guild automatically, and allied rosters are shared, so every member sees the allied crafters &mdash; not only whoever set it up.</li>
+<li><strong>One list for every addon in the family</strong> &mdash; the allied-guild list and the allied rosters live in <strong>GuildRoster</strong> (also editable with <code>/guildroster sisters</code>), so Ultimate Profession Master, Ultimate Tools and Ultimate Bank all read the same list and the same rosters instead of each keeping their own. Pull an allied roster once from any online member of that guild and GuildRoster keeps it current from then on.</li>
+<li><strong>Tell the guilds apart at a glance</strong> &mdash; allied guild members carry a short tag after their name (<code>Ahmbrai &lt;Other&gt;</code>) in every list, picked automatically so two guilds never share one, or set your own under <strong>Settings &rarr; Cross-Guild &rarr; Allied guild tags</strong>. The tags come from GuildRoster, so every addon in the family that shows them uses the same ones (GuildRoster 1.4.0 or newer).</li>
+<li><strong>Live diagnostics</strong> &mdash; a panel on the Cross-Guild tab (and <code>/upm xgdiag</code>) shows known rosters, crafter counts per guild, and dependency status at a glance.</li>
+<li>Requires the auto-installed DeltaSync and GuildRoster (0.7.0 or newer) dependencies. Same faction only.</li>
+</ul>
+
+<h3 id="alerts">Crafter Online Alerts</h3>
+
+<ul>
+<li>When a guildmate who can craft something on your shopping list comes online, you get a chat alert with their name</li>
+<li><strong>Pick your own sound and visual</strong> &mdash; choose the alert sound (Chime, Ready Check, Raid Warning, Auction Bell, Whisper, Map Ping) and the on-screen cue (screen flash in gold / red / blue, a raid-warning banner, top-centre error text, or a taskbar flash for when you&apos;re alt-tabbed). Selecting an option previews it</li>
+<li>Toggle alerts on/off; configure exclusions (login-burst suppression, stealth-mode opt-out)</li>
+<li>Driven by the guild roster&apos;s own online notices &mdash; no <code>/who</code> polling</li>
+</ul>
+
+<h3 id="tooltips">Item Tooltips</h3>
+
+<ul>
+<li>Hover any item in your bags, the AH, a vendor, or a chat link, and Ultimate Profession Master appends a list of guild crafters who know how to make it</li>
+<li>Includes profession, skill rank, and online status per crafter</li>
+<li>Online crafters come first, and the list stops at 10 names with &quot;and more!&quot;. Settings &rarr; Item tooltip has a slider to show anywhere from 5 to 25</li>
+<li>BoP items skipped automatically</li>
+<li><strong>Recipe details on every recipe &mdash; and on the items they make.</strong> Hover a recipe scroll, or the item it produces, anywhere in the game and you get its skill-up difficulty in the game&apos;s own tier colours (orange / yellow / green / grey), where the recipe comes from (trainer, drop, vendor, quest, container &mdash; on WoW Forever, the Merchant&apos;s Favor vendor by name with the recipe&apos;s price), and an <span style="color:#ff2020"><strong>Unlearned</strong></span> list of which of <em>your</em> characters could still learn it, with their skill rank and specialisation</li>
+<li><strong>Answers on all twelve professions.</strong> The source data is keyed by the recipe itself rather than by a scroll item, so it works for the roughly one recipe in three that is trainer-taught and has no scroll to inspect &mdash; that is 74.9% of Vanilla recipes covered, against 44.6% for an item-keyed lookup, and the single largest category is precisely those trainer-taught recipes</li>
+<li><strong>It renders even if you run RecipeMaster</strong>, and that is deliberate as of v1.0.7. UPM&apos;s block is not a duplicate of RM&apos;s &mdash; only UPM tells you which of <em>your own</em> characters could still learn the recipe, and which guildmates can craft it, so standing down to avoid overlapping two rows also withheld the rows nothing else in the game provides. (It also could not tell RM being <em>loaded</em> from RM being <em>switched on</em>, so anyone running RM with its tooltip options off got the block from neither addon.) A setting restores the old defer-to-RM behaviour, or turns the block off entirely</li>
+<li><strong>You choose what each tooltip shows.</strong> Settings &rarr; Item tooltip has an on/off switch for every line the addon adds: crafters, recipe difficulty, recipe sources, your unlearned characters, vendor buy price, vendor sell price and the item/recipe IDs</li>
+<li><strong>Vendor buy price <em>and</em> vendor sell price on every item</strong> &mdash; not just recipes. Nobody else shows both: TradeSkillMaster and Leatrix Plus show sell only, All The Things shows neither, and the game itself shows neither in your bags. The buy figure comes from a three-tier lookup that prefers prices captured from vendors <em>you</em> have actually opened, so it reflects your reputation discount rather than a book value. Either heading is omitted when its number is unknown</li>
+<li><strong>Other addons&apos; lines are welcome, and they cannot stretch the tooltip.</strong> UPM&apos;s own recipe tooltips invite All The Things, Ultimate Bank and anything hooking the game&apos;s tooltip to contribute, so a trainer-taught recipe with no scroll item gets the same block a real scroll would. Anything drawn there is held to the game&apos;s own wrap width, so one long line from any addon cannot widen the frame the way it can on a stock tooltip</li>
+</ul>
+
+<h3 id="synclog">Sync Log</h3>
+
+<ul>
+<li><strong>Settings &rarr; General &rarr; Sync Log</strong> &mdash; a live, real-time view of every sync message in and out, with columns for time, event, size, peer and detail</li>
+<li>Entries name what actually moved (<code>crafters:165 (Leatherworking)</code>, a per-player transfer names the player) rather than an opaque byte count</li>
+<li><strong>Pause</strong> button freezes the view so a text selection survives long enough to copy; entries keep accumulating and the view catches up on unpause</li>
+<li>Contents are selectable and copyable, and the window remembers its position and size across <code>/reload</code> &mdash; built for pasting into a bug report</li>
+</ul>
+
+<h2 id="how">How It Works</h2>
+
+<h3>Sync Protocol (Hash-Then-Fetch)</h3>
+
+<p>Most guild profession addons broadcast their full data on a timer. With 50 active guildmates each broadcasting 30+ KB every 30 seconds, that&apos;s ~1.5 MB of guild-channel traffic per minute even when nothing has changed. Ultimate Profession Master does this differently:</p>
+
+<ol>
+<li><strong>L0 broadcast (every 10 minutes)</strong> &mdash; each peer sends a tiny ~600 B leaf-hash list on the guild channel. The list is <em>differential</em>: only leaves whose content has actually changed since the last broadcast are included. A settled guild generates near-zero traffic.</li>
+<li><strong>Mismatch detection</strong> &mdash; peers compare incoming hashes against their local cache. When a hash differs, they whisper a small handshake to the broadcaster.</li>
+<li><strong>Drill-down</strong> &mdash; for roll-up mismatches (e.g., <code>guild:cooldowns</code>), the broadcaster responds with per-character sub-hashes so the receiver can pinpoint exactly which characters have differing data.</li>
+<li><strong>Per-leaf data response</strong> &mdash; the chosen sender broadcasts only the differing leaf&apos;s data on the guild channel (BULK priority). Every peer with stale data for the same leaf merges for free; no per-recipient whisper bottleneck.</li>
+<li><strong>Owner-authoritative merge</strong> &mdash; the character who owns a piece of data is the only one who mints its hash, and every other client adopts that hash <em>verbatim</em> rather than recomputing it from its own accumulated view. That&apos;s what makes the guild converge instead of drift: cooldowns and each character&apos;s profession set and alt list are replaced wholesale from their owner (so a dropped profession, an expired cooldown, or a removed alt actually <em>propagates</em>, which a grow-only union can never do), while crafter membership still union-adds for relay and recipe metadata keeps the richest non-nil value per field. Receiving from <em>any</em> peer converges to the same state regardless of who sent it.</li>
+</ol>
+
+<p>Whispers carry only handshake control messages (offers, requests). All bulk data flows on the guild channel where AceCommQueue-1.0 handles throttling. The protocol scales smoothly to 300&ndash;500 character guilds with 50&ndash;100 concurrent users.</p>
+
+<h3>Recipe details are shipped, not synced</h3>
+
+<p>Recipe names, icons, reagents, skill tiers and sources come from the offline ProfessionDB database that installs alongside the addon, scoped to your exact client version. None of it goes over the wire, and none of it is scanned from your profession window &mdash; the scan only records <em>which</em> recipes you know. That leaves all ongoing traffic for the part that actually changes: who knows what (<code>crafters:&lt;profId&gt;</code>), each character&apos;s professions and skill (<code>skills:&lt;charKey&gt;</code>), and what&apos;s on cooldown (<code>cooldown:&lt;charKey&gt;</code>).</p>
+
+<h3>Multi-Version Support</h3>
+
+<p>All Classic versions share one codebase. Version detection via <code>GetBuildInfo()</code> at startup; per-expansion static tables for skills and cooldown IDs; compat shims for <code>C_Container</code>, <code>C_AddOns.IsAddOnLoaded</code> and the trade-skill APIs; and one resolver for the item API that prefers the <code>C_Item</code> namespace and falls back to the older bare names, so the addon works whether or not the game&apos;s deprecated-API fallbacks are switched on. Supported interface versions:</p>
+
+<ul>
+<li>Classic Era / Anniversary (1.x)</li>
+<li>The Burning Crusade Classic (2.5.x)</li>
+<li>Wrath of the Lich King Classic (3.4.x)</li>
+<li>Cataclysm Classic (4.4.x)</li>
+<li>Mists of Pandaria Classic (5.5.x)</li>
+<li>WoW Forever (early support)</li>
+<li>Retail / The War Within and Midnight (12.x, early support)</li>
+</ul>
+
+<h2 id="commands">Slash Commands</h2>
+
+<p>Every command also works as <code>/togpm</code>, the old name.</p>
+
+<ul>
+<li><code>/upm</code> &mdash; Open the main profession browser</li>
+<li><code>/upm reagents</code> &mdash; Open the floating Reagent Tracker</li>
+<li><code>/upm minimap</code> &mdash; Show the minimap button</li>
+<li><code>/upm sync</code> &mdash; Force a fresh broadcast now, without waiting for the 10-minute cycle or the send debounce</li>
+<li><code>/upm status</code> &mdash; Print sync / comm diagnostic info</li>
+<li><code>/upm versioncheck</code> &mdash; Broadcast a version check across the guild and print responses</li>
+<li><code>/upm purge</code> &mdash; Open the purge-data dialog (purge all or just one character)</li>
+<li><code>/upm settings</code> &mdash; Open the settings panel</li>
+<li><code>/upm craft</code> &mdash; Toggle whether UPM takes over the profession window</li>
+<li><code>/upm debug</code> &mdash; Toggle debug output</li>
+<li><code>/upm help</code> &mdash; Show the full command list</li>
+</ul>
+
+<p>Diagnostic commands for advanced users / bug reports:</p>
+
+<ul>
+<li><code>/upm whyvisible &lt;name&gt;</code> &mdash; Explain, gate by gate, why a character is still shown (or is hidden)</li>
+<li><code>/upm perf</code> &mdash; How long each window open, tab draw, background build and incoming sync took this session; the game&apos;s own record of every addon&apos;s worst frame since login, with a clock time for each stall over half a second; and how large each part of the saved data is. Run it right after a pause and paste the output</li>
+<li><code>/upm dsstatus</code> &mdash; DeltaSync multi-host health check (namespace / MINOR / prefixes / P2P)</li>
+<li><code>/upm xgdiag</code> &mdash; Cross-guild diagnostics: known rosters, crafter counts, dependency status</li>
+<li><code>/upm pullroster &lt;name&gt;</code> &mdash; Pull an allied guild&apos;s roster (through GuildRoster) and its crafter data from one of its online members; <code>Name-Realm</code> for another realm. One pull is enough &mdash; GuildRoster keeps the roster current from then on</li>
+<li><code>/upm dumphashes</code> &mdash; Print the local L0 hash list for cross-peer comparison</li>
+<li><code>/upm dumpcooldowns [charKey]</code> &mdash; Dump stored cooldown bucket for a character</li>
+<li><code>/upm dumprecipe &lt;name&gt;</code> &mdash; Dump a recipe&apos;s stored fields and full reagent table</li>
+<li><code>/upm dumpprice &lt;itemId|link&gt;</code> &mdash; Dump full price diagnostics for an item</li>
+<li><code>/upm myalts</code> &mdash; List the alt group this account broadcasts</li>
+<li><code>/upm commtest [name]</code> &mdash; Probe which addon-message channels the server actually relays</li>
+<li><code>/upm transmutedebug</code> &mdash; Explain how a character&apos;s transmute cooldowns were resolved</li>
+<li><code>/acq status</code> &mdash; The comm queue&apos;s own view: sends in flight, idle time, stalls and refusals per queue</li>
+<li><code>/acq unstick</code> &mdash; Force a stuck send queue to release and re-send, without waiting out the timeout</li>
+<li><code>/upm forcebroadcast</code> &mdash; Force a full (non-differential) hash list broadcast immediately</li>
+<li><code>/upm backfill</code> &mdash; Run the reagent <code>itemId</code> backfill pass</li>
+<li><code>/upm spellcache</code> &mdash; Print the spellbook name&rarr;ID cache</li>
+<li><code>/upm itemgaps [profId]</code> &mdash; List crafted items LibItemDB has no stat data for</li>
+</ul>
+
+<h2 id="requirements">Requirements</h2>
+
+<ul>
+<li>Ace3 (AceAddon-3.0, AceComm-3.0, AceDB-3.0, AceGUI-3.0, AceTimer-3.0, AceConsole-3.0, AceConfig-3.0, AceLocale-3.0, AceHook-3.0) &mdash; auto-installed by CurseForge</li>
+<li><strong>DeltaSync &mdash; v4.0.0 or newer required</strong> (LibStub MINOR&nbsp;&ge;&nbsp;15). v4.0.0 made the library multi-host, and UPM creates its own isolated sync host so it can&apos;t clobber another DeltaSync-using addon in the same client. On an older DeltaSync, guild sync stays <em>disabled</em> rather than falling back &mdash; update it. Auto-installed by CurseForge; transitively pulls in <code>AceCommQueue-1.0</code></li>
+<li><strong>GuildRoster &mdash; 0.7.0 or newer for cross-guild sharing</strong> (LibStub MINOR&nbsp;&ge;&nbsp;18). Provides <code>LibGuildRoster-1.0</code>, the guild-roster engine (membership, online state, roster callbacks), and since 0.7.0 the allied-guild list and allied rosters that every addon in the family shares. On an older GuildRoster the addon runs normally with cross-guild sharing off. The allied guild name tags need GuildRoster 1.4.0 or newer; without it names show no tag. Auto-installed by CurseForge</li>
+<li><strong>ProfessionDB</strong> &mdash; provides <code>LibProfessionDB</code>, the offline recipe database (names, reagents, skill tiers, sources, enchant effect text) that lets the Crafting, Professions and Missing Recipes tabs render instantly with no scan wait. Auto-installed by CurseForge</li>
+<li><strong>ItemDB &mdash; the build carrying LibItemDB MINOR 25 or newer for any auction price</strong> &mdash; provides <code>LibItemDB</code>, the offline item database behind crafted-item stats and consumable buff text (and the stat-based recipe search), and since v1.1.0 every auction price too: the Auction House scanner, the Auctionator / TSM / Auctioneer bridges and the price-source settings (<code>/itemdb</code>). On an older ItemDB, cost-to-craft still shows vendor prices, but no auction prices or [AH] buttons &mdash; update it. <strong>ItemDB 1.14.0 or newer</strong> for the [Where] and [Guide] buttons on trainer-only recipes. Auto-installed by CurseForge</li>
+<li><strong>VersionCheck-1.0</strong> &mdash; auto-installed by CurseForge</li>
+<li><strong>LibAceGUIWidgets</strong> &mdash; the shared window and list widgets every addon in the family draws with. <strong>v0.10.0 or newer</strong> for the Crafting tab&apos;s Enchant button; with an older copy, enchanting opens the game&apos;s own Enchanting window instead. <strong>v0.17.0 or newer</strong> for the List scroll speed setting; with an older copy the mouse wheel moves one row. Auto-installed by CurseForge</li>
+<li><strong>LibDBIcon-1.0</strong> &mdash; the minimap button. Auto-installed by CurseForge (bundled on WoW Forever, where it is not published yet)</li>
+<li>WoW Classic Era, TBC, Wrath, Cataclysm, MoP, WoW Forever, or Retail &mdash; all versions supported via compatibility shims</li>
+</ul>
+
+<p>Optional integrations:</p>
+
+<ul>
+<li><strong>Ultimate Bank</strong> &mdash; [Bank] buttons and guild bank requests everywhere reagents appear</li>
+<li><strong>Ultimate Questbook</strong> &mdash; guides you to where a missing recipe&apos;s scroll is sold or drops, or to a trainer who teaches it</li>
+<li><strong>Personal Shopper</strong> &mdash; a [List] button on Missing Recipes adds the scroll to your shopping list</li>
+<li><strong>Ultimate Guild Roster Helper</strong> (WoW Forever) &mdash; brings in every guild member&apos;s known recipes from Blizzard&apos;s armory and shares them with the whole guild</li>
+<li><strong>Ultimate Guild Roster</strong> &mdash; shows each member&apos;s talent specs and professions in the roster and their guild notes, and opens a member&apos;s professions here with one click. A setting shows guild members here by the nickname set there, as &quot;Nickname (Character)&quot; (needs a version of it that supports nicknames)</li>
+</ul>
+
+<h2 id="updates">Recent Updates</h2>
+
+<p><strong>v1.20.0 (Latest &mdash; 2027-01-01)</strong> &mdash; New addon folder name, your data comes with it</p>
+<p><strong>Changed</strong></p>
+<ul>
+<li><strong>The addon&apos;s folder is now called UltimateProfessionMaster.</strong> Your settings, recipes and cooldowns are brought across automatically the first time you log in, and a chat line tells you they were. Update through the CurseForge app as usual.</li>
+<li><strong>A small TOGProfessionMaster folder now installs beside it.</strong> It holds nothing but your old saved data, kept as a backup. Leave it installed and enabled.</li>
+<li><strong>Guildmates on the old version keep syncing with you</strong> while they catch up.</li>
+</ul>
+<p><strong>Fixed</strong></p>
+<ul>
+<li><strong>When guild addon traffic was heavy, the same recipe list could be queued to send twice.</strong> A list still waiting to go out is no longer queued again. This needs DeltaSync 4.11.0 or newer.</li>
+</ul>
+
+<p><strong>v1.19.1 (2026-12-30)</strong> &mdash; Accent-free search from the shared widgets library</p>
+<p><strong>Changed</strong></p>
+<ul>
+<li><strong>Accent-free search now comes from the shared widgets library</strong>, so it behaves the same in every Ultimate addon. Searches ignore accents with LibAceGUIWidgets 0.25.0 or newer; with an older copy they still work, but match accents exactly. Update through the CurseForge app.</li>
+</ul>
+
+<p><strong>v1.19.0 (2026-12-22)</strong> &mdash; Crafter name limit on item tooltips, accent-free search</p>
+<p><strong>New</strong></p>
+<ul>
+<li><strong>Item tooltips no longer list every crafter in the guild.</strong> The crafters line now shows the first 10 names, online crafters first, and then &quot;and more!&quot;. Change the number in Settings &rarr; Item tooltip with the slider, or type any number from 5 to 25.</li>
+<li><strong>Searches ignore accents.</strong> Typing &quot;Helena&quot; now finds H&euml;lena in every search box: Professions, Crafting, Missing Recipes, Guild and Profit Planner.</li>
+</ul>
+<p><strong>Fixed</strong></p>
+<ul>
+<li><strong>A &quot;script ran too long&quot; error could appear after importing guild recipes from Ultimate Guild Roster Helper</strong> in large guilds. The import, receiving a guildmate's synced recipes, and removing a profession someone dropped now all spread their work over several frames.</li>
+</ul>
+
+<p><strong>v1.18.0 (2026-12-17)</strong> &mdash; Current release filter, crafting stations, quieter guild sync</p>
+<p><strong>New</strong></p>
+<ul>
+<li><strong>Hide recipes that aren&apos;t in the game yet (WoW Forever).</strong> A new <strong>Current release</strong> checkbox on the Professions and Missing Recipes tabs, on by default, hides recipes whose materials, crafted item or scroll can&apos;t be obtained yet. A recipe somebody already knows always shows, and unticking the box on either tab shows everything. Needs an up-to-date ItemDB.</li>
+<li><strong>See which crafting station or tool a recipe needs.</strong> The Crafting tab now has a <strong>Requires:</strong> line under the reagents naming the loom, sewing machine, anvil or tool. Anything you don&apos;t have or aren&apos;t standing near is in red.</li>
+</ul>
+<p><strong>Changed</strong></p>
+<ul>
+<li><strong>The greyed-out &quot;Show Ultimate Guild Roster nicknames&quot; setting now tells you why it is off</strong>: Ultimate Guild Roster isn&apos;t loaded, or it needs an update.</li>
+</ul>
+<p><strong>Fixed</strong></p>
+<ul>
+<li><strong>Guild sync sent far more addon messages than it needed to.</strong> A small difference in a profession made your game send the whole guild&apos;s recipe list for it. Now only the crafters that differ are sent. The traffic drops further as more of the guild updates.</li>
+<li><strong>A guildmate&apos;s recipes that got lost on the way are now asked for again</strong> after a few minutes.</li>
+<li><strong>A cooldown you had only just used could show as ready</strong> until the next check.</li>
+<li><strong>After purging guild data, some crafters&apos; recipes could be refused</strong> when they were sent to you again.</li>
+<li><strong>Spellcloth and Shadowcloth showed each other&apos;s icon</strong> on the Cooldowns tab.</li>
+</ul>
+
+<p><strong>v1.17.0 (2026-12-15)</strong> &mdash; Ultimate Guild Roster nicknames, login error fix</p>
+<p><strong>New</strong></p>
+<ul>
+<li><strong>Show guildmates by their Ultimate Guild Roster nickname.</strong> Turn on <strong>Show Ultimate Guild Roster nicknames</strong> in Settings and guild members appear as &quot;Nickname (Character)&quot; in the Professions crafter list, the Cooldowns and Guild tabs, and item tooltips. It is off by default, and greyed out until you have a version of Ultimate Guild Roster that supports nicknames.</li>
+</ul>
+<p><strong>Fixed</strong></p>
+<ul>
+<li><strong>A &quot;script ran too long&quot; error could appear about a minute after login</strong> in guilds where many members had left. Cleaning up after departed members now takes far less work, and a cleanup that was cut short finishes at your next login.</li>
+<li><strong>Importing from Ultimate Guild Roster Helper, and rebuilding sync data at login, now do far less work at once</strong> in large guilds.</li>
+<li><strong>Purging guild data left part of it behind</strong>, so your game kept offering guildmates recipes it no longer had.</li>
+</ul>
+
+<!-- v1.16.2 dropped 2027-01-01 when v1.20.0 was prepended; v1.16.1 dropped 2026-12-30 when v1.19.1 was prepended; v1.16.0 dropped 2026-12-18 when v1.19.0 was prepended; v1.15.0 dropped 2026-12-15 when v1.18.0 was prepended; v1.14.0 dropped 2026-12-15 when v1.17.0 was prepended; v1.13.0 dropped 2026-12-13 when v1.16.2 was prepended; v1.12.0 dropped 2026-12-12 when v1.16.1 was prepended; v1.11.3 dropped 2026-12-07 when v1.16.0 was prepended; v1.11.2 dropped 2026-12-05 when v1.15.0 was prepended; v1.11.1 dropped 2026-12-03 when v1.14.0 was prepended; v1.11.0 dropped 2026-12-02 when v1.13.0 was prepended; v1.10.3 dropped 2026-11-30 when v1.12.0 was prepended; v1.10.2 dropped 2026-11-21 when v1.11.3 was prepended; v1.10.0 dropped 2026-11-18 when v1.11.1 was prepended; v1.9.0 dropped 2026-11-15 when v1.11.0 was prepended; v1.8.0 dropped 2026-11-12 when v1.10.3 was prepended; v1.7.0 dropped 2026-11-05 when v1.10.2 was prepended; v1.6.1 dropped 2026-10-31 when v1.10.1 was prepended; v1.6.0 dropped 2026-10-26 when v1.10.0 was prepended; v1.5.0 dropped 2026-10-24 when v1.9.0 was prepended; v1.4.0 dropped 2026-10-21 when v1.8.0 was prepended; v1.3.1 dropped 2026-10-21 when v1.7.0 was prepended; v1.3.0 dropped 2026-10-20 when v1.6.1 was prepended; v1.2.0 dropped 2026-10-17 when v1.6.0 was prepended; v1.1.2 dropped 2026-10-13 when v1.5.0 was prepended; v1.1.1 dropped 2026-10-11 when v1.4.0 was prepended; v1.1.0 dropped 2026-10-07 when v1.3.1 was prepended; v1.0.10 dropped 2026-10-04 when v1.3.0 was prepended; v1.0.9 dropped 2026-09-28 when v1.1.3 was prepended; v1.0.8 dropped 2026-09-27 when v1.1.2 was prepended; v1.0.7 dropped 2026-09-16 when v1.1.1 was prepended; v1.0.6 on 2026-09-14
+     when v1.1.0 was prepended (v1.0.5 on 2026-09-11
+     for v1.0.10, v1.0.4 the same day for v1.0.9, v1.0.3 on 2026-08-19 for
+     v1.0.8): this section keeps the last five patches only. Full text stays in
+     CHANGELOG.md. -->
+
+<h2 id="credits">Credits</h2>
+
+<p>Recipe data comes from <strong>ProfessionDB</strong>, built from Blizzard&apos;s own client data via wago.tools. Two things the client simply does not know are derived from community projects and shipped as static tables: <strong>where a recipe comes from</strong> &mdash; the trainer, vendor and drop sources shown in the browser and Missing Recipes &mdash; is derived from the tested <strong>TrinityCore</strong> and <strong>AzerothCore</strong> world databases, which reverse-engineered that information because the client stores none of it; and the <strong>TBC content-phase</strong> tags behind the optional Missing-Recipes phase filter are derived from <strong>AllTheThings</strong> (that filter ships <em>off</em> as of v1.0.8 &mdash; by default you see every recipe, and you can switch it on if you would rather hide content that is not live yet). None of their files are redistributed &mdash; only the underlying facts are re-expressed in this addon&apos;s own format, with thanks.</p>
+
+<h2 id="community">Community</h2>
+
+<p>If you have any questions, comments, bug reports, or feature requests, please feel free to reach out on <a href="https://discord.com/invite/bY2R5TmBSz">Discord</a>!</p>

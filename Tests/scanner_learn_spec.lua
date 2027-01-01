@@ -1,13 +1,3 @@
--- A recipe learned with the profession window CLOSED.
---
--- Player report, 2026-09-27: "when I learn a new pattern it is still in the
--- missing recipe's tab". The trade-skill scan is the only thing that writes the
--- character's own crafter set, and it only runs while the profession window is
--- open -- so a pattern read from the bag left the recipe listed as missing
--- until the next time the player opened that profession. The client says a
--- recipe was learned in two ways (NEW_RECIPE_LEARNED, and the system message);
--- both must record the recipe and refresh the tabs.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -16,8 +6,8 @@ local ns, S, gdb, fired
 local listener = {}
 local ME        = "Testchar-Testrealm"
 local TAILORING = 197
-local BOLT      = 3865   -- spell id of "Bolt of Mageweave"
-local OTHER     = 3915   -- a second tailoring recipe
+local BOLT      = 3865
+local OTHER     = 3915
 
 setup(function()
 	ns = env.initDb()
@@ -118,9 +108,6 @@ describe("the 'You have learned how to create a new item' system message", funct
 		assert.is_nil(crafterOf(BOLT))
 	end)
 
-	-- Player report, 2026-11-05 (Retail): "attempt to index local 'message' (a
-	-- secret string value, while execution tainted by 'TOGProfessionMaster')".
-	-- type() of a secret string is still "string"; only issecretvalue tells.
 	it("leaves a secret message alone instead of indexing it", function()
 		local secret = "You have learned how to create a new item: Bolt of Mageweave."
 		_G.issecretvalue = function(v) return v == secret end

@@ -1,19 +1,3 @@
--- The display-time visibility gates.
---
--- These decide who appears in every guild-scoped view, and — for one of them —
--- who gets queued for deletion. Three separate releases fixed bugs in here:
---   * v1.0.3: "own alts are always visible, regardless of guild" leaked a second
---     guild's alts (and their recipes and cooldowns) into whichever guild you
---     were logged into.
---   * v1.0.4: an early-login refresh, before the roster library had built,
---     queued legitimate guildmates for the purge sweep.
---   * v1.0.1: a sister-guild crafter was purged as "stale" because the tag
---     didn't match home.
--- Every one of those is a question about what to do when the roster CANNOT yet
--- answer — so the specs run against the REAL LibGuildRoster, driven to ready or
--- deliberately left mid-build, rather than a stub that would just agree with
--- whatever we assumed those states meant.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -88,8 +72,6 @@ describe("IsInCurrentGuildScope", function()
 	end)
 
 	it("hides nobody while the roster is still building", function()
-		-- Cold start: we cannot judge membership yet, and blanking a legitimate
-		-- list is far worse than briefly over-showing one.
 		env.roster({ { name = "Testchar" } }, false)
 		assert.is_true(ns:IsInCurrentGuildScope(STRANGER))
 	end)
@@ -108,8 +90,6 @@ describe("IsInCurrentGuildScope", function()
 	end)
 
 	it("is READ-ONLY — a hidden character is never queued for deletion", function()
-		-- A cross-guild alt must stay hidden here but keep its data, for when you
-		-- log into that guild or open the "Mine" view.
 		assert.is_false(ns:IsInCurrentGuildScope(STRANGER))
 		assert.is_false(purged(STRANGER))
 	end)
@@ -130,8 +110,6 @@ describe("IsVisibleCrafter", function()
 	end)
 
 	it("hides a cross-guild own alt WITHOUT queueing it for deletion", function()
-		-- The v1.0.3 leak: this used to return true unconditionally. It must now
-		-- hide — but the data has to survive for that alt's own guild.
 		ownAccount(STRANGER)
 		assert.is_false(ns:IsVisibleCrafter(STRANGER, HOME))
 		assert.is_false(purged(STRANGER))
@@ -148,8 +126,6 @@ describe("IsVisibleCrafter", function()
 	end)
 
 	it("shows — and does NOT queue — a tag-matching character while the roster builds", function()
-		-- The v1.0.4 bug: an early-login refresh flagged legitimate members for
-		-- the purge sweep, which then silently deleted their data.
 		env.roster({ { name = "Testchar" } }, false)
 		assert.is_true(ns:IsVisibleCrafter(STRANGER, HOME))
 		assert.is_false(purged(STRANGER))
@@ -173,8 +149,6 @@ describe("IsVisibleCrafter", function()
 	end)
 
 	it("keeps a foreign-tagged crafter while the roster is still building", function()
-		-- A sister roster may not have been re-fed yet; purging here would delete
-		-- a legitimate cross-guild crafter.
 		env.roster({ { name = "Testchar" } }, false)
 		assert.is_true(ns:IsVisibleCrafter(STRANGER, FOREIGN))
 		assert.is_false(purged(STRANGER))
@@ -187,11 +161,6 @@ describe("IsVisibleCrafter", function()
 end)
 
 describe("IsAltOfInRosterCharacter", function()
-	-- Fixtures go through altClaims and the REAL rebuild, so altGroups has the
-	-- shape production gives it: keyed per MEMBER, every key pointing at the one
-	-- array. The earlier fixtures keyed it by an "owner" who was not in the
-	-- array -- a shape RebuildAltGroups never produces -- and passed only because
-	-- the gate walked every key looking for the character (audit finding 38).
 	local function claim(owner, ...)
 		gdb.altClaims[owner] = { owner, ... }
 		ns.Scanner:RebuildAltGroups(gdb)
@@ -208,11 +177,8 @@ describe("IsAltOfInRosterCharacter", function()
 	end)
 
 	it("does NOT report a guild member as an alt of themselves (finding 36)", function()
-		-- MATE is in the roster on their own account. The old walk's owner
-		-- branch tested IsInGuild(MATE) for the MATE key and said "alt of an
-		-- in-roster character" -- `/togpm whyvisible` printed the wrong gate.
 		claim(MATE, "Bank-Testrealm")
-		env.roster({ { name = "Testchar" }, { name = "Bob" } })   -- Bob = MATE, Bank is not
+		env.roster({ { name = "Testchar" }, { name = "Bob" } })
 		assert.is_false(ns:IsAltOfInRosterCharacter(MATE))
 	end)
 
@@ -233,17 +199,12 @@ describe("IsAltOfInRosterCharacter", function()
 end)
 
 describe("IsCooldownProfessionDropped", function()
-	-- Pick a real profession-gated cooldown out of the shipped data rather than
-	-- hard-coding a spell id that could be re-tagged later.
 	local SPELL, PROF
 	setup(function()
 		SPELL, PROF = next(ns:GetCooldownData().professionOf)
 	end)
 
 	it("only ever judges our OWN characters", function()
-		-- A guildmate's profession snapshot is best-effort sync; hiding a cooldown
-		-- that genuinely synced because their leaf lagged is the "your view
-		-- depends on your own tradeskill" behaviour we refuse.
 		gdb.lastScan[MATE] = { professions = 500 }
 		gdb.skills[MATE]   = {}
 		assert.is_false(ns:IsCooldownProfessionDropped(MATE, SPELL))
@@ -270,7 +231,6 @@ describe("IsCooldownProfessionDropped", function()
 	end)
 
 	it("leaves cooldowns that belong to no profession alone", function()
-		-- The Salt Shaker has no professionOf entry — it is an item, not a craft.
 		ownAccount(ME)
 		gdb.lastScan[ME] = { professions = 500 }
 		gdb.skills[ME]   = {}

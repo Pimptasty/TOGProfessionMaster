@@ -1,17 +1,3 @@
--- HashManager — the leaf-hash cache behind the hash-then-fetch sync protocol.
---
--- The invariant this module exists to hold, and that these specs are really
--- about: a leaf hash is MINTED BY ITS OWNER and ADOPTED VERBATIM by everyone
--- else. A receiver that recomputes a hash from its own copy of the data
--- computes a different number (its clock, its merge order), the roll-up never
--- converges, and peers re-request the same leaf forever. That is the cooldown
--- drift disaster; `StoreDelivered*` vs `Invalidate*` is the line between the
--- two, and the roll-up composing STORED hashes (never re-hashing data) is what
--- keeps an adopted token intact through a relay.
---
--- Hashing uses the REAL DeltaSync-1.0 from the sibling addon — stubbing it
--- would make every convergence assertion pass without testing anything.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -28,14 +14,13 @@ before_each(function()
 	env.install()
 end)
 
--- A gdb with one character's data across every leaf type.
 local function populated()
 	local gdb = env.newGdb()
 	gdb.cooldowns["Alice-Realm"] = { [17187] = 5000 }
 	gdb.altClaims["Alice-Realm"] = { "Alice-Realm", "Alt-Realm" }
 	gdb.skills["Alice-Realm"] = {
-		[171] = { skillRank = 300, skillMax = 300 },   -- Alchemy   (crafting)
-		[182] = { skillRank = 225, skillMax = 300 },   -- Herbalism (gathering)
+		[171] = { skillRank = 300, skillMax = 300 },
+		[182] = { skillRank = 225, skillMax = 300 },
 	}
 	gdb.recipes[171] = { [2330] = { crafters = { ["Alice-Realm"] = true } } }
 	gdb.lastScan["Alice-Realm"] = {
@@ -94,8 +79,6 @@ describe("leaf hashes", function()
 	end)
 
 	it("exclude crafterless recipes from the crafters hash", function()
-		-- An empty crafter set drifts between peers (one pruned it, one hasn't),
-		-- so including it would move the hash without the data differing.
 		local withEmpty = populated()
 		withEmpty.recipes[171][2331] = { crafters = {} }
 		assert.equal(HashManager:ComputeCraftersHash(DS, populated(), 171),
@@ -123,7 +106,6 @@ describe("GetProfessionPlayerSubhashes", function()
 		local subs = HashManager:GetProfessionPlayerSubhashes(DS, gdb, 171)
 		assert.equal(140, subs["Alice-Realm"].ts)
 		assert.equal(200, subs["Bob-Realm"].ts)
-		-- Different recipe sets → different hashes.
 		assert.is_true(subs["Alice-Realm"].h ~= subs["Bob-Realm"].h)
 	end)
 
@@ -154,7 +136,6 @@ describe("targeted invalidation", function()
 		HashManager:InvalidateCharCooldowns(DS, gdb, "Alice-Realm")
 		local entry = gdb.hashes["cooldown:Alice-Realm"]
 		HashManager:InvalidateCharCooldowns(DS, gdb, "Alice-Realm")
-		-- Same TABLE, not merely an equal one: setEntry must not rewrite.
 		assert.is_true(entry == gdb.hashes["cooldown:Alice-Realm"])
 	end)
 
@@ -202,7 +183,6 @@ end)
 describe("owner-authoritative adoption", function()
 	it("adopts a delivered cooldown token VERBATIM instead of recomputing it", function()
 		local gdb = populated()
-		-- The owner's token; our own data differs (a relay's copy always can).
 		assert.is_true(HashManager:StoreDeliveredCooldownLeaf(DS, gdb, "Alice-Realm", 424242, 900, true))
 		assert.equal(424242, gdb.hashes["cooldown:Alice-Realm"].hash)
 		assert.equal(900, gdb.hashes["cooldown:Alice-Realm"].updatedAt)
@@ -232,20 +212,16 @@ describe("owner-authoritative adoption", function()
 		assert.is_true(HashManager:StoreDeliveredProfessionsLeaf(DS, gdb, "Alice-Realm", 222, 901))
 		assert.equal(111, gdb.hashes["accountchars:Alice-Realm"].hash)
 		assert.equal(222, gdb.hashes["professions:Alice-Realm"].hash)
-		-- Re-adopting the same token is a no-op, so a relay can't churn.
 		assert.is_false(HashManager:StoreDeliveredAccountCharsLeaf(DS, gdb, "Alice-Realm", 111, 900))
 		assert.is_false(HashManager:StoreDeliveredProfessionsLeaf(DS, gdb, "Alice-Realm", 222, 901))
 	end)
 
 	it("gives a relay the SAME roll-up as the owner — the convergence invariant", function()
-		-- Owner mints from its own data.
 		local owner = populated()
 		HashManager:InvalidateCharCooldowns(DS, owner, "Alice-Realm")
 		local token = owner.hashes["cooldown:Alice-Realm"].hash
 		local ts    = owner.hashes["cooldown:Alice-Realm"].updatedAt
 
-		-- Relay holds a DIFFERENT local copy of the same character's cooldowns
-		-- (mid-merge, or reconstructed against its own clock) and adopts.
 		local relay = env.newGdb()
 		relay.cooldowns["Alice-Realm"] = { [17187] = 999999 }
 		HashManager:StoreDeliveredCooldownLeaf(DS, relay, "Alice-Realm", token, ts, true)
@@ -271,10 +247,6 @@ describe("roll-ups", function()
 		HashManager:InvalidateAccountChars(DS, gdb, "Alice-Realm")
 		HashManager:InvalidateCharSkills(DS, gdb, "Alice-Realm")
 		HashManager:InvalidateCharProfessions(DS, gdb, "Alice-Realm")
-		-- Driven from the addon's OWN prefix→key map rather than a copy of it, so
-		-- adding a fifth leaf family cannot leave this assertion behind. Audit
-		-- finding 5: the four hardcoded prefixes that used to live in
-		-- HashManager were a second copy of exactly this list.
 		local families = HashManager:RollupFamilies()
 		local checked  = 0
 		for prefix, rollupKey in pairs(families) do
@@ -283,20 +255,16 @@ describe("roll-ups", function()
 				"stored roll-up differs from a fresh composition for " .. prefix)
 			checked = checked + 1
 		end
-		-- A loop over an empty table is a test that asserts nothing.
 		assert.equal(4, checked)
 	end)
 
 	it("rejects a prefix that is not a known leaf family", function()
-		-- The typo case. Four hardcoded wrappers could not have caught this;
-		-- one function driven by the map returns an error instead of nil.
 		assert.has_error(function()
 			HashManager:ComposeRollup(DS, populated(), "cooldowns:")
 		end)
 	end)
 
 	it("do not confuse one prefix with another", function()
-		-- "cooldown:" must not sweep up "cooldowns-of-something-else" style keys.
 		local gdb = env.newGdb()
 		gdb.hashes["cooldown:A"]     = { hash = 1, updatedAt = 10 }
 		gdb.hashes["accountchars:A"] = { hash = 2, updatedAt = 20 }
@@ -375,9 +343,6 @@ describe("RebuildOnFirstLoad", function()
 	end)
 
 	it("does NOT mint a professions leaf for a character we only relayed skills for", function()
-		-- No authoritative snapshot time → no leaf. Minting one advertises an
-		-- orphan hash we can't serve, and once adopted elsewhere its truthy
-		-- lastScan.professions makes peers ignore that character's real data.
 		local gdb = env.newGdb()
 		local who = "Relayed-Realm"
 		gdb.skills[who] = { [171] = { skillRank = 300, skillMax = 300 } }
@@ -394,7 +359,6 @@ describe("RebuildOnFirstLoad", function()
 	end)
 
 	it("clears the bogus lastScan.professions == 0 those leaves left behind", function()
-		-- 0 is truthy in Lua, so it read as "we have an authoritative snapshot".
 		local gdb = populated()
 		gdb.lastScan["Ghost-Realm"] = { professions = 0 }
 		HashManager:RebuildOnFirstLoad(DS, gdb)
@@ -458,8 +422,6 @@ describe("broadcast maps", function()
 	end)
 
 	it("keep per-character leaves OUT of the L0 broadcast", function()
-		-- L0 carries crafters + roll-ups only; per-character leaves are drilled
-		-- down to on a roll-up mismatch, which is what keeps the broadcast small.
 		local gdb = populated()
 		HashManager:RebuildOnFirstLoad(DS, gdb)
 		local l0 = HashManager:GetL0BroadcastMap(gdb)
@@ -467,7 +429,6 @@ describe("broadcast maps", function()
 		assert.is_true(l0["guild:cooldowns"] ~= nil)
 		assert.is_true(l0["guild:accountchars"] ~= nil)
 		assert.is_true(l0["guild:professions"] ~= nil)
-		-- Held locally, and still kept out of L0.
 		for _, key in ipairs({ "cooldown:Alice-Realm", "skills:Alice-Realm" }) do
 			assert.is_not_nil(gdb.hashes[key])
 			assert.is_nil(l0[key])
@@ -492,9 +453,6 @@ end)
 
 describe("PadMissingProfessionPlaceholders", function()
 	it("adds an empty-hash placeholder for every craftable profession we hold nothing for", function()
-		-- Without the placeholder the OFFER protocol never fires for a key absent
-		-- from our hash list, so a player with no Engineering data would never be
-		-- offered any by a guildmate.
 		local map = {}
 		HashManager:PadMissingProfessionPlaceholders(DS, map)
 		local ns = env.boot()
@@ -551,9 +509,6 @@ describe("HasContent", function()
 	end)
 
 	it("answers with a real boolean, never nil, whichever table is absent", function()
-		-- `a and b ~= nil` returns NIL when `a` is nil. A predicate that answers
-		-- "no" as false in one branch and nil in another breaks any caller
-		-- comparing against false, and serialises differently over the wire.
 		local bare = {}
 		for _, key in ipairs({ "guild:cooldowns", "guild:accountchars", "guild:skills",
 		                       "guild:professions", "cooldown:X", "accountchars:X",

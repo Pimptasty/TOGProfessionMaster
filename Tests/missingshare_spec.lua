@@ -1,19 +1,3 @@
--- Missing Recipes sharing between accounts: the export text, the import that
--- stores another account's characters, and the views built from them.
---
--- Asked for on Discord 2026-10-24 for a player with characters on several
--- accounts who wants every character's missing recipe scrolls in one place, to
--- buy them at any Auction House. The rules pinned here are the ones the player
--- relies on without seeing them:
---   * only recipe spell ids travel; the rows are rebuilt from the recipe data;
---   * only scrolls travel (a trainer recipe is nothing to buy);
---   * importing a character REPLACES what was shared for them before, so a
---     re-import after they learn a recipe drops it, and importing twice is a no-op;
---   * this account's own characters in an import are ignored (live data wins);
---   * a list passes along a chain of accounts;
---   * "All characters" lists each scroll once, naming everyone who wants it;
---   * anything another player wrote is checked and clamped, never trusted.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -23,8 +7,6 @@ local ME      = "Testchar-Testrealm"
 local ALT     = "Altie-Otherrealm"
 local ALCHEMY, TAILORING = 171, 197
 
--- A and B are taught by scrolls; T is trainer-only (no scroll item). S is a
--- Tailoring pattern, a profession only the shared character has.
 local A, B, T, S = 2330, 2331, 2332, 2963
 
 setup(function()
@@ -206,7 +188,6 @@ describe("the lists built from a share", function()
 end)
 
 describe("the tab drawn with shared characters", function()
-	-- The first AceGUI Button under `widget` whose text is `text`.
 	local function findButton(widget, text)
 		if widget.type == "Button" and widget.text and widget.text:GetText() == text then return widget end
 		for _, child in ipairs(widget.children or {}) do

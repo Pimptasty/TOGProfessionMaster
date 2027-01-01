@@ -59,7 +59,7 @@ There is no build system, test runner, or package manager. The `.toc` version pl
 
 Understanding this matters because Lua has no `require`; each file must only reference symbols defined in earlier files.
 
-1. `Locale/enUS.lua`. **Nothing is embedded** — LibDBIcon-1.0 and LibDataBroker-1.1 load from the standalone `LibDBIcon-1.0` addon (required dependency since v1.1.2), DeltaSync-1.0 from the standalone `DeltaSync` addon and LibGuildRoster-1.0 from the standalone `GuildRoster` addon, all declared in `## Dependencies`.
+1. `Locale/enUS.lua`. **Nothing is embedded** — LibDBIcon-1.0 and LibDataBroker-1.1 load from the standalone `LibDBIcon-1.0` addon (required dependency since v1.1.2), DeltaSync-1.0 from the standalone `DeltaSync` addon and LibGuildRoster-1.0 from the standalone `GuildRoster` addon, all declared in `## Dependencies`. The one exception is `UltimateProfessionMaster_Camelot.toc` (WoW Forever): LibDBIcon-1.0 is not published for Forever, so that TOC loads `Libs/LibDataBroker-1.1` then `Libs/LibDBIcon-1.0` first (LibDBIcon errors at load without LibDataBroker) and lists LibDBIcon-1.0 only under `## OptionalDeps`; LibStub keeps whichever copy has the higher MINOR. To undo once LibDBIcon ships for Forever: delete those two lines and folders, move LibDBIcon-1.0 back to `## Dependencies`, and empty `FOREVER_EMBEDS` in `Tests/loadorder_spec.lua`.
 2. `TOGProfessionMaster.lua` — AceAddon instance, AceDB schemas, slash commands, utility functions
 3. `Compat.lua` — version detection flags (`addon.isVanilla`, `addon.isTBC`, etc.) and API shims
 4. `Data/` — static lookup tables (cooldown spell IDs, profession icons)
@@ -73,7 +73,9 @@ Understanding this matters because Lua has no `require`; each file must only ref
 
 Two SavedVariables:
 
-**`TOGPM_GuildDB`** (account-wide, guild-scoped):
+**The folder rename.** The addon folder, the TOCs and the saved tables are `UltimateProfessionMaster`, `UltimateProfessionMaster*.toc`, `UPM_GuildDB` and `UPM_Settings`. The game names a saved file after its folder, so the release also ships a `TOGProfessionMaster` folder (in the repo at `TOGProfessionMaster/`, moved beside the addon by `.pkgmeta` `move-folders`) with seven TOCs and one empty file, declaring the old `TOGPM_GuildDB` / `TOGPM_Settings`. Every addon TOC lists it in `## OptionalDeps`, so its data loads first, and `Modules/LegacyImport.lua` copies it into the new names at the top of `OnInitialize`, before AceDB opens them (merging when the new table already exists, and stamping `importedIntoUltimateProfessionMaster` into both). Internal names that other clients or addons see are NOT renamed: the AceAddon name (pinned as `addon.name = "TOGProfessionMaster"`, which VersionCheck keys on), the `TOGPM` global, the sync namespace `TOGPmv3`, the LibDataBroker and AceConfig names, and the AceLocale app name. Anything that needs the real folder (metadata, the profiler, texture paths, the blocked-action check) reads `addon.folder`. Never hard-code either folder name in a path. This is the same design as Ultimate Guild Invite v2.38.1. Specs: `Tests/legacyimport_spec.lua`. `tools/rename-to-ultimate.ps1` does the one-time rename of the working folder.
+
+**`UPM_GuildDB`** (account-wide, guild-scoped):
 
 ```lua
 .global.guilds["Faction-GuildName"] = {
@@ -86,7 +88,7 @@ Two SavedVariables:
 }
 ```
 
-**`TOGPM_Settings`** (per-character UI prefs + lists):
+**`UPM_Settings`** (per-character UI prefs + lists):
 
 ```lua
 .char = { shoppingList, shoppingAlerts, frames }  -- shoppingAlerts = crafter-online opt-in per recipe
@@ -208,7 +210,7 @@ Context for why it can wait: the user develops against an **unpackaged working c
 
 **CurseForge description rules:**
 
-- `docs/Curseforge_Description.html` lives in the repo (gitignored — local-only file used to update the CurseForge listing). Update it on every commit alongside `CHANGELOG.md`.
+- `docs/Curseforge_Description.html` lives in the repo and is committed and pushed like any other file (it is pasted into the CurseForge listing by hand; `.pkgmeta` ignores `docs`, so it never ships in the package). Update it on every commit alongside `CHANGELOG.md`.
 - The "Recent Updates" section in the HTML keeps **only the last 5 patches**. When prepending a new patch entry, drop the oldest one so the section stays at 5 entries max.
 - The HTML patch entries should match the CHANGELOG format but condensed (one bullet per fix/feature, code-formatted file paths, `&mdash;` for em-dashes, `&ge;` for `>=`, `&rarr;` for arrows).
 

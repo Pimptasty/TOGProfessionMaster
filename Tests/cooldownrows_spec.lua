@@ -1,15 +1,3 @@
--- The Cooldowns tab's row pipeline and its supply-mail planner.
---
--- Row building is where several shipped bugs lived: transmutes collapsing into
--- one group per player, multi-reagent crafts needing an expandable row, stale
--- whitelist junk (a Fire Mage talent, a city portal) being rendered as cooldowns,
--- Salt Shaker resolving to an unrelated SPELL of the same id, and rows for a
--- profession the character has since dropped.
---
--- The sort matters more than it looks: every ready cooldown ties at the same key
--- and Lua's table.sort is unstable, so without an explicit tiebreaker the Ready
--- Only list reshuffled itself on every redraw.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -33,15 +21,12 @@ before_each(function()
 	gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = true } })
 	env.setRecipeDB({})
-	-- Both spellings -- the code reads through addon.Item.*, which prefers
-	-- C_Item exactly as the client does. See env.itemAPI.
 	env.itemAPI("GetItemInfo", function() return nil end)
 	_G.GetSpellInfo = function(id) return "Spell " .. tostring(id) end
 	env.itemAPI("GetItemIcon", function() return nil end)
 	data = ns:GetCooldownData()
 end)
 
--- A spell id from the shipped whitelist, and one that is a transmute.
 local function anyWhitelisted()
 	for spellId in pairs(data.cooldowns) do
 		if not data.transmutes[spellId] and not (data.groupBySpell and data.groupBySpell[spellId])
@@ -52,8 +37,6 @@ local function anyWhitelisted()
 end
 
 local function anyTransmute()
-	-- `next` rather than a one-iteration `for`, which luacheck rightly reads as
-	-- a loop that cannot loop. "Any key from this set" is what is meant.
 	return (next(data.transmutes))
 end
 
@@ -62,8 +45,6 @@ local function give(charKey, spellId, expiresAt)
 	gdb.cooldowns[charKey][spellId] = expiresAt
 end
 
--- A cooldown that is profession-gated AND renders as a plain single row, so a
--- "did the row appear?" assertion can actually fail in both directions.
 local function professionGatedSingle()
 	for spellId, profId in pairs(data.professionOf) do
 		if data.cooldowns[spellId]
@@ -77,7 +58,6 @@ end
 
 describe("SecondsToString", function()
 	it("says Ready at or past zero", function()
-		-- The locale string carries its own colour code; match the word.
 		assert.is_true(CD._SecondsToString(0):find("Ready", 1, true) ~= nil)
 		assert.is_true(CD._SecondsToString(-500):find("Ready", 1, true) ~= nil)
 	end)
@@ -100,8 +80,6 @@ end)
 
 describe("CollectCooldownsByChar", function()
 	it("scopes the guild view to the current guild's roster", function()
-		-- Cooldowns carry no guild tag, so without this every character in the
-		-- account-wide table rendered under whichever guild you were in.
 		local OUTSIDER = "Outsider-Testrealm"
 		give(MATE, 12345, NOW + 60)
 		give(OUTSIDER, 12345, NOW + 60)
@@ -141,9 +119,7 @@ describe("BuildRows", function()
 	end)
 
 	it("refuses to render a spell that isn't on the whitelist", function()
-		-- Stale junk (a Fire Mage talent, a city portal) reached gdb.cooldowns
-		-- through old code paths and peer broadcasts; it must never draw a row.
-		give(MATE, 12360, NOW + 3600)   -- Impact, a mage talent
+		give(MATE, 12360, NOW + 3600)
 		assert.same({}, CD._BuildRows(false, "guild"))
 	end)
 
@@ -158,7 +134,6 @@ describe("BuildRows", function()
 		local rows = CD._BuildRows(false, "guild")
 		assert.equal(1, #rows)
 		assert.is_true(rows[1].isTransmuteGroup)
-		-- The group carries the furthest-out expiry of its members.
 		assert.equal(NOW + 500, rows[1].expiresAt)
 	end)
 
@@ -187,14 +162,11 @@ describe("BuildRows", function()
 		gdb.accountChars[ME] = true
 		gdb.lastScan[ME] = { professions = 500 }
 
-		-- Prove the row DOES render while the profession is held, so the
-		-- disappearance below is the gate acting and not a fixture that could
-		-- never have produced a row in the first place.
 		give(ME, spellId, NOW + 3600)
 		gdb.skills[ME] = { [profId] = { skillRank = 300, skillMax = 300 } }
 		assert.equal(1, #CD._BuildRows(false, "guild"))
 
-		gdb.skills[ME] = {}            -- authoritative snapshot: profession gone
+		gdb.skills[ME] = {}
 		assert.same({}, CD._BuildRows(false, "guild"))
 	end)
 
@@ -202,17 +174,13 @@ describe("BuildRows", function()
 		local spellId = professionGatedSingle()
 		give(ME, spellId, NOW + 3600)
 		gdb.accountChars[ME] = true
-		gdb.skills[ME] = {}            -- but no lastScan.professions
+		gdb.skills[ME] = {}
 		assert.equal(1, #CD._BuildRows(false, "guild"))
 	end)
 
 	it("emits one grouped row per group, not one per member spell", function()
-		-- Any one group; `next` says "the first pair" without pretending to loop.
 		local groupSpell, group = next(data.groupBySpell or {})
 		if not groupSpell then return end
-		-- Any OTHER spell in the group. NOT `next(group.spells, groupSpell)`:
-		-- that returns nil when groupSpell happens to be last in iteration
-		-- order, which would silently skip the two-member case this test is for.
 		local second = next(group.spells)
 		if second == groupSpell then second = next(group.spells, second) end
 		give(MATE, groupSpell, NOW + 100)
@@ -237,8 +205,6 @@ describe("BuildRows", function()
 	end)
 
 	it("names Salt Shaker from the ITEM, not the spell that shares its id", function()
-		-- 15846 is both the Salt Shaker item and "Veil of Shadow"; resolving via
-		-- GetSpellInfo first labelled the row with the NPC ability.
 		give(MATE, data.saltShakerItem, NOW + 3600)
 		env.itemAPI("GetItemInfo", function(id)
 			if id == data.saltShakerItem then return "Salt Shaker" end
@@ -296,8 +262,6 @@ describe("SortRows", function()
 	end)
 
 	it("orders tied rows deterministically, so a redraw doesn't reshuffle", function()
-		-- Every ready cooldown ties at the same key; table.sort is not stable, so
-		-- without the explicit tiebreaker the Ready Only view jumped around.
 		local a = { { shortName = "Zed", cdName = "Beta",  expiresAt = NOW - 1 },
 		            { shortName = "Abe", cdName = "Alpha", expiresAt = NOW - 9 },
 		            { shortName = "Moe", cdName = "Alpha", expiresAt = NOW - 5 } }
@@ -307,15 +271,10 @@ describe("SortRows", function()
 		for i = 1, 3 do
 			assert.equal(a[i].shortName, b[i].shortName)
 		end
-		-- Tiebreak is cooldown name, then character name.
 		assert.equal("Alpha", a[1].cdName)
 		assert.equal("Abe", a[1].shortName)
 	end)
 end)
-
--- (The "column widths" specs for ComputeCol2InnerWidths went with it: the
--- rows are a LibAceGUIWidgets RowList now, and the name column's floor is
--- pinned against the drawn list in Tests/gui_draw_spec.lua.)
 
 describe("supply-mail planner", function()
 	local function bags(counts)
@@ -351,8 +310,6 @@ describe("supply-mail planner", function()
 	end)
 
 	it("skips a stack when doing so makes the total come out exact", function()
-		-- Greedy alone takes 12 then can't reach 15; skipping it and taking
-		-- 10 + 5 does. That retry is what this branch exists for.
 		local plan = CD._CalculateFulfillmentPlan(bags({ 12, 10, 5 }), 15, 27)
 		assert.is_true(plan.canFulfill)
 		assert.equal(15, total(plan.stacksToAttach))
@@ -380,10 +337,6 @@ describe("supply-mail planner", function()
 	end)
 
 	it("never asks to split a whole stack, and every fulfilled plan adds up exactly", function()
-		-- The supply mail relies on this: SplitContainerItem refuses amount >=
-		-- count and nothing downstream checks it again. Every layout of up to
-		-- four stacks of 1..6 against every need up to 12, so the claim in the
-		-- planner's comment is checked rather than believed.
 		local checked = 0
 		local function layouts(n, prefix, out)
 			if n == 0 then out[#out + 1] = prefix; return out end
@@ -420,13 +373,6 @@ describe("supply-mail planner", function()
 end)
 
 describe("CountItemInBags", function()
-	-- These two used to nil C_Container and install the bare bag globals, to
-	-- drive Compat's fallback branch. That branch is unreachable on every
-	-- flavour this addon supports — Classic Era, Anniversary and Cata/MoP all
-	-- document the container API under C_Container ONLY, with no bare call sites
-	-- and no deprecation fallback — so what they were really testing was code
-	-- the client never reaches. They now go through the real namespace, which is
-	-- the branch that runs in game.
 	it("totals every stack of the item and reports where they are", function()
 		env.wow.bags[0] = {
 			slots = 3,
@@ -441,7 +387,6 @@ describe("CountItemInBags", function()
 	end)
 
 	it("reports nothing when the item isn't carried", function()
-		-- Bags left empty, which is the harness default.
 		local total, stacks = CD._CountItemInBags(2589)
 		assert.equal(0, total)
 		assert.equal(0, #stacks)

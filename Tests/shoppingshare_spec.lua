@@ -1,17 +1,3 @@
--- Shopping list sharing: the export text, and the import that merges it.
---
--- Asked for on Discord 2026-10-21 by a player on three paid accounts who wants
--- one shopping list any of their characters can search the AH with. The rules
--- pinned here are the ones the player relies on without seeing them:
---   * only recipe ids and counts travel; everything else is rebuilt from the
---     addon's own recipe data (operator, 2026-10-21);
---   * importing ADDS to the list and never replaces it;
---   * importing the same list twice, or your own list back, changes nothing;
---   * a list exported, deleted and imported back on one character returns whole;
---   * every entry remembers which other character wants how many;
---   * the text survives being pasted through a chat client (wrapped lines);
---   * anything another player wrote is checked and clamped, never trusted.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -20,8 +6,8 @@ local ns, Ace, BT, L
 local ME  = "Testchar-Testrealm"
 local ALT = "Altie-Otherrealm"
 
-local LW          = 165      -- Leatherworking
-local GAUNTLETS   = 19083    -- a recipe spell id this client has
+local LW          = 165
+local GAUNTLETS   = 19083
 local STONE       = 3320
 local RUGGED      = 8170
 
@@ -42,8 +28,6 @@ local realKey
 before_each(function()
 	env.installFrames()
 	env.resetDb()
-	-- These recipes exist on the simulated client; 999999 does not, which is
-	-- what "not on this game version" means to the client gate.
 	env.spellsExist(GAUNTLETS, STONE)
 	env.setRecipeDB({
 		[LW] = {
@@ -59,7 +43,6 @@ after_each(function()
 	ns.GetCharacterKey = realKey
 end)
 
---- Run `fn` as another character: the export or import sees that key as "me".
 local function as(key, fn)
 	ns.GetCharacterKey = function() return key end
 	local ok, err = pcall(fn)
@@ -184,9 +167,6 @@ describe("ImportShoppingList", function()
 		assert.is_nil(list()[GAUNTLETS].wantedBy)
 	end)
 
-	-- The operator's in-game report, 2026-10-21: "i created a list on player a,
-	-- copied it, then deleted the list. i then pasted it in and tried to import
-	-- it, but the import didn't add anything to my list."
 	it("restores a character's own list exported, deleted and imported back", function()
 		list()[GAUNTLETS] = gauntlets(2)
 		list()[STONE] = { name = "Rough Sharpening Stone", quantity = 3, wantedBy = { [ALT] = 1 } }

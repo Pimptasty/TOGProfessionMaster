@@ -22,7 +22,7 @@ All are optional: install any of them and its buttons appear automatically.
 
 ## Quickstart
 
-1. Install via [CurseForge](https://www.curseforge.com/wow/addons/togprofessionmaster) (recommended — handles dependencies automatically) or drop the folder into `Interface\AddOns`
+1. Install via [CurseForge](https://www.curseforge.com/wow/addons/togprofessionmaster) (recommended — handles dependencies automatically) or drop both folders from the download, `UltimateProfessionMaster` and `TOGProfessionMaster`, into `Interface\AddOns`. The small `TOGProfessionMaster` folder holds your settings from before the folder was renamed; keep it installed and enabled
 2. `/reload` or restart WoW
 3. Click the **UPM minimap button** to open the main window
 4. Open your own profession windows (Alchemy, Tailoring, etc.) at least once on each character — UPM scans them automatically and starts syncing with the guild

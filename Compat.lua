@@ -1,37 +1,15 @@
--- TOG Profession Master — Compatibility shims
--- Loaded immediately after TOGProfessionMaster.lua.
--- Sets version flags and wraps APIs that differ across Classic versions so
--- no other module ever needs to branch on C_Container, C_AddOns, etc.
-
 local _, addon = ...
 local L = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
 
--- ---------------------------------------------------------------------------
--- Version flags
--- Detected once at load time from GetBuildInfo().
--- Other modules read e.g. `addon.isVanilla` directly.
--- ---------------------------------------------------------------------------
-local build = select(4, GetBuildInfo())  -- integer, e.g. 11508, 20504, 30403 …
+local build = select(4, GetBuildInfo())
 
 addon.isVanilla = (build >= 11000 and build < 20000)
 addon.isTBC     = (build >= 20000 and build < 30000)
 addon.isWrath   = (build >= 30000 and build < 40000)
 addon.isCata    = (build >= 40000 and build < 50000)
 addon.isMoP     = (build >= 50000 and build < 60000)
--- Retail (the _Mainline TOC, Interface 120005+): every live client from
--- Dragonflight (10.x) on, the same bound LibProfessionDB's detectGameVersion
--- uses for its Data/Retail tree. Retail splits each profession into one skill
--- line per expansion (2872 Khaz Algar Blacksmithing under 164), so its skill
--- numbers are per line and there is no single expansion cap.
 addon.isRetail  = (build >= 100000)
 
--- Max profession skill for this expansion (Vanilla 300 / TBC 375 / Wrath 450 /
--- Cata 525 / MoP 600). Used as the authoritative "out of N" cap on skill readouts
--- so a stale or missing skillMax never renders a wrong cap like "375/300". A
--- per-expansion constant, not a PDB lookup: PDB ships recipes (not caps) and has
--- nothing for gathering professions, whereas the cap is uniform across every
--- profession in an expansion. nil on Retail, whose caps are per expansion line:
--- readers fall back to the scanned skillMax there.
 if addon.isRetail then
     addon.SKILL_CAP = nil
 else
@@ -40,27 +18,9 @@ else
         addon.isCata    and 525 or
         addon.isWrath   and 450 or
         addon.isTBC     and 375 or
-        300  -- Vanilla / Classic Era
+        300
 end
 
--- The skill rank `charKey` has for the line `meta`'s recipe is measured on,
--- or nil when that cannot be said. ONE answer for every "does this character
--- meet the recipe's skill" check (Missing Recipes' Can learn now, the scroll
--- tooltip's Requires line).
---
--- Classic: the profession's one stored rank. Retail: a recipe carries
--- `skillLine` (LibProfessionDB MINOR 13) and its requiredSkill / difficulty are
--- on THAT expansion line's scale, while the stored rank is whichever line the
--- window last showed -- comparing the two is meaningless. So on a Retail
--- recipe the local character's rank is read live for that line
--- (C_TradeSkillUI.GetProfessionInfoBySkillLineID, TradeSkillUIDocumentation
--- .lua:472 in the live tree). Any character's per-line rank is ALSO kept in
--- gdb.skills[charKey][profId].lines[skillLine] -- recorded by the owner's own
--- scan (Scanner:RecordSkillLines) and synced on its owner-minted
--- professions:<charKey> leaf -- so another character's rank is that stored
--- value, and the local character falls back to it when the live read has
--- nothing. A line nobody recorded is unknown (nil), and nil means "do not
--- gate" to every caller.
 function addon:GetRecipeSkillRank(charKey, profId, meta)
     local gdb = self:GetGuildDb()
     local rec = gdb and gdb.skills and gdb.skills[charKey] and gdb.skills[charKey][profId]
@@ -69,52 +29,23 @@ function addon:GetRecipeSkillRank(charKey, profId, meta)
             local T = C_TradeSkillUI
             local info = T and T.GetProfessionInfoBySkillLineID
                          and T.GetProfessionInfoBySkillLineID(meta.skillLine)
-            -- 0 is NOT an answer: with no profession window open the live call
-            -- returns skillLevel 0 for a line the character has (operator, Retail,
-            -- 2026-10-04: /run ...GetProfessionInfoBySkillLineID(2872) printed 0).
-            -- Taken as a rank, "Can learn now" hid every Retail recipe.
             if type(info) == "table" and (info.skillLevel or 0) > 0 then return info.skillLevel end
         end
         local line = rec and type(rec.lines) == "table" and rec.lines[meta.skillLine]
         local r = type(line) == "table" and line.skillRank or nil
-        -- Same reasoning for a recorded 0: unknown, so the row is not gated.
         if r and r > 0 then return r end
         return nil
     end
     return rec and rec.skillRank or nil
 end
 
--- Classic Era / Vanilla has no timeline-based expansion at all.
--- `addon.isClassic` is true for vanilla-protocol builds (Classic Era, Anniversary).
 addon.isClassic = addon.isVanilla
 
--- Season of Discovery runs on the same Vanilla (1.15) client/build as Era,
--- Hardcore and Anniversary, so the build number can't tell them apart — but SoD
--- is the only one with the rune-engraving system enabled. Live check (engraving
--- state is reliable after login); used to gate SoD-only recipes that the shared
--- 1.15 client tables (and thus LibProfessionDB's Vanilla set) carry but regular
--- Era/HC/Anniversary realms can't learn.
 function addon:IsSoD()
     return (C_Engraving and C_Engraving.IsEngravingEnabled and C_Engraving.IsEngravingEnabled()) and true or false
 end
 
--- ---------------------------------------------------------------------------
--- Bag / container API
--- GetContainerItemInfo signature also changed, so we normalise the return
--- into a plain table: { texture, count, locked, quality, readable,
---                       lootable, link, filtered, noValue, itemId }
--- ---------------------------------------------------------------------------
--- Which branch actually runs: the C_Container one, on EVERY flavour this addon
--- supports. Checked against Blizzard's per-flavour source rather than assumed —
--- classic_era, classic_anniversary and classic (Cata/MoP) each ship
--- ContainerDocumentation.lua defining the namespace, each has zero bare
--- GetContainerItemInfo call sites under Interface/, and none of them has a
--- deprecation fallback file for the container family (unlike Item and
--- SpellBook, which do). The else branch below is kept as insurance for a build
--- I cannot check, but nothing reaches it today — so do not treat it as the
--- Classic path, and do not put a fix there expecting players to get it.
 if C_Container and C_Container.GetContainerItemInfo then
-    -- Every supported client takes this branch.
     function addon:GetContainerItemInfo(bag, slot)
         return C_Container.GetContainerItemInfo(bag, slot)
     end
@@ -128,19 +59,12 @@ if C_Container and C_Container.GetContainerItemInfo then
         return NUM_BAG_SLOTS or 4
     end
 else
-    -- Unreachable on every live flavour (see the note above). Kept, not trusted.
     function addon:GetContainerItemInfo(bag, slot)
-        -- The editor's stub declares no parameters; the client takes (bag, slot).
         ---@diagnostic disable-next-line: redundant-parameter
         local r = { GetContainerItemInfo(bag, slot) }
         local texture, count, locked, quality, readable = r[1], r[2], r[3], r[4], r[5]
         local lootable, link, filtered, noValue, itemId = r[6], r[7], r[8], r[9], r[10]
         if not texture then return nil end
-        -- Older Classic/TBC builds return only the first 7 values here (no itemID),
-        -- so `itemId` comes back nil. Callers that key on .itemID — e.g. the cooldown
-        -- supply-mail bag scan (CdMail_CountItemInBags) — then match nothing and report
-        -- "you have no <item> in your bags" even when you do. Derive the id from the
-        -- item link so .itemID is always populated on every supported client.
         if not itemId and link then
             itemId = tonumber(link:match("item:(%d+)"))
         end
@@ -169,16 +93,6 @@ else
     end
 end
 
---- Every item in the player's bags as { [itemId] = count }.
----
---- Lives here, next to the container shims it is built from, because it was
---- previously written out twice — `ScanBags` in GUI/ShoppingListTab.lua (since
---- deleted, v1.1.2) and
---- `ScanBagsOnly` in Modules/ReagentWatch.lua — with byte-identical bodies on
---- opposite sides of the GUI/Modules layer boundary. Two owners for one rule,
---- and in particular two places to remember the `info.itemID or info.itemId`
---- shim, which exists because the two GetContainerItemInfo branches above
---- spell the field differently.
 function addon:ScanBagCounts()
     local counts = {}
     for bag = 0, self:GetNumBagSlots() do
@@ -195,77 +109,12 @@ function addon:ScanBagCounts()
     return counts
 end
 
--- ---------------------------------------------------------------------------
--- AddOn loaded check
--- The C_AddOns branch is the one that runs, on every flavour this addon
--- supports — not just retail, as this comment used to claim. Classic Era ships
--- C_AddOns.IsAddOnLoaded and has ZERO bare call sites for the old global under
--- Interface/, so the `or IsAddOnLoaded` tail is a fallback for a client I cannot
--- point at. Kept, not relied on.
--- ---------------------------------------------------------------------------
 local _IsAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
 
 function addon:IsAddOnLoaded(name)
     return _IsAddOnLoaded(name)
 end
 
--- GetAddOnMetadata has no shim here. TOGProfessionMaster.lua loads BEFORE this
--- file (.toc order) and resolves it itself for addon.Version; a copy here had
--- no production caller and a spec vouching for it (audit finding 33). Same for
--- GetSpellInfo on the classic flavours (see the guard rule below). WoW Forever
--- is the exception: it has no bare GetSpellInfo (in game 2026-09-27, from the
--- Guild tab), and its 11_0_0_SpellBookAPITransitionGuide.lua also drops the
--- bare GetSpellCooldown / GetSpellTexture / GetSpellLink. Every spell call in
--- the addon goes through addon.Spell below.
-
--- ---------------------------------------------------------------------------
--- Item API -- ONE resolver, because every bare name here is a DEPRECATION
--- FALLBACK rather than the real function. Audit findings 26/27.
---
--- `Blizzard_DeprecatedItemScript.lua` opens with
---     if not GetCVarBool("loadDeprecationFallbacks") then return end
--- and then assigns ~47 bare globals from their C_Item counterparts. Ours are at
--- `:42` (GetItemInfo), `:10` (GetItemInfoInstant), `:16` (GetItemIcon), `:46`
--- (GetItemCount), `:9` (GetItemQualityColor) and `:52` (GetItemCooldown). With
--- that CVar off, every one of them is nil -- so an unguarded call raises, and
--- a `if GetItemInfo then` guard silently skips the branch instead. Both shapes
--- were live here: the raise in MissingRecipesTab and the silent skip in
--- ItemLink.QualityHex.
---
--- WARNING: `GetItemIcon` maps to `C_Item.GetItemIconByID`, NOT
--- `C_Item.GetItemIcon`. The names do not correspond one-to-one and a mechanical
--- rename would produce a nil that only shows up as a missing texture.
---
--- Every C_Item name below is confirmed present on Classic Era in
--- `GlobalAPI.lua`. The bare tail is kept for a client that genuinely lacks the
--- namespace; it is a fallback, not the preferred path.
---
--- THE GUARD RULE (audit findings 30 and 32), because the presence-guard idiom
--- spread by NAME SHAPE and ended up on the wrong names: a bare global gets a
--- presence guard IF AND ONLY IF it is a deprecation fallback, and a name routed
--- through a resolver here NEVER gets one, because the resolver owns the nil
--- check. (Superseded for the spell API by addon.Spell, for WoW Forever; the
--- rest of this note is the classic reasoning.) So `GetSpellInfo(id)` was called bare -- it is in no `Deprecated_*`
--- file in either Classic tree and Blizzard's own UI calls it bare -- and a
--- guard on it can never be false, while `if GetItemInfo then` above a call to
--- `addon.Item.GetInfo` is WRONG: with the CVar off the guard is false, the
--- resolver would have answered through C_Item, and the branch is skipped
--- anyway. Five such guards vetoed the very calls the resolver exists to make.
---
--- The previous wrapper here said "no API change on Classic -- plain wrapper for
--- consistency", which was wrong in exactly the way that mattered.
--- ---------------------------------------------------------------------------
--- Each entry resolves at CALL time, not at load. Two reasons, and the second is
--- the one that bites:
---
---   1. A client that gains or loses the namespace mid-session is handled for
---      free, and load order stops mattering to consumers.
---   2. THE OFFLINE SUITE STUBS THESE BY NAME. Specs assign `_G.GetItemInfo` in
---      `before_each` to feed a specific answer, and the harness env installs
---      BOTH spellings as the SAME function object. An early-bound alias would
---      capture the env's original at load and quietly ignore every later stub --
---      so the specs would still pass while measuring nothing, which is the exact
---      failure shape this board keeps recording.
 addon.Item = addon.Item or {}
 
 local function itemAPI(namespaced, bare)
@@ -281,28 +130,10 @@ addon.Item.GetInfoInstant  = itemAPI("GetItemInfoInstant",  "GetItemInfoInstant"
 addon.Item.GetIcon         = itemAPI("GetItemIconByID",     "GetItemIcon")
 addon.Item.GetCount        = itemAPI("GetItemCount",        "GetItemCount")
 addon.Item.GetQualityColor = itemAPI("GetItemQualityColor", "GetItemQualityColor")
--- The item-cooldown tier behind C_Container.GetItemCooldown (a genuinely
--- different function, tried first by its caller). Audit findings 29/31: this
--- name was on the deprecated list and was the one bare, unguarded call left.
 addon.Item.GetCooldown     = itemAPI("GetItemCooldown",     "GetItemCooldown")
 
--- ---------------------------------------------------------------------------
--- Spell API -- WoW Forever (the _Camelot TOC, the 11.x+ engine) has NO bare
--- GetSpellCooldown: its 11_0_0_SpellBookAPITransitionGuide.lua:53 maps it to
--- C_Spell.GetSpellCooldown, which answers ONE TABLE ({ startTime, duration,
--- isEnabled, modRate }, SpellDocumentation.lua:292) rather than the classic
--- `start, duration, enabled, modRate` list. Reported in game 2026-09-27 as
--- "attempt to call a nil value" from ScanCooldowns. This answers the classic
--- shape on every client, resolved at call time like the item API above.
--- ---------------------------------------------------------------------------
 addon.Spell = addon.Spell or {}
 
--- Retail (Midnight) marks C_Spell.GetSpellCooldown SecretWhenCooldownsRestricted
--- (SpellDocumentation.lua:271 in the live tree): in combat and encounters the
--- start/duration come back as secret numbers, and comparing one from tainted
--- code errors (player report, 2026-11-07, ScanCooldowns). Such a read answers
--- nil with a 5th return of true, so a caller can tell "restricted right now"
--- from "not on cooldown". issecretvalue exists on the live client only.
 function addon.Spell.GetCooldown(spellId)
     local ns = C_Spell and C_Spell.GetSpellCooldown
     if ns then
@@ -314,7 +145,6 @@ function addon.Spell.GetCooldown(spellId)
             end
             return info.startTime, info.duration, info.isEnabled, info.modRate
         end
-        -- A client whose C_Spell form still answers the classic list.
         if info ~= nil then return info, duration, enabled, modRate end
     end
     local bare = _G.GetSpellCooldown
@@ -322,25 +152,6 @@ function addon.Spell.GetCooldown(spellId)
     return nil
 end
 
--- RESOLUTION ORDER: NAMESPACED FIRST, as addon.Item does. Until 2026-09-29 the
--- helpers below preferred the BARE name, for a test-environment reason only:
--- the offline harness had no C_Spell, so specs stubbed the bare name and the
--- C_Spell branch (the one Forever runs) was never exercised offline. The
--- harness now installs C_Spell / C_SpellBook on every flavour and has a Forever
--- build (WoWAPITesting a7675ce, inbox a092c095), so that reason is gone.
--- C_Spell.GetSpellInfo / GetSpellTexture / GetSpellLink / GetSpellCooldown are
--- documented on Classic Era and on Classic (Cata/MoP) too
--- (SpellDocumentation.lua:108/190/221/357 in both trees), so every client takes
--- the same branch. The bare name stays as the fallback for a client without
--- the namespace.
---
--- GetInfo unpacks C_Spell's SpellInfo table (SpellDocumentation.lua:1166 in the
--- forever tree) into the classic list `name, rank, icon, castTime, minRange,
--- maxRange, spellID`. RANK IS NIL on this path: the table carries no rank. No
--- caller reads the second return (checked 2026-09-29: every call site takes the
--- name, the icon, or whether the spell exists at all). Both forms return nil for
--- an unknown spell ("Returns nil if spell is not found"), which RecipeGate's Era
--- filter depends on.
 function addon.Spell.GetInfo(spellId)
     local ns = C_Spell and C_Spell.GetSpellInfo
     if ns then
@@ -377,36 +188,16 @@ function addon.Spell.GetLink(spellId)
     return nil
 end
 
--- Does this client have the CLASSIC trade-skill window API the scanner and the
--- Crafting engine read (GetTradeSkillLine, GetNumTradeSkills, GetTradeSkillInfo)?
--- WoW Forever reaches profession data only through C_TradeSkillUI (its own UI:
--- Blizzard_FrameXMLUtil/ProfessionsUtil.lua:79), and whether the classic
--- globals exist there is not verified. Until they are confirmed, or a Forever
--- recipe scan is built on C_TradeSkillUI, a trade-skill event on a client
--- without them is ignored rather than scanned into a nil-call. Checked at call
--- time, like every resolver here.
 function addon:HasClassicTradeSkillAPI()
     return _G.GetTradeSkillLine ~= nil and _G.GetNumTradeSkills ~= nil
        and _G.GetTradeSkillInfo ~= nil
 end
 
--- WoW Forever's trade-skill API: C_TradeSkillUI, used ONLY where the classic
--- globals above are absent, so no classic client ever takes this path. The
--- classic globals are not in Forever's source tree at all, not even as
--- deprecation fallbacks; its own Professions UI reads and crafts through
--- C_TradeSkillUI (Blizzard_Professions.lua:847, Blizzard_ProfessionsTransaction
--- .lua:352). The Scanner and the Crafting engine both branch on this.
 function addon:HasModernTradeSkillAPI()
     if self:HasClassicTradeSkillAPI() then return false end
     return C_TradeSkillUI ~= nil and C_TradeSkillUI.GetRecipeInfo ~= nil
 end
 
--- The open profession on the modern API, as a ProfessionInfo table
--- (professionName, skillLevel, maxSkillLevel, professionID, parent* fields;
--- TradeSkillUITypesDocumentation.lua:361-377), or nil when none is open.
--- Blizzard's own read (Professions.GetProfessionInfo, Blizzard_Professions.lua
--- :1665) takes the child profession and falls back to the base one when the
--- child's id is 0.
 function addon:GetModernOpenProfession()
     local T = C_TradeSkillUI
     if not T then return nil end
@@ -420,28 +211,9 @@ function addon:GetModernOpenProfession()
     return nil
 end
 
--- The learned recipe ids of the open profession on the modern API.
--- GetAllRecipeIDs (the unfiltered retail call) FIRST: GetFilteredRecipeIDs,
--- the one Blizzard's list uses (Blizzard_Professions.lua:847), honours the
--- player's search box and filters in Blizzard's window, and a partial list fed
--- to the Scanner would drop real recipes from this character's crafter set.
--- Whether Forever has GetAllRecipeIDs is NOT verified (its source tree never
--- calls it), so the filtered call is the fallback. Dummy and gathering entries
--- are not crafts.
---
--- On that fallback a filtered window answers NOTHING rather than a partial
--- list: the Scanner treats the list as the character's whole profession and
--- removes them from every recipe missing from it, then shares that as
--- authoritative. An empty answer makes the scan skip (count == 0) until the
--- filters are cleared and the next list update re-scans. The player's filters
--- are left alone -- resetting them under the player would be worse.
 function addon:ModernRecipeListFiltered()
     local T = C_TradeSkillUI
     if not T then return false end
-    -- Same reads as Blizzard's Professions.IsUsingDefaultFilters and
-    -- GetCurrentFilterSet (forever Blizzard_Professions.lua:1091, :1171),
-    -- minus the unlearned toggle and skill line, which cannot hide a learned
-    -- recipe of the open line.
     local name = T.GetRecipeItemNameFilter and T.GetRecipeItemNameFilter()
     if type(name) == "string" and name ~= "" then return true end
     if T.GetShowLearned and not T.GetShowLearned() then return true end
@@ -475,13 +247,6 @@ function addon:GetModernLearnedRecipeIDs()
     return out
 end
 
--- IsSpellKnown(spellId, isPet). The bare function is a DEPRECATION FALLBACK on
--- Classic Era as well as on WoW Forever -- Blizzard_DeprecatedSpellBook/
--- Deprecated_SpellBook.lua:16 in the classic_era tree -- so it is nil wherever
--- loadDeprecationFallbacks is off. (This comment said "the real one on the
--- classic clients" until 2026-09-29; the classic_era tree says otherwise.) So
--- this does what that fallback's body does, namespaced FIRST:
--- C_SpellBook.IsSpellInSpellBook(id, bank, includeOverrides = false).
 function addon.Spell.IsKnown(spellId, isPet)
     local sb = C_SpellBook and C_SpellBook.IsSpellInSpellBook
     local banks = Enum and Enum.SpellBookSpellBank
@@ -493,12 +258,6 @@ function addon.Spell.IsKnown(spellId, isPet)
     return false
 end
 
--- The character's profession indices from GetProfessions (TBC-era API onward;
--- nil on clients without it), as a dense array. GetProfessions returns fixed
--- positional slots -- prof1, prof2, arch, fish, cook, firstAid -- with nil for
--- an empty one (Blizzard_ProfessionsBook reads them positionally), so
--- ipairs({ GetProfessions() }) stops at the first gap and a character with
--- one primary profession lost Cooking and everything after it.
 function addon.GetProfessionSlots()
     local out = {}
     if not GetProfessions then return out end
@@ -510,34 +269,6 @@ function addon.GetProfessionSlots()
     return out
 end
 
--- ---------------------------------------------------------------------------
--- The player's own talent specialization, for the public API's GetSpec
--- (Ultimate Guild Roster's guild notes, inbox cfb23d25, 2026-11-13).
---
--- Returns { a = activeName, ai = activeId, o = otherName, oi = otherId,
--- g = activeGroupNumber }:
--- o / oi only where the client has a second talent group, and a field is
--- absent when that group has no spec (an empty table = read fine, nothing
--- spent). Returns nil when this client has no talent API we know or its
--- talent data is not loaded yet -- "unknown", which the caller must not store.
---
--- Three client families, call shapes from each flavour's own Blizzard UI in
--- F:\Blizzard API Docs (not yet verified in game on any of them):
---   * Talent tabs (Era, TBC Anniversary): the spec is the tab with the most
---     points. classic_era Classic\Blizzard_TalentUI.lua:515/:524 call
---     GetNumTalentTabs and C_SpecializationInfo.GetSpecializationInfo(i, false,
---     false, nil, nil, group) -- id is return 1, name 2, pointsSpent 7.
---   * Specializations (MoP Classic, Retail): C_SpecializationInfo.
---     GetSpecialization(false, false, group) then GetSpecializationInfo(idx)
---     (Mists\Blizzard_TalentUI.lua:1040/:306; live PaperDollFrame.lua:445-451).
---     MoP's pointsSpent is unsupported (Deprecated_Specialization_Mists.lua),
---     hence a separate path. Retail shows one spec only.
---   * Trait trees (WoW Forever): no GetNumTalentTabs; each tree GROUP is a
---     tab, named by C_Traits.GetGroupDisplayInfoByTreeID and scored by the
---     points C_Traits.GetGroupCurrencyInfo reports spent (forever Camelot\
---     ClassTalents\Blizzard_ClassTalentsFrame.lua:87-100, :112-124, :336-339).
---     Forever's build number falls in the Vanilla range, so it is told apart
---     by that missing GetNumTalentTabs, not by addon.isVanilla.
 local function otherGroup(active) return active == 1 and 2 or 1 end
 
 local function tabSpec(SI, group)
@@ -579,19 +310,12 @@ local function traitSpec(configID)
     return bestName, bestId
 end
 
--- The active talent group's NUMBER (1 or 2), returned as `g` beside the spec
--- (Ultimate Guild Roster, inbox 35d27db6, 2026-12-06: "Spec 1" must be the
--- first talent group, not whichever is active). nil when the client does not
--- answer GetActiveSpecGroup with 1 or 2 -- then the caller falls back to
--- `active` / `other`, and `active` is read from group 1 as before.
 local function activeGroupOf(SI, ...)
     local g = SI.GetActiveSpecGroup and tonumber(SI.GetActiveSpecGroup(...))
     if g == 1 or g == 2 then return g end
     return nil
 end
 
--- The group number only means something beside a spec: with nothing spent in
--- either group the answer stays {} ("known, no spec").
 local function withGroup(out, g)
     if out.a or out.o then out.g = g end
     return out
@@ -607,7 +331,6 @@ function addon.ReadPlayerTalentSpec()
         local g = activeGroupOf(SI, false)
         local active = g or 1
         out.a, out.ai = indexSpec(SI, active)
-        -- Retail has one spec and no second group, so no group number either.
         if addon.isMoP then
             if _G.GetNumSpecGroups and (_G.GetNumSpecGroups(false) or 1) > 1 then
                 out.o, out.oi = indexSpec(SI, otherGroup(active))
@@ -644,13 +367,6 @@ function addon.ReadPlayerTalentSpec()
     return nil
 end
 
--- ---------------------------------------------------------------------------
--- ---------------------------------------------------------------------------
--- Tooltip anchor helper
--- Always use this instead of a raw GameTooltip:SetOwner call.
--- Anchors below the frame when in the top half of the screen (BOTTOMLEFT),
--- above when in the bottom half (TOPLEFT), so it never clips off screen.
--- ---------------------------------------------------------------------------
 addon.Tooltip = {}
 
 function addon.Tooltip.Owner(frame)
@@ -681,29 +397,8 @@ function addon.SearchFold(s)
     return tostring(s):lower()
 end
 
--- (Tooltip.AnchorFrame, the popup-beside-a-row placement, was retired for
--- LibAceGUIWidgets' AnchorPopup -- see the Cooldowns tab's group popup.)
-
--- TOGBankClassic integration helpers
--- Shared by BrowserTab and CooldownsTab (and any future caller).
--- All three functions are no-ops when TOGBankClassic is not loaded.
--- ---------------------------------------------------------------------------
 addon.Bank = {}
 
---- How many of `itemId` one banker alt holds, summed across stacks.
---
--- TOGBankClassic v1.4.2 (INV2-RETIRE-003, in its working tree) retires the
--- per-alt `alt.items` rows: its scan no longer writes them and it strips
--- them from SavedVariables on load, so the V2 tuple store is the only
--- inventory. The public reader for the question this addon asks is
--- `TOG:GetAltItemTotal(altName, itemId)` -- a number, 0 when unknown, no
--- allocation. Feature-detected on the METHOD, not a version: an older
--- TOGBank still has the rows and lacks the accessor, a newer one has the
--- accessor and lacks the rows, and the two branches cover both. (That tree
--- also answers `alt.items` through a metatable for exactly this reader --
--- INV2-COMPAT-001 -- but a consumer should not depend on a shim written for
--- it when the accessor is public.) Peer-review thread 18f6cc11, relayed from
--- TOGBank's own audit.
 local function altItemTotal(TOG, altName, alt, itemId)
     if TOG.GetAltItemTotal then
         return TOG:GetAltItemTotal(altName, itemId) or 0
@@ -717,15 +412,6 @@ local function altItemTotal(TOG, altName, alt, itemId)
     return total
 end
 
---- Returns sorted array of { name, count } for bankers that hold itemId.
--- The per-banker count SUMS every matching entry, because a bank holds an item
--- as one entry per stack -- 60 Copper Bars in a 20-stack bank is three entries,
--- not one. Taking the first match and breaking (what this did until v1.0.7)
--- under-reported every multi-stack reagent, which is most of them. It was wrong
--- in two visible places: the tooltip's "Bankers:" count, and `ShowRequestDialog`,
--- which sums these counts into `totalStock` and caps `maxRequestable` from it --
--- so a player could not request more than the first stack. `GetStock` above and
--- TOGBankClassic's own renderer both sum; this is the one that disagreed.
 function addon.Bank.GetBanksWithItem(itemId)
     local TOG = _G["TOGBankClassic_Guild"]
     if not TOG then return {} end
@@ -734,15 +420,9 @@ function addon.Bank.GetBanksWithItem(itemId)
     local alts   = TOG.Info and TOG.Info.alts or {}
     local result = {}
     for _, bankName in ipairs(banks) do
-        -- GetBanks returns roster names; the store is keyed by TOGBank's
-        -- normalized form, so normalize when it can (Guild.lua:NormalizeName).
         local altName = (TOG.NormalizeName and TOG:NormalizeName(bankName)) or bankName
         local total = altItemTotal(TOG, altName, alts[altName] or alts[bankName], itemId)
         if total > 0 then
-            -- How current OUR COPY of that banker's inventory is -- TOGBank's
-            -- own per-banker verdict (Guild:GetAltStaleness, the dot beside
-            -- every banker in its Browse list). nil against a TOGBank that
-            -- predates the accessor, and the callers below draw no dot then.
             local state = TOG.GetAltStaleness and TOG:GetAltStaleness(altName) or nil
             table.insert(result, { name = bankName, count = total, state = state })
         end
@@ -751,22 +431,6 @@ function addon.Bank.GetBanksWithItem(itemId)
     return result
 end
 
--- ---------------------------------------------------------------------------
--- Banker staleness -- the dot on every [Bank] button
--- ---------------------------------------------------------------------------
--- The user, 2026-09-14, of TOGBank's green dots: "i would like to add those
--- dots next to the items in TOGPM as well if they have the bank button
--- available, so folks can tell at a glance if it's stale or not."
---
--- The STATES are TOGBank's (`Guild:GetAltStaleness`): "current" -- nobody has
--- mentioned anything newer; "behind" -- a newer copy is published and being
--- fetched; "offered" -- a peer has offered a newer copy; "refused" -- the only
--- peer with a newer copy cannot send it to this release; "v1" -- an old-format
--- copy; "none" -- nothing held. The COLOURS are read from TOGBank's own
--- `TOGBankClassic_UI_Browse.STATE_COLOR` / `STATE_TEXT` when that table exists,
--- so a palette change there reaches these dots without an edit here; the
--- local copy below is the fallback for a TOGBank that has the accessor but
--- predates the Browse window, and it is TOGBank's values verbatim.
 local STATE_COLOR = {
     current = "ff00ff00", behind = "ffff0000", offered = "ffffff00",
     refused = "ffa0a0a0", v1 = "ffff0000", none = "ff808080",
@@ -775,9 +439,6 @@ local STATE_TEXT = {
     current = "Current", behind = "Behind", offered = "Update offered",
     refused = "Newer copy unreachable", v1 = "Old format", none = "No data",
 }
--- Worst first. A [Bank] button stands for EVERY banker holding the item, so
--- its one dot is the worst of theirs: a red among greens is the thing the
--- glance is for.
 local STATE_RANK = { behind = 1, v1 = 1, offered = 2, refused = 3, none = 4, current = 5 }
 
 local function bankPalette()
@@ -785,20 +446,16 @@ local function bankPalette()
     return (B and B.STATE_COLOR) or STATE_COLOR, (B and B.STATE_TEXT) or STATE_TEXT
 end
 
---- The colour code (without the leading `|c`) TOGBank paints a state in.
 function addon.Bank.StateColor(state)
     local colors = bankPalette()
     return colors[state] or colors.none or STATE_COLOR.none
 end
 
---- The word TOGBank uses for a state ("Current", "Behind", ...).
 function addon.Bank.StateText(state)
     local _, texts = bankPalette()
     return texts[state] or STATE_TEXT[state] or tostring(state)
 end
 
---- The worst staleness state across every banker holding `itemId`, or nil when
---- nobody holds it or the TOGBank in play cannot say.
 function addon.Bank.ItemState(itemId)
     if not itemId then return nil end
     local worst, worstRank
@@ -811,15 +468,9 @@ function addon.Bank.ItemState(itemId)
     return worst
 end
 
--- The bullet TOGBank draws (U+2022), coloured; the [Bank] label is the one
--- every site used to hard-code.
 local BANK_LABEL = "|cFF88FF88[Bank]|r"
 local DOT = "\226\128\162"
 
---- The [Bank] button's text for `itemId`: TOGBank's staleness dot, then the
---- label -- or the bare label when there is no state to show (no TOGBank,
---- an older one, or no stock). `labelText` replaces the default green
---- "[Bank]" (the Shopping List's AceGUI buttons carry the localised word).
 function addon.Bank.ButtonText(itemId, labelText)
     labelText = labelText or BANK_LABEL
     local state = addon.Bank.ItemState(itemId)
@@ -827,27 +478,13 @@ function addon.Bank.ButtonText(itemId, labelText)
     return "|c" .. addon.Bank.StateColor(state) .. DOT .. "|r " .. labelText
 end
 
---- Label a [Bank] button for `itemId` and remember the item on it, so its
---- OnEnter can add the per-banker status lines (`AddStatusLines`).
---- `fontString` is the FontString to write when the button does not carry its
---- own text (the Cooldowns tab's main row); a raw frame or an AceGUI widget
---- otherwise. `labelText` as in `ButtonText`.
 function addon.Bank.Decorate(btn, itemId, fontString, labelText)
     if not btn then return end
     local text = addon.Bank.ButtonText(itemId, labelText)
     if fontString then fontString:SetText(text) elseif btn.SetText then btn:SetText(text) end
-    -- Only a raw frame keeps the id: an AceGUI widget is pooled account-wide
-    -- and a field left on it would ride into its next owner.
     if not btn.frame then btn._bankItemId = itemId end
 end
 
---- Append one line per banker holding the button's item -- its name, count and
---- TOGBank's status word in TOGBank's colour -- to the open GameTooltip. Nothing
---- is added for a button with no item, or when TOGBank reports no state.
---- The per-banker status lines for `itemId`, as { left, right } pairs: the
---- banker's dot, name and count, and TOGBank's status word, both in TOGBank's
---- colour. nil when no banker holding it has a state (no TOGBank, an older one,
---- or no stock). ONE source for both renderings below.
 local function bankerStatusLines(itemId)
     if not itemId then return nil end
     local banks = addon.Bank.GetBanksWithItem(itemId)
@@ -873,8 +510,6 @@ function addon.Bank.AddStatusLines(btn)
     for _, l in ipairs(lines) do GameTooltip:AddDoubleLine(l[1], l[2]) end
 end
 
---- The same lines as one string, for a tooltip body that is handed text rather
---- than drawn into GameTooltip (a RowList button column's `tip`).
 function addon.Bank.StatusText(itemId)
     local lines = bankerStatusLines(itemId)
     if not lines then return nil end
@@ -883,16 +518,6 @@ function addon.Bank.StatusText(itemId)
     return table.concat(out, "\n")
 end
 
---- Returns the total item count held across all banker alts.
---
--- The sum of GetBanksWithItem, so the two cannot disagree. Until v1.1.0 this
--- walked EVERY record in `TOG.Info.alts` -- which carries ex-bankers whose
--- stored inventory TOGBank keeps after their bank note is removed (its
--- TOOLTIP-002 class) -- so a character taken off bank duty still holding 20
--- Linen Cloth lit the [Bank] button and reported 20 in stock, against a
--- request nobody could fill. GetBanksWithItem walks `GetBanks()`, the current
--- banker list, and this now composes it. TOGBankClassic's peer review,
--- thread 5eef0788, finding F2.
 function addon.Bank.GetStock(itemId)
     local total = 0
     for _, b in ipairs(addon.Bank.GetBanksWithItem(itemId)) do
@@ -901,17 +526,6 @@ function addon.Bank.GetStock(itemId)
     return total
 end
 
---- Returns true if charKey belongs to a TOGBankClassic banker alt.
--- Delegates to TOGBankClassic's own canonical check (`TOG:IsBank`) which
--- normalizes the input via `NormalizeName` and does an O(1) memberRoster
--- lookup. Earlier rolling-our-own implementation that walked `GetBanks()`
--- and string-compared against `charKey:match("^([^-]+)")` was broken on
--- connected-realm guilds: `GetBanks()` returns `member.name` from the
--- guild roster, which is `"Name-Realm"` on cross-realm clusters, while
--- our short-name match stripped the realm — so no entry ever matched
--- and every banker fell through as non-banker. `TOG:IsBank` accepts
--- any format and handles normalization itself.
--- Returns false when TOGBank isn't loaded so callers degrade gracefully.
 function addon.Bank.IsBanker(charKey)
     if type(charKey) ~= "string" then return false end
     local TOG = _G["TOGBankClassic_Guild"]
@@ -919,23 +533,6 @@ function addon.Bank.IsBanker(charKey)
     return TOG:IsBank(charKey)
 end
 
---- How many of `itemId` this player may still order from `bankName`, the
--- percent behind it, and the sentence TOGBank refuses a larger order with.
---
--- Since TOGBank's SETTINGS-CANON-001 (peer-review thread 17a1f2c9),
--- `Guild:AddRequest` ENFORCES the officer's maximum request %: per bank, less
--- this player's OPEN orders of the item from that bank. `Guild:RequestAllowance`
--- is that exact number, so the dialog offers no more than it -- a percent of the
--- whole guild's stock (what this used to compute) offers quantities Send is then
--- refused for. At 100% AddRequest gates nothing, so the ceiling is simply what
--- that bank holds, the same as TOGBank's own request dialog. Against a TOGBank
--- without the accessor nothing enforces anything and the old whole-guild
--- percent stays the only cap.
---
--- Returns max, pct, why, base -- `base` is the stock the percent is OF (that
--- banker's on the enforced path, the whole guild's on the old one), so the
--- dialog's "stock | max (pct)" line never pairs one banker's cap with the
--- guild's total.
 function addon.Bank.RequestAllowance(itemId, bankName, bankCount, totalStock)
     local TOG = _G["TOGBankClassic_Guild"]
     if TOG and TOG.RequestAllowance and TOG.GetNormalizedPlayer then
@@ -950,13 +547,6 @@ function addon.Bank.RequestAllowance(itemId, bankName, bankCount, totalStock)
     return math.max(1, math.floor(totalStock * pct / 100)), pct, nil, totalStock
 end
 
--- The bank-request dialog: one LibAceGUIWidgets form dialog (MINOR 36, TOGPM
--- contract 6cf3b4e4) for every [Bank] button, built on first use. Its rows are
--- the item, the banker and the quantity; the hint carries the stock line, a
--- note under the quantity the "/ max N", and the body TOGBank's shop-order
--- line while its shop is on. The fields the rest of this file reads keep the
--- names the hand-built dialog gave them (qtyBox, sendBtn, stockLbl, maxLbl,
--- shopLbl).
 local ROW_ITEM, ROW_BANK, ROW_QTY = 1, 2, 3
 local _bankDialog
 
@@ -969,17 +559,9 @@ local function buildBankDialog()
     d = addon.W:CreateFormDialog({
         name  = "TOGPMBankRequestDialog",
         title = L["BankDialogTitle"],
-        -- Built with a hint and a body so the lines they back always exist;
-        -- each open sets or hides them.
         hint  = " ",
         body  = " ",
         rows  = {
-            -- The item row's hover and click are TOGPM's own (LibAceGUIWidgets
-            -- MINOR 39, TOGPM contract 1d7a76ba), so the [Bank] dialog keeps
-            -- hold-to-compare and a rebound chat-link modifier like every other
-            -- item in the addon. addon.ItemLink loads after this file, so it is
-            -- looked up when the event fires; before MINOR 39 the library
-            -- ignores these fields and keeps its built-in hover and click.
             { kind = "item", label = "",
               onEnter = function(button, link)
                   local IL = addon.ItemLink
@@ -1013,8 +595,6 @@ local function buildBankDialog()
         },
         okText     = L["BankDialogSend"],
         cancelText = L["BankDialogCancel"],
-        -- OK does not close the dialog by itself: Send decides, and a refusal
-        -- leaves what the player typed in place.
         onAccept   = function() if d.send then d.send() end end,
     })
     d.itemRow  = d.fields[ROW_ITEM]
@@ -1029,16 +609,10 @@ local function buildBankDialog()
     return d
 end
 
--- The "[UPM] " chat tag in the brand colour, read at call time so the
--- brand colour stays the single source of truth.
 local function upmTag()
     return "|c" .. (addon.BrandColor or "ffFF8000") .. "[UPM]|r "
 end
 
---- Open the "Request from Guild Bank" dialog.
--- itemId   numeric item ID
--- itemName display name (used in the request payload)
--- itemLink full hyperlink (shown in the dialog; may be nil)
 function addon.Bank.ShowRequestDialog(itemId, itemName, itemLink, anchorBelow)
     local TOG = _G["TOGBankClassic_Guild"]
     if not (TOG and addon.W) then return end
@@ -1048,9 +622,6 @@ function addon.Bank.ShowRequestDialog(itemId, itemName, itemLink, anchorBelow)
         DEFAULT_CHAT_FRAME:AddMessage(upmTag() .. "No bankers currently have this item in stock.")
         return
     end
-    -- A view-only banker's stock is shown (tooltips, the [Bank] dot) but
-    -- cannot be requested -- TOGBank's AddRequest refuses it (VIEWBANK-001) --
-    -- so it is never offered here, least of all as the pre-selected default.
     if TOG.IsViewOnlyBank then
         local requestable = {}
         for _, b in ipairs(banksWithItem) do
@@ -1075,10 +646,6 @@ function addon.Bank.ShowRequestDialog(itemId, itemName, itemLink, anchorBelow)
     d.selectedBank    = banksWithItem[1].name
     d.bankBox:SetValue(banksWithItem[1].name, bankLabel(banksWithItem[1]))
 
-    -- The allowance is per bank, so it is recomputed whenever the banker changes
-    -- -- and again at Send (keepQty), since an order filled or placed elsewhere
-    -- while the dialog sat open moves it, exactly as TOGBank's own dialog
-    -- re-checks on submit.
     local function applyLimit(keepQty)
         local bankCount = 0
         for _, b in ipairs(banksWithItem) do
@@ -1097,20 +664,11 @@ function addon.Bank.ShowRequestDialog(itemId, itemName, itemLink, anchorBelow)
     end
     d.applyLimit = applyLimit
 
-    -- The item row shows a link. Without one (an item the client has not
-    -- cached), a plain item link built from the id still hovers and links.
     d.currentItemLink = itemLink
     d.itemRow:SetItem(itemLink or ("|Hitem:%d|h[%s]|h"):format(itemId, itemName or addon:ItemDisplayName(itemId)),
         addon.Item.GetIcon(itemId))
     applyLimit()
 
-    -- SHOP-NOFREE-001: while TOGBank's shop is on, AddRequest refuses any order
-    -- not marked as a shop order. `Guild:ShopOrderFields` (SHOP-ORDER-API-001,
-    -- built for this button on thread 17a1f2c9) is TOGBank's one builder: merge
-    -- every field but `prompt` into the request, show `prompt`. Taken at open so
-    -- the estimate written is the one the player was shown, as TOGBank's dialog
-    -- does; nil while the shop is off or on a TOGBank without the API. The
-    -- dialog's height follows the line.
     d.shopFields = TOG.ShopOrderFields and TOG:ShopOrderFields(itemId) or nil
     d:SetBody(d.shopFields and d.shopFields.prompt or nil)
 
@@ -1119,8 +677,6 @@ function addon.Bank.ShowRequestDialog(itemId, itemName, itemLink, anchorBelow)
         if not reqTOG then return end
         local qty = tonumber(d.qtyBox:GetText()) or 0
         applyLimit(true)
-        -- Over the allowance (including none left at all) says TOGBank's own
-        -- sentence when it has one: it names the open orders that used it up.
         if d.maxRequestable < 1 or qty > d.maxRequestable then
             DEFAULT_CHAT_FRAME:AddMessage(upmTag() .. "|cFFFF4444"
                 .. (d.limitWhy or string.format("Maximum requestable quantity is %d.", d.maxRequestable)) .. "|r")
@@ -1155,21 +711,14 @@ function addon.Bank.ShowRequestDialog(itemId, itemName, itemLink, anchorBelow)
                 upmTag() .. "Bank request sent: %dx %s \226\134\146 %s", qty, reqName, dispBank))
             d:Hide()
         else
-            -- AddRequest returns `false, <sentence>` for every gate it refuses on
-            -- (limit, shop closed, view-only bank...), written for the player.
             DEFAULT_CHAT_FRAME:AddMessage(upmTag() .. "|cFFFF4444Request failed. "
                 .. (why or "Check that TOGBankClassic is synced.") .. "|r")
         end
     end
 
-    -- Below the caller's anchor when it gave one, else beside the main window
-    -- (the form dialog's default: its TOPLEFT at the owner's TOPRIGHT, 4 px
-    -- over), else centred.
     local mainWowFrame = addon.MainWindow
                       and addon.MainWindow.frame
                       and addon.MainWindow.frame.frame
-    -- Only a frame anchors: a caller once passed a stray number here
-    -- (select() spreading into this slot), and the dialog must still open.
     if type(anchorBelow) == "table" and anchorBelow.IsShown and anchorBelow:IsShown() then
         d:SetAnchor(anchorBelow, "TOPLEFT", "BOTTOMLEFT", 0, -4)
     elseif mainWowFrame and mainWowFrame:IsShown() then
@@ -1181,9 +730,6 @@ function addon.Bank.ShowRequestDialog(itemId, itemName, itemLink, anchorBelow)
     end
 
     d:Show()
-    -- With the main window open, Escape closes this dialog before the window
-    -- (its name is taken off UISpecialFrames while that window's layer lasts,
-    -- so one press no longer closes both).
     if addon.MainWindow then addon.MainWindow:AddEscapeChild(d) end
 end
 

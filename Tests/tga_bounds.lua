@@ -1,10 +1,3 @@
--- Tests/tga_bounds.lua -- print each minimap icon's size and the bounds of its
--- drawn pixels (alpha >= 128), so iconCoords can be fitted to the art. Not a
--- spec (busted only runs *_spec.lua); run it with the desk's run_check.
--- With no arguments it compares UPM's icon with the sibling Ultimate addons'
--- icons that share its template -- the comparison Ultimate Tools' square
--- button bag needs. Same reader as Tests/minimap_spec.lua; uncompressed or RLE
--- true-colour only. Paths are relative to the TOGProfessionMaster folder.
 local DEFAULTS = {
     "icons/UPM_MMB_Icon.tga",
     "../Ultimate Guild Roster/Textures/UGR_MMB_Icon.tga",

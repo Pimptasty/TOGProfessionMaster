@@ -1,21 +1,3 @@
--- GUI/GuildTab.lua — the two functions that decide what the Guild tab claims
--- about your guild's coverage.
---
--- Both are pure over the guild DB, and both have shipped wrong before:
---
---   * `BuildCounts` answers "who has this profession", from the UNION of two
---     incomplete signals. Counting only `skills` undercounts badly (most
---     crafters never open their window with the addon watching); counting only
---     `crafters` misses gathering professions entirely. Getting the union wrong
---     produces a headcount an officer will act on.
---   * `BuildMemberList` renders "300/300" next to a name, and used to render the
---     impossible "375/300" by trusting a per-character `skillMax` that is often
---     a stale Vanilla-era 300 (fixed in v1.0.1).
---
--- Written against what these SHOULD say, not what they currently do — the
--- assertions below are the specification, and each was checked to fail when the
--- behaviour it names is removed.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -25,7 +7,6 @@ local BS, ALCHEMY, HERB = 164, 171, 182
 local MATE  = "Bob-Testrealm"
 local OTHER = "Stranger-Testrealm"
 
--- Blacksmithing specs, which exist on Classic Era (the env's flavour).
 local WEAPONSMITH, SWORDSMITH, ARMORSMITH = 9787, 17039, 9788
 
 setup(function()
@@ -39,13 +20,6 @@ end)
 
 before_each(function()
 	env.installFrames()
-	-- GetSpellInfo comes from the harness now (env.wow, both of Classic Era's
-	-- forms). It returns nil for a spell nothing registered, which is why
-	-- GuildTab's `or ("Spell " .. id)` fallback executes here — the spec rows are
-	-- matched by spell id rather than by name, so the placeholder is harmless.
-	-- SKILL_CAP is a field on the ADDON table, which env.install() does not
-	-- reset — only globals come back. Restored in after_each so a spec here
-	-- cannot change what a later spec FILE thinks this expansion's cap is.
 	savedSkillCap = ns.SKILL_CAP
 	gdb = env.resetDb()
 	env.roster({
@@ -59,7 +33,6 @@ after_each(function()
 	ns.SKILL_CAP = savedSkillCap
 end)
 
---- Record `charKey` as a crafter of one recipe in `profId`, the way a sync does.
 local function crafts(profId, recipeId, charKey)
 	gdb.recipes[profId] = gdb.recipes[profId] or {}
 	gdb.recipes[profId][recipeId] = gdb.recipes[profId][recipeId] or { crafters = {} }
@@ -71,7 +44,6 @@ local function hasSkill(profId, charKey, rank, max)
 	gdb.skills[charKey][profId] = { skillRank = rank or 300, skillMax = max or 300 }
 end
 
---- The entry BuildCounts produced for one profession.
 local function profEntry(profId)
 	local list = ns.GuildTab:BuildCounts()
 	for _, e in ipairs(list) do
@@ -95,8 +67,6 @@ describe("BuildCounts — who has a profession", function()
 	end)
 
 	it("counts someone known only from a recipe they craft", function()
-		-- The signal that fills the gaps: most crafters never open their window
-		-- with the addon watching, so skills alone undercounts the guild.
 		crafts(BS, 2018, MATE)
 		assert.equal(1, profEntry(BS).total)
 	end)
@@ -115,16 +85,12 @@ describe("BuildCounts — who has a profession", function()
 	end)
 
 	it("excludes a character outside the current guild", function()
-		-- Both tables are account-wide, so a cross-guild alt would otherwise
-		-- inflate this guild's headcount — the number an officer recruits on.
 		crafts(BS, 2018, MATE)
 		gdb.recipes[BS][2018].crafters["Foreigner-Otherrealm"] = "xx"
 		assert.equal(1, profEntry(BS).total)
 	end)
 
 	it("shows a gathering profession with nobody in it", function()
-		-- Herbalism has neither recipes nor skills until someone syncs, so
-		-- without the forced row the coverage gap is invisible.
 		local herb = profEntry(HERB)
 		assert.is_truthy(herb)
 		assert.equal(0, herb.total)
@@ -133,23 +99,11 @@ end)
 
 describe("BuildCounts — specializations", function()
 	it("infers a spec from a spec-gated recipe the crafter knows", function()
-		-- A Swordsmith-only pattern can only be learned by a Swordsmith, so this
-		-- classifies crafters who never synced a detected spec.
 		env.setRecipeDB({ [BS] = { [16994] = { requiredSpec = SWORDSMITH } } })
 		crafts(BS, 16994, MATE)
 		assert.equal(1, specEntry(BS, SWORDSMITH).count)
 	end)
 
-	-- A swordsmith necessarily knows Weaponsmith recipes too; classifying them as
-	-- Weaponsmith would hide the finer coverage an officer is looking for. The
-	-- rule has to hold whichever recipe the scan happens to reach first, so both
-	-- orders are asserted.
-	--
-	-- Recipe ids 1 and 2 rather than real ones ON PURPOSE: small contiguous
-	-- integer keys land in the table's ARRAY part, so `pairs` visits them in
-	-- order and the test controls which spec is seen first. With real ids this
-	-- test passed even with the preference deleted — it was asserting hash
-	-- ordering, not the rule.
 	local function bothSpecsKnown(firstSpec, secondSpec)
 		env.setRecipeDB({ [BS] = {
 			[1] = { requiredSpec = firstSpec },
@@ -186,8 +140,6 @@ describe("BuildCounts — specializations", function()
 	end)
 
 	it("does not invent specs for a profession that has none on this client", function()
-		-- Alchemy's specs arrived in TBC; on Classic Era the tab must not claim
-		-- coverage gaps for specialisations the client has never had.
 		crafts(ALCHEMY, 2330, MATE)
 		local e = profEntry(ALCHEMY)
 		assert.is_truthy(e)
@@ -202,8 +154,6 @@ describe("BuildMemberList — the skill reading next to a name", function()
 	end
 
 	it("never renders a rank above its own cap", function()
-		-- The v1.0.1 bug: a stale Vanilla-era skillMax of 300 against a TBC rank
-		-- of 375 rendered "375/300", which cannot exist.
 		ns.SKILL_CAP = 375
 		hasSkill(BS, MATE, 375, 300)
 		local text = skillTextFor(MATE, BS)
@@ -248,8 +198,6 @@ describe("BuildMemberList — the skill reading next to a name", function()
 	end)
 end)
 
--- The filter strip: a search and a crafting-skill range. A character the
--- filter hides is not counted, so every headcount is "how many matching".
 describe("the filter strip", function()
 	local GT, bsNode
 	before_each(function()
@@ -266,8 +214,6 @@ describe("the filter strip", function()
 		GT._filter.member, GT._filter.rawText = nil, nil
 	end)
 
-	-- TOGPM.API.ShowMember (Ultimate Guild Roster, inbox 7ea82459): one exact
-	-- character, never a namesake and never a profession sharing letters.
 	describe("FocusMember", function()
 		it("searches for that one character by name and clears the skill range", function()
 			GT._filter.minSkill, GT._filter.maxSkill = 200, 240
@@ -288,8 +234,6 @@ describe("the filter strip", function()
 		end)
 
 		it("does not keep a profession or spec whose name contains theirs", function()
-			-- "Smith" is inside "Blacksmithing": a plain search keeps the whole
-			-- profession, the focus keeps nobody there.
 			GT:FocusMember("Smith-Testrealm")
 			assert.is_nil(bsNode())
 		end)
@@ -319,8 +263,6 @@ describe("the filter strip", function()
 		assert.equal(2, profEntry(BS).total)
 	end)
 
-	-- The search matches every label on the page, so it is applied where the
-	-- tree is built: the profession row for Blacksmithing, or nil.
 	function bsNode()
 		for _, node in ipairs(GT:BuildTree(GT:BuildCounts())) do
 			if node.key == BS then return node end
@@ -355,8 +297,6 @@ describe("the filter strip", function()
 	end)
 
 	it("keeps a whole specialisation whose name matches", function()
-		-- Both crafters know only an unspecialised recipe, so they sit in the
-		-- Unspecialized bucket; typing its name keeps both.
 		GT._filter.text = "unspecial"
 		local node = bsNode()
 		assert.equal("2", node.valueText)
@@ -387,8 +327,6 @@ describe("the filter strip", function()
 	end)
 
 	it("tests the skill in the profession being counted, not another", function()
-		-- Bob is 300 in Alchemy but 125 in Blacksmithing: a 250+ range keeps
-		-- him under Alchemy only.
 		hasSkill(ALCHEMY, MATE, 300)
 		GT._filter.minSkill = 250
 		assert.is_true(profEntry(ALCHEMY).memberSet[MATE])
@@ -404,7 +342,6 @@ describe("the filter strip", function()
 	it("runs the steppers to this expansion's skill cap", function()
 		ns.SKILL_CAP = 375
 		assert.equal(375, GT:SkillCap())
-		-- Retail has no single cap: the highest recorded skillMax, else 100.
 		ns.SKILL_CAP = nil
 		assert.equal(300, GT:SkillCap())
 		gdb.skills = {}
@@ -412,8 +349,6 @@ describe("the filter strip", function()
 	end)
 
 	it("finds an offline main by the name of its alt", function()
-		-- The row reads "Alt (Main)" when the alt is online, so the alt's
-		-- name is what the player types.
 		gdb.altGroups[OTHER] = { OTHER, "Twinky-Testrealm" }
 		GT._filter.text = "twink"
 		assert.is_true(GT:NameMatches(OTHER))
@@ -430,7 +365,6 @@ describe("the filter strip", function()
 		GT._expandedBySearch = nil
 		GT._filter.text = "bob"
 		GT:SetTree({})
-		-- A refresh mid-search must not reopen what the player collapsed.
 		GT:SetTree({})
 		GT._filter.text = ""
 		GT:SetTree({})
@@ -440,13 +374,8 @@ describe("the filter strip", function()
 	end)
 
 	it("draws the strip, and a released strip stops a late search from updating", function()
-		-- The search is debounced: its timer can fire after a tab switch
-		-- released the strip, and must not write the Guild count into another
-		-- tab's status bar.
 		local container = env.drawTab(GT)
 		assert.is_table(GT._drawToken)
-		-- The skill range is the library's steppers. A typed skill filters
-		-- once committed; the full range is no limit at all.
 		local minStep = GT._toolbar.minSkill.stepper
 		local maxStep = GT._toolbar.maxSkill.stepper
 		minStep.edit:SetText("150")
@@ -455,7 +384,6 @@ describe("the filter strip", function()
 		minStep.edit:SetText("1")
 		minStep.edit:GetScript("OnEnterPressed")(minStep.edit)
 		assert.is_nil(GT._filter.minSkill)
-		-- Max starts at the skill cap, which is no limit; moving it off filters.
 		assert.equal(GT:SkillCap(), maxStep._max)
 		assert.equal(maxStep:GetValue(), maxStep._max)
 		assert.is_nil(GT._filter["max" .. "Skill"])
@@ -467,9 +395,6 @@ describe("the filter strip", function()
 	end)
 
 	it("hooks the list's re-layout only on a library older than MINOR 42", function()
-		-- Before MINOR 42 the rows kept the width the scroll box had at the
-		-- last layout, which in game was the 40px minimum (names drawn as
-		-- ".."). MINOR 42 anchors them to the scroll box (contract 0f350cea).
 		local minors = LibStub.minors
 		local saved = minors["LibAceGUIWidgets-1.0"]
 		minors["LibAceGUIWidgets-1.0"] = 41
@@ -482,9 +407,6 @@ describe("the filter strip", function()
 	end)
 
 	it("Draw hooks the scroll box only on a library older than MINOR 42", function()
-		-- Fires the scroll box's resize on a freshly built list and counts
-		-- the calls that reach list._relayout, which only our hook makes (the
-		-- library's own handler calls its local relayout directly).
 		local minors = LibStub.minors
 		local savedMinor, savedList = minors["LibAceGUIWidgets-1.0"], GT._list
 		local function relayoutsOnResize(minor)
@@ -506,8 +428,6 @@ describe("the filter strip", function()
 	end)
 
 	it("puts the counts in one centred column under the Characters header", function()
-		-- LibAceGUIWidgets contract a79b0269 (MINOR 42): the count column
-		-- starts where the header's column starts and is the header's width.
 		local W, savedList = ns.W, GT._list
 		local real, seen = W.CreateExpandableList, nil
 		W.CreateExpandableList = function(self, parent, opts)
@@ -523,8 +443,6 @@ describe("the filter strip", function()
 	end)
 
 	it("sizes the column headers at the library's scale, like the count column", function()
-		-- The scale is one setting for every addon on the client; the list
-		-- scales valueColumn by it, so the headers must too.
 		local W, GUI = ns.W, ns.GUI
 		local realHdr, widths = GUI.MakeColumnHeader, {}
 		GUI.MakeColumnHeader = function(opts)
@@ -542,8 +460,6 @@ describe("the filter strip", function()
 
 	it("redraws the window on a scale change only while the Guild tab shows", function()
 		env.drawTab(GT)
-		-- MainWindow.lua is not loaded by this file; a whole-suite run had one
-		-- from an earlier spec file, a single-file run had none.
 		local savedMW = ns.MainWindow
 		ns.MainWindow = ns.MainWindow or {}
 		local W, mw = ns.W, ns.MainWindow
@@ -578,14 +494,12 @@ describe("the filter strip", function()
 		local container = env.drawTab(GT)
 		local step = GT._toolbar.maxSkill.stepper
 		local saved = ns.SKILL_CAP
-		-- A real bound survives a cap change.
 		step.edit:SetText("200")
 		step.edit:GetScript("OnEnterPressed")(step.edit)
 		ns.SKILL_CAP = 375
 		container:ReleaseChildren()
 		container = env.drawTab(GT)
 		local kept = step:GetValue()
-		-- Back to no limit, then a redraw while the box has focus.
 		GT._filter.maxSkill = nil
 		step:SetValue(300)
 		step.edit:SetFocus()
@@ -600,11 +514,6 @@ describe("the filter strip", function()
 		assert.equal(300, focused)
 	end)
 
-	-- Operator, in game 2026-10-21: "i'm having trouble clicking the + buttons
-	-- to expand. the click isn't working". A guild sync asked for a full
-	-- redraw every few seconds, and the teardown hid the list between a
-	-- mouse-down and its mouse-up, which cancels the click. A data refresh now
-	-- updates the tree in place.
 	describe("a guild-data refresh", function()
 		local function total(tree, profId)
 			for _, n in ipairs(tree or {}) do
@@ -629,8 +538,6 @@ describe("the filter strip", function()
 		end)
 
 		it("asks for the full redraw when the empty-guild message has to give way to the list", function()
-			-- Every profession on the client gets a row even at zero, so the
-			-- message shows only when there are no professions at all.
 			local realCounts = GT.BuildCounts
 			GT.BuildCounts = function() return {}, 0 end
 			env.drawTab(GT)
@@ -662,8 +569,6 @@ describe("the filter strip", function()
 	end)
 end)
 
--- The tree handed to LibAceGUIWidgets' expandable list: profession ->
--- specialisation -> member, with the empty parts shown but not expandable.
 describe("BuildTree", function()
 	local tree
 
@@ -711,8 +616,6 @@ describe("BuildTree", function()
 	end)
 end)
 
--- Operator, 2026-12-03: "when i click on one of the lines here, it should take
--- me to the professions tab with it filtered for that person/profession".
 describe("clicking a member", function()
 	local GT, BT, opened
 	local savedMW, savedBT
@@ -738,7 +641,6 @@ describe("clicking a member", function()
 			BT._tiersHydrated = savedBT[1], savedBT[2], savedBT[3], savedBT[4], savedBT[5], savedBT[6]
 	end)
 
-	-- The first leaf (a member row) under the profession, whatever spec it sits in.
 	local function firstLeaf(nodes)
 		for _, n in ipairs(nodes or {}) do
 			if not n.children and n.label and n.label:find("Bob", 1, true) then return n end

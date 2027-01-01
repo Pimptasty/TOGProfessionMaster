@@ -1,0 +1,8 @@
+## Interface: 30405
+## Title: |cffFF8000Ultimate Profession Master|r (old settings)
+## Notes: Your settings from before Ultimate Profession Master's folder was renamed. Ultimate Profession Master copies them across the first time it loads.
+## Author: Pimptasty
+## Version: @project-version@
+## SavedVariables: TOGPM_Settings TOGPM_GuildDB
+
+Legacy.lua

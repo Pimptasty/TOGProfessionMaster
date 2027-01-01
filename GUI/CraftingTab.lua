@@ -1,19 +1,3 @@
--- TOG Profession Master — Crafting tab (view)
---
--- A single-character crafting UI that REPLACES the native profession window
--- (see Modules/Crafting/CraftingEngine.lua for the window-hijack engine and
--- Modules/Crafting/CraftQueue.lua for the queue model + completion tracking).
---
--- Recipe list: a LibAceGUIWidgets RowList (MINOR 36) with the profession's own
--- category rows as group headers. Columns: Recipe Name | Skill | Craft, all
--- sortable (click a header: asc → desc → back to the category tree); recipe
--- names are tinted by difficulty; shift-click links the item in chat.
---
--- LAYOUT (TSM-style): toolbar on top; under it a LibAceGUIWidgets dock the tab
--- owns for the session -- recipe list in the centre, Queue panel on the right,
--- detail panel across the bottom, sized to its content. Each draw parks the
--- dock under the toolbar; the dock follows a window resize through its anchors.
-
 local _, addon = ...
 local AceGUI = LibStub("AceGUI-3.0")
 local L      = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
@@ -21,50 +5,33 @@ local L      = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
 local CraftingTab = {}
 addon.CraftingTab = CraftingTab
 
--- Resizable (shares the saved "resizable" size with the Browser tab via
--- MainWindow). minWidth holds the known-good width so the recipe columns + the
--- fixed-width queue panel never overlap; height can shrink a little and grow
--- freely. The layout itself is responsive — the dock pins the detail panel to
--- the bottom edge, the queue panel to the right edge, and lets the recipe list
--- fill the rest, so it reflows to any size.
 CraftingTab.WINDOW_SIZE = { minWidth = 820, minHeight = 540 }
 
--- Recipe list geometry (scale-1.0 values; the list scales them itself).
 local ROW_HEIGHT = 16
-local SKILL_W    = 104     -- Skill column shows 4 colored tiers (orange/yellow/green/grey)
+local SKILL_W    = 104
 local COUNT_W    = 48
 
-local DETAIL_H    = 120   -- fallback; the panel auto-sizes to its content (self._detailH)
+local DETAIL_H    = 120
 local QUEUE_W     = 250
 local QROW_H      = 18
 local Q_TITLE_H   = 24
 local Q_FOOTER_H  = 32
 local Q_PAD       = 8
-local GAP         = 8     -- between the list and the queue panel
-local PANEL_GAP   = 4     -- above and below the detail panel
+local GAP         = 8
+local PANEL_GAP   = 4
 
 CraftingTab._search   = ""
 CraftingTab._haveOnly = false
 CraftingTab._selIndex = nil
 CraftingTab._selId    = nil
 CraftingTab._qty      = 1
-CraftingTab._sortCol  = nil    -- nil = native category tree; "name"|"skill"|"craft"
+CraftingTab._sortCol  = nil
 CraftingTab._sortAsc  = true
 
--- Shared, not a private copy: this file used to carry its own Brand() without
--- the nil guard addon.UI.Brand has.
---
--- RESOLVED AT CALL TIME, not captured at file scope. `local Brand = addon.UI.Brand`
--- reads the value once as this file loads, which made SharedWidgets.lua's TOC
--- position load-bearing for seven aliases: move it below any consumer and the alias
--- is nil at capture, then raises on first use. Audit finding 6. One extra call
--- frame removes the class of bug instead of asserting against it.
 local function Brand(text) return addon.UI.Brand(text) end
 local function Color(hex, text) return "|c" .. hex .. text .. "|r" end
 local function PriceSourceTag(src)
     if not (src and addon.Price and addon.Price.GetSourceColor) then return "" end
-    -- ItemDB's source ids (one per provider; the statistic is provenance the
-    -- tag does not carry), plus this addon's own two vendor-sell ids.
     local short = {
         ["scan"] = "SCAN",
         ["auctionator"] = "AUC",
@@ -81,8 +48,6 @@ local function PriceSourceTag(src)
 end
 
 local Ace = addon.lib
--- Persisted selected-profession NAME (per-character), via the shared
--- addon.GUI.PersistentChoice helper. (SharedWidgets loads before this file.)
 local _craftGetProf, _craftSetProf = addon.GUI.PersistentChoice("char", "craftSelProf", nil)
 local function savedProf() return _craftGetProf() end
 local function setSavedProf(name) _craftSetProf(name) end
@@ -251,9 +216,6 @@ function CraftingTab:SyncTabOverlay()
     if self._tabOverlay then self._tabOverlay:Sync() end
 end
 
--- ===========================================================================
--- Draw
--- ===========================================================================
 function CraftingTab:Draw(container)
     container:SetLayout("Flow")
     self._container = container
@@ -277,15 +239,9 @@ function CraftingTab:Draw(container)
 
     local active = activeProfession(professions, info)
 
-    -- A pending Profit-Planner jump (CraftingTab:RequestSelect) targets one
-    -- recipe's profession. Resolve it up front so the dropdown, the no-window
-    -- auto-open, and (if a different profession is open) the SWITCH all use the
-    -- target rather than the last-used profession.
     local pend      = self._pendingSelect
     local pendEntry = pend and findProfById(professions, pend.profId) or nil
     if pend and pend.profId and not pendEntry then
-        -- The target profession isn't one this character has (the Profit row
-        -- belonged to an alt) — drop the request and say so once.
         self._pendingSelect = nil
         if not self._pendingNotified then
             self._pendingNotified = true
@@ -296,22 +252,11 @@ function CraftingTab:Draw(container)
         setSavedProf(pendEntry.name)
     end
 
-    -- _autoOpenOnUserNav marks a hardware-event navigation (a Crafting-tab click
-    -- or a Profit-Planner jump) — the only context where OpenProfession's
-    -- CastSpellByName is allowed. Read+consume it once here so both the no-window
-    -- auto-open below and the wrong-profession switch share the one-shot gate.
     local allowAuto = self._autoOpenOnUserNav
     self._autoOpenOnUserNav = nil
-    -- InCombatLockdown is the gate the client applies to protected calls;
-    -- UnitAffectingCombat alone let a dungeon tab click through to
-    -- OpenTradeSkill and drew 3x ADDON_ACTION_BLOCKED (operator, 2026-11-15).
     local inCombat  = (InCombatLockdown and InCombatLockdown())
                       or (UnitAffectingCombat and UnitAffectingCombat("player"))
 
-    -- Wrong profession already open for a pending jump → switch to the target.
-    -- This Draw runs synchronously inside the jump's hardware event, so the cast
-    -- is permitted; the async re-show redraws with the target open and FillList →
-    -- TrySelectPending resolves the selection then.
     if allowAuto and pendEntry and info and info.profId ~= pendEntry.profId and not inCombat then
         if Engine then Engine:OpenProfession(pendEntry.castName or pendEntry.name, "jump") end
     end
@@ -327,8 +272,6 @@ function CraftingTab:Draw(container)
         onChange = function(name)
             setSavedProf(name)
             if not (info and info.name == name) then
-                -- Queue is kept across profession switches by design (bounce between
-                -- professions toward one goal). Opt-in setting clears it on switch.
                 if Ace.db and Ace.db.profile and Ace.db.profile.clearQueueOnProfSwitch
                    and addon.CraftQueue then
                     addon.CraftQueue:Clear()
@@ -342,22 +285,7 @@ function CraftingTab:Draw(container)
     })
 
     if not info then
-        -- No profession window is open yet. If the player just NAVIGATED to the
-        -- Crafting tab (a user click — MainWindow sets _autoOpenOnUserNav on the
-        -- tab callback), auto-open their selected profession so they don't have
-        -- to click the button below. This is gated on that flag because
-        -- OpenProfession casts a spell (CastSpellByName), a PROTECTED function:
-        -- it's allowed from a hardware-event path (the tab click) but BLOCKED
-        -- from an event-driven re-draw (e.g. a profession just closed →
-        -- FireUpdate → Draw → not info). The prompt + button below are the
-        -- always-safe fallback — the button's OnClick is a hardware event — and
-        -- cover combat (can't cast) and the suppressed-auto-open case.
-        -- allowAuto / inCombat are read+consumed once near the top of Draw so the
-        -- pending-jump profession switch and this auto-open share the one-shot gate.
         local activeEntry = active and findProf(professions, active) or nil
-        -- A client with no trade-skill API this engine can read (neither the
-        -- classic one nor WoW Forever's C_TradeSkillUI): say so instead of
-        -- offering a button that cannot work.
         if Engine and not Engine:HasTradeSkillAPI() then
             local note = AceGUI:Create("Label")
             note:SetFullWidth(true)
@@ -365,7 +293,6 @@ function CraftingTab:Draw(container)
             container:AddChild(note)
             return
         end
-        -- An OpenBeforeDraw attempt this click that the client blocked.
         local blocked = self._earlyBlocked
         self._earlyBlocked = nil
         if allowAuto and Engine and activeEntry and not inCombat then
@@ -378,8 +305,6 @@ function CraftingTab:Draw(container)
         prompt:SetText("\n" .. Color("ffffffff",
             L[blocked and "CraftOpenBlocked" or "CraftOpenToView"]:format(active or "")))
         container:AddChild(prompt)
-        -- WoW Forever: no Open button (operator, 2026-09-29: "you should not
-        -- have added the button"). The tab click and the dropdown open it.
         if Engine and Engine:UsesModernAPI() then return end
 
         local openBtn = AceGUI:Create("Button")
@@ -392,7 +317,6 @@ function CraftingTab:Draw(container)
         return
     end
 
-    -- This toolbar has no labelled controls, so nothing here is `aligned`.
     addon.GUI.ToolbarSearch(toolbar, {
         width     = 165,
         text      = self._search or "",
@@ -426,12 +350,6 @@ function CraftingTab:Draw(container)
 
     if not addon.W then return end
 
-    -- The list, the detail panel and the queue live in a dock the tab owns for
-    -- the session (EnsureDock). Each draw parks the dock's host under the
-    -- toolbar; releasing the toolbar -- the next redraw or a tab switch -- hands
-    -- the host back to UIParent, so none of it rides the pooled TabGroup into
-    -- another addon's window. The dock follows a resize through its anchors, so
-    -- nothing here overrides a LayoutFinished.
     local host = self:EnsureDock()
     local cc = container.content or container.frame
     host:SetParent(cc)
@@ -440,10 +358,6 @@ function CraftingTab:Draw(container)
     host:SetPoint("BOTTOMRIGHT", cc, "BOTTOMRIGHT", 0, 0)
     host:Show()
     addon.W:AttachRawFrames(toolbar, host)
-    -- The library lets the Enchant button go when the AceGUI widget around the
-    -- panel is released (a tab switch, a window close); the panel itself lives
-    -- for the session, so it is handed back on every draw, now that it sits
-    -- inside this draw's widgets.
     if self._dpCraft then self._dpCraft:SetPanel(self._detailPanel) end
     self._listLive = true
     addon.W:OnWidgetRelease(toolbar, "togpm:craftList", function()
@@ -452,8 +366,6 @@ function CraftingTab:Draw(container)
         GameTooltip:Hide()
     end)
 
-    -- The saved row is read before FillList: its SetData scrolls to the top,
-    -- and that move is reported through onScroll too.
     local saved = addon.GUI.ListScroll.Get("crafting")
     self._list:SetSort(self._sortCol, not self._sortAsc)
     self:FillList(saved)
@@ -461,14 +373,6 @@ function CraftingTab:Draw(container)
     self:RefreshQueue()
 end
 
--- ===========================================================================
--- The dock, built once per session
--- ===========================================================================
--- A raw host of our own (never a pooled AceGUI frame: RowList and the dock hook
--- scripts on their parents, and a HookScript cannot be removed) holding a
--- LibAceGUIWidgets dock: recipe list in the centre, queue on the right, detail
--- panel across the bottom at the height RefreshDetail measures. The panels are
--- built lazily so a spec can drop one and have it rebuilt on the next draw.
 function CraftingTab:EnsureDock()
     local dock = self._dock
     if not dock then
@@ -488,34 +392,24 @@ function CraftingTab:EnsureDock()
         self._queuePanel:SetPoint("TOPLEFT", dock.right, "TOPLEFT", GAP, 0)
         self._queuePanel:SetPoint("BOTTOMRIGHT", dock.right, "BOTTOMRIGHT", 0, 0)
     end
-    -- Shown on every draw, as they always were: a panel hidden once must not
-    -- stay hidden (the Craft button follows the detail panel's visibility).
     self._detailPanel:Show()
     self._queuePanel:Show()
     self:ApplyDetailHeight()
     return self._dockHost
 end
 
--- The bottom pane is the detail panel plus its gap above and below.
 function CraftingTab:ApplyDetailHeight()
     if self._dock then
         self._dock:SetBottomHeight((self._detailH or DETAIL_H) + 2 * PANEL_GAP)
     end
 end
 
--- ===========================================================================
--- Recipe list (LibAceGUIWidgets RowList)
--- ===========================================================================
--- The list is externalSort: FillList builds either the category tree (no sort)
--- or a flat sorted list, and the header only reports the click. sortCycle
--- "three" gives the third click back to the tree, as NextOrNone always did.
 function CraftingTab:OnSortChanged(key, desc)
     self._sortCol = key
     self._sortAsc = not desc
     self:FillList()
 end
 
--- The list's highlight follows the selected recipe by its trade-skill index.
 function CraftingTab:SyncListSelection()
     local list, idx = self._list, self._selIndex
     if not list then return end
@@ -535,7 +429,6 @@ function CraftingTab:BuildList(parent)
         hoverHighlight = true,
         externalSort   = true,
         sortCycle      = "three",
-        -- The profession's own category rows are group headers.
         isHeader       = function(e) return e.kind == "header" and e.name end,
         onSortChanged  = function(key, desc) self:OnSortChanged(key, desc) end,
         onScroll       = function(_, offset) addon.GUI.ListScroll.Set("crafting", offset) end,
@@ -547,11 +440,7 @@ function CraftingTab:BuildList(parent)
                   local selected = e.index ~= nil and e.index == self._selIndex
                   return Color(selected and "ffffffff" or (diffMap()[e.difficulty] or "ffffffff"), v or "")
               end },
-            -- The recipe's authoritative difficulty breakpoints (orange → yellow →
-            -- green → grey), coloured by FormatSkillTiers. Pattern-recipe orange
-            -- is corrected in the data pipeline (build_authoritative_data.py).
             { key = "skill", header = L["CraftColSkill"], width = SKILL_W, headerTip = L["CraftSortHint"],
-              -- recipeId so a borrowed requiredSkill (Forever) cannot anchor the tiers.
               format = function(_, e) return addon.FormatSkillTiers(e.tiers, e.requiredSkill, e.recipeId) end },
             { key = "craft", header = L["CraftColCount"], width = COUNT_W, align = "RIGHT",
               headerTip = L["CraftSortHint"],
@@ -560,9 +449,6 @@ function CraftingTab:BuildList(parent)
                   return Color("ff808080", "0")
               end },
         },
-        -- No hover tooltip on list rows on purpose — it popped over the list
-        -- and made it hard to see/select. The full item tooltip lives on the
-        -- detail panel's recipe name instead. Shift-click links the item.
         onRowClick = function(e, _, _, button)
             if button ~= "LeftButton" or e.kind ~= "recipe" then return end
             if addon.ItemLink.Click(e.link) then return end
@@ -575,9 +461,6 @@ function CraftingTab:BuildList(parent)
     })
 end
 
--- Full in-game item tooltip, anchored to the given frame. Prefers the crafted
--- item's hyperlink (the plain item tooltip); falls back to the trade-skill /
--- craft tooltip when no link is available.
 function CraftingTab:ShowItemTooltip(anchorFrame, index, link, recipeId)
     addon.Tooltip.Owner(anchorFrame)
     local Engine = addon.CraftingEngine
@@ -587,15 +470,10 @@ function CraftingTab:ShowItemTooltip(anchorFrame, index, link, recipeId)
     elseif info and info.isCraftWindow and GameTooltip.SetCraftItem then
         GameTooltip:SetCraftItem(index)
     elseif Engine and Engine:UsesModernAPI() then
-        -- WoW Forever: `index` is the recipe's spell id (CraftingEngine).
         if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(index) end
     elseif GameTooltip.SetTradeSkillItem then
         GameTooltip:SetTradeSkillItem(index)
     end
-    -- The same recipe block the other tabs show. Only the first branch above
-    -- carries a real item, so only that one inherits anything from the global
-    -- OnTooltipSetItem hook -- the index-based trade-skill and craft tooltips
-    -- are exactly the enchant/no-link recipes that got nothing.
     addon.ItemLink.AppendRecipeBlocks(GameTooltip, info and info.profId, recipeId)
     GameTooltip:Show()
 end
@@ -603,18 +481,8 @@ end
 local function passesFilter(self, e)
     if self._haveOnly and (e.num or 0) <= 0 then return false end
     if self._search and self._search ~= "" then
-        -- Search the recipe name AND its effect text together, term by term:
-        -- every whitespace-separated term in the query must appear somewhere in
-        -- "name effect". Order-independent matching is important because effect
-        -- text is formatted stat-first ("Agility +5", "Weapon Damage +5") — a
-        -- single whole-string match would miss the natural "5 agi" / "5 agility"
-        -- / "agility 5", since "5 agi" isn't a substring of "agility +5". Tokens
-        -- fix that: "5" and "agi" each appear, in any order.
         local hay = e.name:lower()
         if e.effect then hay = hay .. " " .. e.effect:lower() end
-        -- Fold in the crafted item's full tooltip text so ANY word in it (use/proc
-        -- text, durations, requirements, flavor) is searchable — not just the name
-        -- and stat line. Cached per item; already lowercased.
         local cid = e.link and tonumber(e.link:match("item:(%d+)"))
         local tt  = cid and addon:GetItemTooltipSearchText(cid)
         if tt then hay = hay .. " " .. tt end
@@ -637,8 +505,6 @@ local function comparator(col, asc)
     end
 end
 
--- Offline-test seam — the frame-free helpers (row filter, sort comparator,
--- profession pickers, price-source tag). See Tests/craftingtab_spec.lua.
 CraftingTab._passesFilter      = passesFilter
 CraftingTab._comparator        = comparator
 CraftingTab._findProf          = findProf
@@ -646,8 +512,6 @@ CraftingTab._findProfById      = findProfById
 CraftingTab._activeProfession  = activeProfession
 CraftingTab._PriceSourceTag    = PriceSourceTag
 
--- `restoreOffset` (a saved row, from Draw) puts the list back where it was; a
--- refresh without one keeps the current scroll.
 function CraftingTab:FillList(restoreOffset)
     local list = self._list
     if not (list and self._listLive) then return end
@@ -657,14 +521,12 @@ function CraftingTab:FillList(restoreOffset)
     local rows
 
     if self._sortCol then
-        -- Sorted = flat list (no category headers).
         rows = {}
         for _, e in ipairs(entries) do
             if e.kind == "recipe" and passesFilter(self, e) then rows[#rows + 1] = e end
         end
         table.sort(rows, comparator(self._sortCol, self._sortAsc))
     else
-        -- Native category tree.
         rows = {}
         local pendingHeader = nil
         for _, e in ipairs(entries) do
@@ -685,31 +547,15 @@ function CraftingTab:FillList(restoreOffset)
     if restoreOffset then list:SetScrollOffset(restoreOffset) end
     self:SyncListSelection()
 
-    -- Resolve a pending Profit-Planner jump once the (correct) profession's list
-    -- is built. No-op when nothing is pending.
     self:TrySelectPending()
 end
 
--- ===========================================================================
--- Cross-tab "open this recipe" (Profit Planner → Crafting)
--- ===========================================================================
--- Arm a request to select a specific recipe once its profession is open. Called
--- from a hardware-event click in the Profit Planner, which then switches to this
--- tab; the selection resolves in FillList — immediately if the right profession
--- is already open, otherwise after OpenProfession's async TRADE_SKILL_SHOW lands
--- and the list rebuilds. profId/recipeId are the Profit Planner's keys (gdb /
--- recipeDB spell id); TrySelectPending bridges them to the live list ids.
 function CraftingTab:RequestSelect(profId, recipeId)
     if not recipeId then return end
     self._pendingSelect   = { profId = profId, recipeId = recipeId }
     self._pendingNotified  = nil
-    -- Clear list filters that could hide the target row so the jump always lands
-    -- on a visible, selected recipe (the toolbar widgets rebuild from these on
-    -- the imminent redraw).
     self._search   = ""
     self._haveOnly = false
-    -- Safety net: if the profession never opens (cast ignored / window blocked),
-    -- don't leave the request armed to fire on an unrelated later open.
     if C_Timer and C_Timer.After then
         local token = self._pendingSelect
         C_Timer.After(3, function()
@@ -724,9 +570,7 @@ function CraftingTab:TrySelectPending()
 
     local Engine = addon.CraftingEngine
     local info = Engine and Engine:GetOpenInfo() or nil
-    if not info then return end          -- profession not open yet → wait
-    -- A target profession was requested but a different one is open: the switch
-    -- is still in flight (OpenProfession → async SHOW). Wait for that redraw.
+    if not info then return end
     if pend.profId and info.profId and pend.profId ~= info.profId then return end
 
     for _, e in ipairs(self._rows) do
@@ -738,17 +582,12 @@ function CraftingTab:TrySelectPending()
             self._qty           = 1
             self._pendingSelect = nil
             self:SyncListSelection()
-            -- Into view with two rows of context, and not at all when it is
-            -- already on screen (a jump must not make the list lurch).
             self._list:ScrollToEntry(e, { context = 2, ifNeeded = true })
             self:RefreshDetail()
             return
         end
     end
 
-    -- Right profession open with a populated list, but the recipe isn't in it —
-    -- this character doesn't know it (an alt does). Stop retrying and say so
-    -- once. An EMPTY list means the window is still populating, so keep waiting.
     if #self._rows > 0 then
         self._pendingSelect = nil
         if not self._pendingNotified then
@@ -758,22 +597,13 @@ function CraftingTab:TrySelectPending()
     end
 end
 
--- ===========================================================================
--- Detail panel (bottom) — raw frame, TSM-style: reagents stacked on the left
--- (icon · name · have/need at the right of the column), controls stacked on the
--- right (− [n] + MAX / Craft / Queue). Built once and reused; RefreshDetail
--- repopulates it for the current selection. Tooltips on every element route
--- through the global addon.Tooltip.Owner anchor helper.
--- ===========================================================================
-local DCTRL_W    = 230     -- right-hand controls column width
-local DREAG_H    = 13      -- reagent row height (tight, ~ font height)
-local DREAG_TOP  = 24      -- y-offset of the reagent list (its header bar first) from the panel top
--- controls block bottom offset (Craft Max button bottom:
--- stepper -6, Craft -34, Queue -62, Craft Max -90..-114)
+local DCTRL_W    = 230
+local DREAG_H    = 13
+local DREAG_TOP  = 24
 local DCTRL_BOT  = 114
 local DREQ_GAP   = 4
 local DREQ_POLL  = 0.5
-local DREAG_COST_W = 132   -- per-reagent cost/source width (coin string + source tag, expands left)
+local DREAG_COST_W = 132
 
 local function rawTip(frame, getTitle, getDesc)
     frame:SetScript("OnEnter", function()
@@ -786,10 +616,6 @@ local function rawTip(frame, getTitle, getDesc)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
--- Attach a tooltip to a static header fontstring via an invisible overlay
--- mouse frame (fontstrings don't take mouse events themselves). `right` anchors
--- the hit area to the text's right edge; `width` overrides the auto-sized width
--- (handy for headers whose text changes, e.g. "Queue (N)").
 local function headerTip(fs, right, width, title, desc)
     local hit = CreateFrame("Frame", nil, fs:GetParent())
     hit:SetPoint(right and "TOPRIGHT" or "TOPLEFT", fs, right and "TOPRIGHT" or "TOPLEFT", 0, 2)
@@ -810,15 +636,6 @@ function CraftingTab:SetQty(n)
     if self._dpStepper then self._dpStepper:SetValue(self._qty) end
 end
 
--- The detail panel's reagent list. One row per reagent of the selected recipe:
---   { r = <reagent>, need, enough, cntText, costText }
--- worked out by RefreshDetail, which runs on every bag update. Columns, left to
--- right: icon, "<need>x name", the line cost under the "Cost" heading, [Bank],
--- [AH], and bags/bank (green when bags + bank cover the need, else red).
--- A reagent's link. The engine's tables spell it `link`; ResolveReagentName
--- heals a cold reagent's link from LibItemDB into `itemLink`, the spelling
--- every other reagent table in the addon uses. Read both, so a healed link
--- reaches the hover and the [Bank] dialog (Peer Review, thread 13bd501f).
 local function ReagentLink(r)
     return r.link or r.itemLink
 end
@@ -831,13 +648,7 @@ function CraftingTab:BuildReagentList(host)
         columns = {
             { key = "_icon", width = 14, iconSize = 12, iconTexCoord = true, sortable = false,
               icon = function(e) return e.r.texture or 134400 end },
-            -- The required count is a "<n>x " prefix on the name ("12x Greater
-            -- Eternal Essence"): as a third number in the count column it read
-            -- as an inventory figure.
             { key = "name", header = L["CraftReagents"], headerTip = L["CraftReagentsDesc"], sortable = false,
-              -- Through ResolveReagentName, the one reagent-name chain: a
-              -- reagent the API handed over without a name (a cold item) gets
-              -- LibItemDB's, not "?".
               format = function(_, e)
                   local name = addon:ResolveReagentName(e.r)
                   return Color("ffa0a0a0", e.need .. "x ") .. (name ~= "" and name or "?")
@@ -887,25 +698,17 @@ function CraftingTab:BuildReagentList(host)
             addon.ItemLink.EndHover(GameTooltip)
             GameTooltip:Hide()
         end,
-        -- Shift-click a reagent: its link into chat (or the dressing room, per
-        -- the player's bindings), same as the Browser tab's reagent rows.
         onRowClick = function(e, _, _, button)
             if button == "LeftButton" then addon.ItemLink.Click(ReagentLink(e.r)) end
         end,
     })
 end
 
--- The controls column's width at the library's size scale. The Enchant button
--- is LibAceGUIWidgets' and its width and offsets follow that scale (MINOR 48,
--- thread 48ef6be4), so a fixed column let it run over the reagent list above
--- a scale of about 1.06.
 local function controlsWidth()
     local W = addon.W
     return (W and W.ScaledSize) and W:ScaledSize(DCTRL_W) or DCTRL_W
 end
 
--- Where the reagent list and the cost line end: left of the controls column.
--- Re-run on a scale change, which also re-places the Enchant button.
 function CraftingTab:ApplyControlsWidth()
     local w, panel = controlsWidth(), self._detailPanel
     if not panel then return end
@@ -965,8 +768,6 @@ function CraftingTab:BuildDetailPanel(parent)
     end)
     self._dpNameBtn = nameBtn
 
-    -- Sits on the same row / font size as the "Reagents" header, right-aligned
-    -- so the trailing "s" lines up with the last digit of the have/need column.
     local miss = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     miss:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -(DCTRL_W + 16), -26)
     miss:SetJustifyH("RIGHT")
@@ -974,38 +775,21 @@ function CraftingTab:BuildDetailPanel(parent)
     self._dpMiss = miss
     headerTip(miss, true, nil, L["CraftMissingMaterials"], L["CraftMissingMaterialsDesc"])
 
-    -- Crafting cost — sits on the recipe-name row, right-aligned directly above
-    -- the Missing Materials column label. Filled by RefreshDetail from
-    -- addon.Price (vendor price for a vendor-sold reagent, else ItemDB's
-    -- price ladder in the order the user set in /itemdb).
     local cost = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     cost:SetJustifyH("RIGHT")
     self._dpCost = cost
     headerTip(cost, true, 110, L["CraftCostLabel"], L["CraftCostDesc"])
 
-    -- The reagents: a library RowList whose header bar carries the "Reagents"
-    -- and "Cost" headings (each with its tooltip), sized to its rows
-    -- (fitContent) so the panel can size itself to the taller column. Its host
-    -- is a child of this panel, which lives for the session.
     local host = CreateFrame("Frame", nil, panel)
     host:SetHeight(1)
     self._dpReagHost = host
     self:ApplyControlsWidth()
-    -- The Enchant button is the library's, and grows with its size scale; the
-    -- reagent list and cost line make room for it (ApplyControlsWidth). The
-    -- listener takes the tab as its owner, not a closure: the library's
-    -- listener table is weak-keyed (same as BrowserTab).
     local W = addon.W
     if W and W.OnScaleChanged and not self._ctrlScaleHooked then
         self._ctrlScaleHooked = true
         W:OnScaleChanged(self, function(_, _, owner) owner:ApplyControlsWidth() end)
     end
     self._dpReagList = addon.GUI.ScrollSpeed(self:BuildReagentList(host))
-    -- "Missing Materials" sits IN the list's header bar, right-aligned and
-    -- vertically centred on it, over the [Bank] / [AH] / count columns that
-    -- have no heading of their own (in game 2026-10-01: it floated above the
-    -- bar and ran past its right end). 20 = the list's scrollbar lane (16)
-    -- plus a 4 px inset, so the label ends where the bar's coloured strip does.
     self._dpMiss:ClearAllPoints()
     self._dpMiss:SetPoint("RIGHT", host, "TOPRIGHT", -20,
         -((self._dpReagList.headerHeight or 20) / 2))
@@ -1024,27 +808,8 @@ function CraftingTab:BuildDetailPanel(parent)
         if CraftingTab._dpSel and req:IsShown() then CraftingTab:RefreshRequirements() end
     end)
 
-    -- Controls (right). The stepper row sits at the TOP (no dead space above),
-    -- then Craft, then Queue — all the same width (CW) so the column reads as a
-    -- tidy full stack. The qty box stretches to fill the stepper row between the
-    -- − and + buttons so the row looks full.
     local CR, CW = 12, DCTRL_W - 12
 
-    -- Two Craft buttons share one slot. Trade skills use a plain panel button
-    -- (below, after Craft Max). Enchanting (the Vanilla/TBC Craft window) uses a
-    -- SECURE action button carrying a "/cast <recipe>" macro, set per selection
-    -- in RefreshDetail; it shows only for an enchant with a name to cast. The
-    -- secure route rests on DoCraft being protected, which is not verified -- see
-    -- the note in CraftingEngine:Craft.
-    --
-    -- The secure button is LibAceGUIWidgets' overlay button (MINOR 48, inbox
-    -- 48ef6be4): the library keeps it OFF the pooled window (a secure child
-    -- would protect the whole window -- ADDON_ACTION_BLOCKED closing it in
-    -- combat, 2026-09-26), draws it in the strata above the panel so the
-    -- Toplevel window's Raise cannot cover it (Discord 2026-10-30, dim and dead
-    -- on every enchant), follows the panel, hides it for combat, and lets go when
-    -- the window is released. TOGPM's own copy of all that broke three times and
-    -- is gone. Panel-relative placement: CR in from the right, _dpCraftY down.
     self._dpCraftRight, self._dpCraftY, self._dpCraftW = CR, -34, CW
     self._dpCraft = nil
     self:EnsureCraftButton()
@@ -1063,9 +828,6 @@ function CraftingTab:BuildDetailPanel(parent)
     rawTip(queueBtn, function() return L["CraftQueueButton"] end, function() return L["CraftQueueDesc"] end)
     self._dpQueue = queueBtn
 
-    -- Craft Max: queue the most this recipe can make right now AND start crafting
-    -- it in one click (Skillet's "Create All"). Sits between Craft and Queue. Lets
-    -- you fan across several recipes — Craft Max each — to stack them up fast.
     local craftMaxBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     craftMaxBtn:SetSize(CW, 24)
     craftMaxBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -CR, -62)
@@ -1083,15 +845,6 @@ function CraftingTab:BuildDetailPanel(parent)
     rawTip(craftMaxBtn, function() return L["CraftMaxButton"] end, function() return L["CraftMaxButtonDesc"] end)
     self._dpCraftMax = craftMaxBtn
 
-    -- Craft, for trade skills: a plain button in the panel, like Craft Max.
-    -- Craft Max reaches DoTradeSkill from a plain OnClick (CraftQueue:CraftNext ->
-    -- Engine:Craft), so a click is all it needs. The secure button stays for
-    -- Enchanting alone (the secure /cast route; whether DoCraft is protected is
-    -- not verified). On 2026-10-18 the secure button showed greyed and took no
-    -- clicks for a trade skill while reporting itself enabled and topmost; the
-    -- cause was not found, and trade skills no longer depend on it. An enchant
-    -- with no name to cast also uses this button: Engine:Craft then opens
-    -- Blizzard's Craft window and says to click Create there.
     local craftPlain = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     craftPlain:SetSize(CW, 24)
     craftPlain:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -CR, -34)
@@ -1105,10 +858,6 @@ function CraftingTab:BuildDetailPanel(parent)
     rawTip(craftPlain, function() return L["CraftButton"] end, function() return L["CraftButtonDesc"] end)
     self._dpCraftPlain = craftPlain
 
-    -- Stepper row, aligned to the Craft button's edges (full width): − [qty] + MAX.
-    -- The library's stepper has no upper bound here: Queue deliberately takes
-    -- more than the materials on hand make. So its own MAX (which caps at `max`)
-    -- is not used; ours sets the quantity to what can be made now.
     local maxBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     maxBtn:SetSize(46, 22)
     maxBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -CR, -6)
@@ -1120,10 +869,6 @@ function CraftingTab:BuildDetailPanel(parent)
     rawTip(maxBtn, function() return L["CraftMax"] end, function() return L["CraftMaxDesc"] end)
     self._dpMax = maxBtn
 
-    -- Anchored to the panel, not the Craft button: the button is placed from
-    -- outside the window and does not move while the window is dragged in combat.
-    -- Box width: the column less MAX (46 + 4) and the stepper's two 22 px
-    -- buttons with their gaps (54).
     local stepper = addon.W:CreateStepper(panel, {
         min = 1, value = self._qty or 1, width = CW - 46 - 4 - 54,
         tipTitle = L["CraftQuantity"],
@@ -1133,26 +878,16 @@ function CraftingTab:BuildDetailPanel(parent)
     self._dpStepper = stepper
 end
 
--- Whether the library can draw the secure Enchant button. Without it (a
--- LibAceGUIWidgets older than MINOR 48) enchants use the plain button, which
--- opens Blizzard's Craft window (CraftingEngine:Craft).
 function CraftingTab:HasSecureCraft()
     return addon.W and addon.W.CreateSecureOverlayButton and true or false
 end
 
--- The library's isWanted: only on TOGPM's Crafting tab with a castable enchant
--- selected. The library itself checks the panel is visible.
 local function craftButtonWanted()
     local mw = addon.MainWindow
     return CraftingTab._dpSel ~= nil and CraftingTab._craftIsSecure == true
         and mw ~= nil and mw.frame ~= nil and mw.activeTab == "crafting"
 end
 
--- The secure Enchant button over the detail panel. The library's factory
--- returns nil in combat and builds it on leaving combat, calling onCreate;
--- every use checks for it. It only ever casts its /cast macro: trade skills
--- craft from the plain button, so it has no PreClick. The name is the
--- library's key, so a panel rebuilt for a new window gets the same button.
 function CraftingTab:EnsureCraftButton()
     if self._dpCraft then return self._dpCraft end
     if not (self._detailPanel and self:HasSecureCraft()) then return nil end
@@ -1168,9 +903,6 @@ function CraftingTab:EnsureCraftButton()
         x        = -(self._dpCraftRight or 12),
         y        = self._dpCraftY or -34,
         isWanted = craftButtonWanted,
-        -- Built after combat for the panel of the moment it was asked for; the
-        -- panel may have been rebuilt since, so ask again by name, which hands
-        -- back this button attached to the current panel.
         onCreate = function()
             CraftingTab._dpCraftPending = nil
             CraftingTab._dpCraft = nil
@@ -1185,13 +917,6 @@ function CraftingTab:EnsureCraftButton()
 end
 
 function CraftingTab:AdoptCraftButton(craftBtn)
-    -- The secure handler acts on the down OR the up, by the ActionButtonUseKeyDown
-    -- CVar (ElvUI / Bartender4 and Blizzard's "use key down" option set it), so
-    -- both are registered and exactly one casts. Registered for "LeftButtonUp"
-    -- only, the button was dead for every player with that CVar on ("Enchanting is
-    -- the only profession that doesn't work"); TSM's SecureMacroActionButton
-    -- branches on the same CVar. Left button only: the factory's AnyUp/AnyDown
-    -- would also cast on a right-click. Its visibility is the library's.
     craftBtn:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
     self._dpCraft = craftBtn
     return craftBtn
@@ -1227,8 +952,6 @@ function CraftingTab:RefreshDetail()
     end
     self._dpSel = sel
 
-    -- The secure Craft button is NOT in this list: showing or hiding it is
-    -- protected in combat, so SyncCraftButton owns its visibility.
     local widgets = { self._dpIcon, self._dpNameBtn, self._dpReagHost,
                       self._dpStepper, self._dpMax,
                       self._dpQueue, self._dpCraftMax, self._dpCraftPlain }
@@ -1238,13 +961,9 @@ function CraftingTab:RefreshDetail()
         self._dpReq:Hide()
         if self._dpCost then self._dpCost:Hide() end
         for _, w in ipairs(widgets) do w:Hide() end
-        -- The regen handler returns through here when the selection is gone, and
-        -- skips its own sync, so the queue's Craft Next / Craft All are set here
-        -- too (Peer Review, thread 578fcb89; pinned by the draw spec from thread
-        -- 0b7ff9c0).
         self:SyncPlainCraftEnabled(InCombatLockdown and InCombatLockdown())
         self:SyncCraftButton()
-        self._detailH = 56          -- compact: just the hint
+        self._detailH = 56
         self:ApplyDetailHeight()
         return
     end
@@ -1253,28 +972,18 @@ function CraftingTab:RefreshDetail()
 
     self._dpIcon:SetTexture(sel.icon or 134400)
     self._dpNameBtn._fs:SetText(Color(sel.color or (addon.BrandColor or "ffFF8000"), sel.name))
-    -- SetValue rewrites the box even while the player is typing in it, and this
-    -- runs on every bag update; only a changed quantity (a new selection, MAX)
-    -- is set, and otherwise the non-forcing Refresh leaves a half-typed number.
     if self._dpStepper:GetValue() ~= (self._qty or 1) then
         self._dpStepper:SetValue(self._qty or 1)
     else
         self._dpStepper:Refresh()
     end
     local canCraft = (sel.num or 0) > 0
-    -- The secure button's Enable/Disable is protected in combat -- guard it. It
-    -- does not exist yet when the panel was first built in combat.
     local craft = self:EnsureCraftButton()
     if craft and not (InCombatLockdown and InCombatLockdown()) then
         craft:SetEnabled(canCraft)
     end
     self:SyncPlainCraftEnabled(InCombatLockdown and InCombatLockdown())
 
-    -- Enchanting (Craft window) casts through the secure button's /cast macro;
-    -- the recipe name IS the spell name, so an enchant with no name cannot use
-    -- it and falls back to the plain button (Engine:Craft then opens Blizzard's
-    -- Craft window). Whether DoCraft is protected is not verified (see
-    -- CraftingEngine:Craft). SetAttribute is forbidden in combat, so guard it.
     self._craftIsSecure = (Engine._isCraftWindow and sel.name and sel.name ~= ""
         and self:HasSecureCraft()) and true or false
     if craft and self._craftIsSecure and not (InCombatLockdown and InCombatLockdown()) then
@@ -1282,13 +991,7 @@ function CraftingTab:RefreshDetail()
         craft:SetAttribute("macrotext", "/cast " .. sel.name)
     end
 
-    -- Enchanting is applied one item at a time, so present a single "Enchant"
-    -- button at the top of the controls column: hide the quantity stepper, Craft
-    -- Max and Queue. Trade skills keep "Craft" plus the full stepper / Craft Max /
-    -- Queue stack at their normal positions.
     local isEnchant = Engine._isCraftWindow and true or false
-    -- Where the Craft button sits in the panel. SyncCraftButton places the secure
-    -- one there, out of combat only; the plain one is the panel's child.
     self._dpCraftY = isEnchant and -6 or -34
     local plain = self._dpCraftPlain
     plain:ClearAllPoints()
@@ -1304,20 +1007,12 @@ function CraftingTab:RefreshDetail()
     local reagents = Engine:GetReagents(self._selIndex)
     local missing, rows = false, {}
     for _, r in ipairs(reagents) do
-        -- The count column is your inventory, bags / bank: bags is live
-        -- (GetItemCount), bank is the snapshot from your last bank visit
-        -- (ReagentWatch persists it on BANKFRAME_CLOSED). "Enough" (and the
-        -- Missing-Materials flag) counts both, so a reagent stashed in the bank
-        -- doesn't read as missing.
         local need = r.need or 0
         local bags = (r.itemId and addon.Item.GetCount(r.itemId)) or r.have or 0
         local bankq = (r.itemId and addon.ReagentWatch and addon.ReagentWatch:GetBankCount(r.itemId)) or 0
         local enough = (bags + bankq) >= need
         if not enough then missing = true end
 
-        -- Per-reagent line cost: unit price × needed. "—" when unpriced.
-        -- GetReagentCost, not Get: a vendor-sold reagent is costed at the
-        -- vendor price, so this line agrees with the total below it.
         local costText = ""
         if addon.Price and r.itemId then
             local p, src = addon.Price.GetReagentCost(r.itemId)
@@ -1333,9 +1028,6 @@ function CraftingTab:RefreshDetail()
     self._dpReagList:SetData(rows)
     if missing then self._dpMiss:Show() else self._dpMiss:Hide() end
 
-    -- Crafting cost (per single craft, matching the reagent have/need rows).
-    -- "*" = one or more reagents unpriced (total is a lower bound); "~" = a
-    -- contributing price is stale. "—" when nothing could be priced.
     if self._dpCost then
         local Pr = addon.Price
         if Pr then
@@ -1352,14 +1044,6 @@ function CraftingTab:RefreshDetail()
                 segs[#segs + 1] = label .. money
             end
 
-            -- AH sale price of the CRAFTED item + profit/loss vs the crafting
-            -- cost. `GetSaleLive` is the auction ladder only -- every enabled
-            -- ItemDB source, never a vendor price, because a vendor price isn't
-            -- a sale price. (Until v1.1.0 this read `Pr.Get` and then accepted
-            -- only Auctionator's or the own scan's id, so an Auctioneer or TSM
-            -- price never showed here.) Profit only when the craft cost is fully
-            -- known: sell − cost, green = you'd make coin, red = you'd lose it.
-            -- (Assumes one craft yields one item and ignores the AH cut.)
             local craftedId = sel.link and tonumber(sel.link:match("item:(%d+)"))
             local ah, ahSrc
             if craftedId and Pr.GetSaleLive then
@@ -1384,20 +1068,12 @@ function CraftingTab:RefreshDetail()
         end
     end
 
-    -- Auto-size the panel to its taller column (reagents vs controls) so there's
-    -- no dead space below — the recipe list above grows into the freed room.
-    -- The list sized its host to its header plus its rows (fitContent).
     local reagentsBottom = DREAG_TOP + (self._dpReagHost:GetHeight() or 0) + self:RefreshRequirements()
-    -- Enchanting shows only the single Enchant button (top of the column), so its
-    -- controls block is short; trade skills use the full stepper/Craft/Max/Queue.
     local ctrlBottom = isEnchant and 30 or DCTRL_BOT
     self._detailH = math.max(math.max(reagentsBottom, ctrlBottom) + 10, 96)
     self:ApplyDetailHeight()
 end
 
--- ===========================================================================
--- Queue panel (right column)
--- ===========================================================================
 function CraftingTab:BuildQueuePanel(parent)
     local panel = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     if panel.SetBackdrop then
@@ -1416,10 +1092,6 @@ function CraftingTab:BuildQueuePanel(parent)
     self._queueTitle = title
     headerTip(title, false, 120, L["CraftQueueHeaderTitle"], L["CraftQueueHeaderDesc"])
 
-    -- Craft Next | Clear All side by side, each taking half the width.
-    -- Three buttons on one row at the same total width as before: Craft Next |
-    -- Craft All | Clear All. Craft Next and Clear All take a fixed third at each
-    -- end; Craft All fills the middle between them.
     local QBW = math.floor((QUEUE_W - 2 * Q_PAD - 2 * 4) / 3)
 
     local craftNext = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -1436,7 +1108,6 @@ function CraftingTab:BuildQueuePanel(parent)
     clearAll:SetScript("OnClick", function() if addon.CraftQueue then addon.CraftQueue:Clear() end end)
     self._clearAllBtn = clearAll
 
-    -- Craft All: work down the whole queue, crafting each eligible recipe in turn.
     local craftAll = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     craftAll:SetHeight(24)
     craftAll:SetPoint("BOTTOMLEFT",  craftNext, "BOTTOMRIGHT", 4, 0)
@@ -1445,10 +1116,6 @@ function CraftingTab:BuildQueuePanel(parent)
     craftAll:SetScript("OnClick", function() if addon.CraftQueue then addon.CraftQueue:CraftAll() end end)
     self._craftAllBtn = craftAll
 
-    -- The rows: a reorderable LibAceGUIWidgets RowList between the title and the
-    -- footer buttons. Dragging a row lifts it and draws the insert line; the drop
-    -- is handed to CraftQueue:Move, whose (from, to) is the list's own contract
-    -- ("the index it should have after the move"), and _Changed redraws it.
     local listHost = CreateFrame("Frame", nil, panel)
     listHost:SetPoint("TOPLEFT", panel, "TOPLEFT", Q_PAD, -Q_TITLE_H)
     listHost:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -Q_PAD, Q_FOOTER_H)
@@ -1469,8 +1136,6 @@ function CraftingTab:BuildQueuePanel(parent)
               format = function(v) return Color("ffe6e6e6", "x" .. tostring(v or 0)) end },
             { key = "remove", width = 16, button = true, sortable = false,
               text = function() return "|cffff5555x|r" end,
-              -- Left-click only, as the old [x] button was: a stray right-click
-              -- must not delete a queue entry.
               onClick = function(_, idx, _, mouseButton)
                   if mouseButton ~= "LeftButton" then return end
                   if addon.CraftQueue then addon.CraftQueue:Remove(idx) end
@@ -1504,9 +1169,6 @@ function CraftingTab:RefreshQueue()
     local Engine = addon.CraftingEngine
     local info   = Engine and Engine:GetOpenInfo()
 
-    -- One display row per queue entry, in queue order (the list is unsorted, so
-    -- its index IS the queue index Move and Remove take). Built fresh: the queue
-    -- entries are saved variables and get no display fields written onto them.
     local rows = {}
     for i, e in ipairs(q) do
         local name, icon = self:QueueEntryDisplay(e)
@@ -1522,28 +1184,12 @@ function CraftingTab:RefreshQueue()
     self:SyncPlainCraftEnabled(InCombatLockdown and InCombatLockdown())
 end
 
--- ===========================================================================
--- Cleanup + refresh hooks
--- ===========================================================================
--- Tell the library's Enchant button what changed: its place in the panel
--- (enchants sit higher than trade skills) and whether it is wanted (selection,
--- tab). Placement, strata, following the panel and combat are the library's
--- (W:CreateSecureOverlayButton); in combat this is recorded and the library
--- re-syncs on leaving combat.
 function CraftingTab:SyncCraftButton()
     local btn = self._dpCraft
     if not btn then return end
     btn:SetOverlayPoint("TOPRIGHT", -(self._dpCraftRight or 12), self._dpCraftY or -34)
 end
 
--- Every plain button that crafts -- Craft, Craft Max, and the queue's Craft
--- Next and Craft All -- follows the same rule as the secure holder, which a
--- state driver hides for all of combat: no crafting from TOGPM in combat. They
--- are disabled rather than hidden, so the layout keeps its shape. Whether the
--- client refuses DoTradeSkill in combat is not verified; this keeps every route
--- consistent either way (Peer Review N3 and NEW-1, thread 98ed0622).
--- `inCombat` is passed in: PLAYER_REGEN_DISABLED is the moment combat starts,
--- and InCombatLockdown is not relied on to agree inside that event.
 function CraftingTab:SyncPlainCraftEnabled(inCombat)
     local sel = self._dpSel
     local on = sel ~= nil and (sel.num or 0) > 0 and not inCombat
@@ -1553,8 +1199,6 @@ function CraftingTab:SyncPlainCraftEnabled(inCombat)
     if self._craftNextBtn then self._craftNextBtn:SetEnabled(queueOn) end
     if self._craftAllBtn then
         self._craftAllBtn:SetEnabled(queueOn)
-        -- Between batches of a Craft All run the button carries the run on, and
-        -- says so: the game needs a click per recipe (CraftQueue:CraftAll).
         local CQ = addon.CraftQueue
         if CQ and CQ:IsCraftAllWaiting() then
             self._craftAllBtn:SetText(L["CraftCraftAllContinue"]:format(CQ:Count()))
@@ -1564,11 +1208,6 @@ function CraftingTab:SyncPlainCraftEnabled(inCombat)
     end
 end
 
--- Leaving combat re-runs RefreshDetail when a recipe is selected: in combat it
--- skipped the secure button's SetEnabled and SetAttribute but still moved the
--- selection, so without this the Enchant button would come back casting the
--- enchant picked before the fight (Peer Review NEW-2, thread 98ed0622).
--- The button's own placement is re-synced by the library on the same event.
 local regenFrame = CreateFrame("Frame")
 regenFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 regenFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -1603,12 +1242,6 @@ function CraftingTab:OnSessionChanged()
     end
 end
 
--- Refresh cost-to-craft and the per-reagent [AH] buttons when ItemDB's scan
--- lands or the AH opens or closes (results are wiped on close), so prices
--- populate live with no need to re-select the recipe. One path for all three:
--- a second AH_SCAN_COMPLETE handler here used to redraw the detail twice.
--- No WINDOW_RESIZED handler: the dock re-lays itself from its own size, and
--- each RowList re-sizes its pool from its parent's.
 addon.GUI.SetAHRefresh("crafting", function()
     CraftingTab:OnLiveRefresh()
 end)

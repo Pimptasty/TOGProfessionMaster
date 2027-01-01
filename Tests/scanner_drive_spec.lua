@@ -1,17 +1,3 @@
--- Scanner.lua driven through a real trade-skill session.
---
--- The scan is where the addon's data comes from: it walks the open profession
--- window and writes recipes, crafters, skills and cooldowns into the guild DB.
--- Existing specs cover its merge and normalise halves with hand-built input;
--- these drive the READ half against a live session, which is the part that only
--- ever ran in game.
---
--- Two things make it worth doing rather than trusting the merge specs: the walk
--- has to skip HEADER rows (a real Classic-scan bug class — headers have no
--- reagents and no link, so code that forgets them walks off the end), and the
--- scan is the only writer of the data every other spec hand-builds. If it
--- writes a different shape than those specs assume, nothing else would notice.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -53,8 +39,6 @@ describe("scanning an open profession", function()
 	end)
 
 	it("does not record the header row as a recipe", function()
-		-- "Alchemy" is a category header, not something you can craft. Recording
-		-- it puts an uncraftable row in every guildmate's browser.
 		S:ScanTradeSkillInto(ME)
 		for _, rd in pairs(gdb.recipes[ALCHEMY] or {}) do
 			assert.is_not.equal("Alchemy", rd.name)
@@ -78,7 +62,6 @@ describe("scanning an open profession", function()
 	end)
 
 	it("scans twice without duplicating anything", function()
-		-- Every profession open re-scans, so this runs constantly.
 		S:ScanTradeSkillInto(ME)
 		local function count()
 			local n = 0
@@ -101,18 +84,10 @@ describe("scanning an open profession", function()
 		assert.has_no.errors(function() S:ScanTradeSkillInto(ME) end)
 	end)
 
-	-- Deliberately NOT tested: a nil charKey. Both callers guard it — the linked
-	-- path checks the name normalises and is a guildmate, the local path uses
-	-- GetCharacterKey(), which cannot be nil once the player is in the world —
-	-- so a spec demanding a nil guard would be inventing a requirement the code
-	-- does not have. It raises today, and raising beats silently writing the
-	-- scan into gdb.skills[nil].
 end)
 
 describe("the craft window (Enchanting on Vanilla/TBC)", function()
 	it("scans the separate Craft API into the same tables", function()
-		-- Enchanting uses GetCraftInfo rather than GetTradeSkillInfo, and it is
-		-- the path that has broken on its own before.
 		env.tradeSkillSession("Enchanting", RECIPES)
 		assert.has_no.errors(function() S:ScanCraftSkillInto(ME) end)
 	end)
@@ -226,8 +201,6 @@ end)
 
 describe("gathering professions", function()
 	it("records a gathering skill that has no craft window", function()
-		-- Herbalism has no recipes, so the skill line is the only signal it
-		-- exists at all.
 		env.tradeSkillSession("Alchemy", RECIPES, {
 			knows = {
 				{ name = "Alchemy",    rank = 300, max = 300 },

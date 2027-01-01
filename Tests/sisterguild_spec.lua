@@ -1,20 +1,3 @@
--- The allied ("sister") guild list and rosters are LibGuildRoster's (MINOR 18),
--- and TOGPM reads them.
---
--- Until v1.0.10 TOGPM kept its own list in TOGPM_Settings, gossiped it on its
--- own prefix, pulled rosters over a DeltaSync host, persisted them in
--- TOGPM_GuildDB and relayed them on a second prefix -- and TOGTools and
--- TOGBankClassic would each have needed the same. The user's direction,
--- 2026-09-13: one copy, in the library, every addon reads it. So what is
--- asserted here is (a) that TOGPM's readers answer from the library's store and
--- nothing else, (b) that the one-shot import of an older build's list and
--- rosters lands in that store and deletes the copies, and (c) that the library's
--- callbacks reach the guild-scoped views. The library's own suite proves the
--- gossip, the pull and the relay; none of that is re-proved here.
---
--- Every case drives the REAL LibGuildRoster-1.0 from the sibling install --
--- a stub would let these assert whatever the stub was written to say.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -40,8 +23,6 @@ local function officer(can)
 	env.guild.model.canViewOfficerNote = can
 end
 
--- The library's SavedVariables record for the home guild, read raw so the
--- assertion is about WHERE the data went and not about an accessor.
 local function libRecord()
 	return _G.LibGuildRosterDB and _G.LibGuildRosterDB.guilds and _G.LibGuildRosterDB.guilds[HOME]
 end
@@ -55,7 +36,6 @@ describe("allied-guild list", function()
 	it("an officer's edit lands in LibGuildRoster's store, not in TOGPM's settings", function()
 		officer(true)
 		assert.is_true((ns:SetSisterGuilds("  Beta  \nAlpha\n\nalpha\nGamma  ")))
-		-- Sorted: the library hands every consumer the same order.
 		assert.same({ "Alpha", "Beta", "Gamma" }, ns:GetSisterGuilds())
 		assert.same({ "Beta", "Alpha", "Gamma" }, libRecord().sisterGuilds)
 		assert.is_nil(ns.lib.db.profile.sisterGuilds)
@@ -102,8 +82,6 @@ describe("allied-guild list", function()
 	end)
 
 	it("matches a key case-insensitively, as the library does", function()
-		-- The list is typed by an officer; a key over the wire is spelled the
-		-- way the provider's client spells its own guild.
 		officer(true)
 		ns:SetSisterGuilds("Sisterguild")
 		assert.is_true(ns:IsSisterGuildKey("Horde-SISTERGUILD"))
@@ -116,9 +94,6 @@ describe("allied-guild list", function()
 	end)
 
 	it("answers 'nothing configured' under a library without the store", function()
-		-- The pre-MINOR-18 shape: a roster library with no sister-guild API.
-		-- Cross-guild is simply off; nothing half-works from a list only TOGPM
-		-- could see.
 		ns.Scanner.GuildRoster = { IsOfficer = function() return true end }
 		local said
 		ns.Print = function(_, msg) said = msg end
@@ -140,8 +115,6 @@ describe("allied-guild list", function()
 	end)
 
 	it("TOGPM no longer carries a gossip, a relay or a prefix of its own", function()
-		-- Code with no production entry point, pinned absent: the v0.10.1 -
-		-- v1.0.10 feeders. Their return would mean two writers into one store.
 		assert.is_nil(ns.SisterCfgPrefix)
 		assert.is_nil(ns.SisterRosterPrefix)
 		assert.is_nil(ns.BroadcastSisterConfig)
@@ -169,9 +142,6 @@ describe("MigrateSisterGuildsToLibrary", function()
 	end)
 
 	it("keeps a NEWER list the library already holds, and still deletes the copy", function()
-		-- The library's last-writer rule, applied to the import: an officer who
-		-- edited through /guildroster before this client upgraded must not be
-		-- overwritten by this client's stale copy.
 		officer(true)
 		env.serverTime = 900
 		ns:SetSisterGuilds("New Guild")
@@ -190,12 +160,8 @@ describe("MigrateSisterGuildsToLibrary", function()
 			["Horde-Old Guild"] = { members = { { name = "Sis-Testrealm", class = "MAGE", level = 60 } }, fedAt = 400 },
 		}
 		assert.is_true(ns:MigrateSisterGuildsToLibrary())
-		-- Fed: the visibility gate can see the sister member right now.
-		-- (IsInAnyRoster answers with the roster KEY, not a boolean.)
 		assert.equal("Horde-Old Guild", lib:IsInAnyRoster("Sis-Testrealm"))
 		assert.is_truthy(lib:GetRoster("Horde-Old Guild")["Sis-Testrealm"])
-		-- Persisted in the library's SavedVariables, gone from TOGPM's. (The
-		-- library re-snapshots on every feed, so `fedAt` is its own stamp now.)
 		assert.equal("Sis-Testrealm", libRecord().sisterRosters["Horde-Old Guild"].members[1].name)
 		assert.is_nil(rawget(gdb, "sisterRosters"))
 	end)
@@ -248,8 +214,6 @@ end)
 
 describe("the library's callbacks reach the guild-scoped views", function()
 	local fired
-	-- One listener per example, removed after it: a listener left registered
-	-- appends to the NEXT example's `fired` too, doubling every event there.
 	local listener
 
 	before_each(function()
@@ -258,11 +222,6 @@ describe("the library's callbacks reach the guild-scoped views", function()
 		ns.RegisterCallback(listener, "GUILD_DATA_UPDATED", function(_e, what, scopes)
 			fired[#fired + 1] = { what = what, scopes = scopes }
 		end)
-		-- OnEnable is where TOGPM subscribes to the library; the real one, so
-		-- the subscription under test is the shipped one. In a full-suite run
-		-- minimap_spec has hooked the minimap button onto it, and LibDBIcon
-		-- refuses a second Register of the same name -- a fresh copy per run is
-		-- minimap_spec's own answer to that.
 		if env.libs.loaded["LibDBIcon-1.0"] then env.libs.fresh("LibDBIcon-1.0") end
 		ns.lib:OnEnable()
 	end)
@@ -274,8 +233,6 @@ describe("the library's callbacks reach the guild-scoped views", function()
 	it("a changed list refreshes the views", function()
 		officer(true)
 		ns:SetSisterGuilds("Sisterguild")
-		-- A list change also fires the library's tag callback (any list change
-		-- can move an automatic tag), so a "guildtags" refresh rides along.
 		local whats = {}
 		for _, f in ipairs(fired) do whats[f.what] = true end
 		assert.is_true(whats.sisterconfig)
@@ -298,9 +255,6 @@ describe("the library's callbacks reach the guild-scoped views", function()
 		fired = {}
 		lib:SetSisterRoster("Horde-Sisterguild", { { name = "Sis-Testrealm" } }, { via = "Sis-Testrealm" })
 		lib:OnSisterRosterPulled("Horde-Sisterguild")
-		-- SetSisterRoster itself fires OnMemberJoined for the new member, which
-		-- the scope handler answers with a refresh of its own; the one under
-		-- test is the roster-landed refresh, and it carries the scopes.
 		local landed
 		for _, f in ipairs(fired) do
 			if f.what == "sister:Horde-Sisterguild" then landed = f end
@@ -320,7 +274,6 @@ describe("the library's callbacks reach the guild-scoped views", function()
 end)
 
 describe("Scanner:SisterPullGate", function()
-	-- The bilateral consent proof they attach, naming OUR home guild.
 	local function pull(extra)
 		local b = { type = "sister-pull", parent = "Horde-Sisterguild", keys = { [HOME] = true } }
 		for k, v in pairs(extra or {}) do b[k] = v end
@@ -340,8 +293,6 @@ describe("Scanner:SisterPullGate", function()
 	end)
 
 	it("serves a MEMBER of a sister roster we already hold", function()
-		-- v1.1.1 passed IsInGuildScoped(name, guildKey) against the library's
-		-- (guildKey, name), so this legitimate member was refused.
 		lib:SetSisterRoster("Horde-Sisterguild", { { name = "Sis-Testrealm" } }, {})
 		local consent, identity = ns.Scanner:SisterPullGate("Sis-Testrealm", pull())
 		assert.is_true(consent)
@@ -403,11 +354,6 @@ describe("/togpm pullroster", function()
 end)
 
 describe("allied guild tags", function()
-	-- The tags are LibGuildRoster's since MINOR 35 (the user, 2026-10-17: "it
-	-- should feed that to every addon that consumes a sister guild"). These
-	-- first cases are the fixtures TOGPM's own derivation was specified with,
-	-- run against the library's, so the move could not change a tag anyone
-	-- had already seen. The library's suite owns the rest of its behaviour.
 	it("tags The Old Gods and The Other Gods by the word that tells them apart", function()
 		local t = lib.DeriveGuildTags({ "The Old Gods", "The Other Gods" })
 		assert.equal("Old", t["The Old Gods"])
@@ -508,9 +454,6 @@ describe("allied guild tags", function()
 			assert.equal("Other", ns:GetCharGuildAbbrev("Ahmbrai-Azuresong"))
 		end)
 
-		-- Collects chat lines for one example. The real Print and every
-		-- override come back in after_each, so a failed assertion cannot leave
-		-- a capture or a stored tag behind for the examples that follow.
 		local savedPrint
 		local function captureChat()
 			local printed = {}
@@ -535,7 +478,6 @@ describe("allied guild tags", function()
 			assert.equal(1, #printed)
 			assert.is_truthy(printed[1]:find("<Old>", 1, true))
 			assert.is_truthy(printed[1]:find("The Old Gods", 1, true))
-			-- Saving the box again unchanged does not repeat a clash already kept.
 			ns:SetGuildAbbrevOverrides("The Other Gods = Old")
 			assert.equal(1, #printed)
 		end)

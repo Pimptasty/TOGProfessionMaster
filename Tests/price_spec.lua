@@ -1,42 +1,13 @@
--- Prices: what this addon still DECIDES about money, over what LibItemDB KNOWS.
---
--- THE LADDER LEFT THIS ADDON on 2026-09-14 (v1.1.0): the Auctionator /
--- Auctioneer / TSM bridges, the realm+faction scan store, the merchant capture
--- and the source toggles are ItemDB's now (`Price/Sources.lua`, MINOR 25).
---
--- The "writers", "Auctionator bridge", "TSM bridge", "Auctioneer
--- bridge", "merchant capture" and "AH scan results" groups that stood here
--- until v1.1.0 tested code that was DELETED from this addon on purpose (the
--- user's directive: "we need to move those 3rd party integrations into itemDB
--- now"); every one of those cases lives in ItemDB's Tests/price_spec.lua
--- against the copy that now runs -- "the store", "Auctionator",
--- "TradeSkillMaster", "Auctioneer", "the ladder", "merchant capture". Keeping
--- them here would assert functions this addon no longer has.
---
--- What is pinned HERE is the policy that stayed:
---
---   * a vendor-sold reagent is COSTED at the vendor price, whatever the AH says;
---   * the crafting-cost sum, the BoP exclusion, the lower-bound and STALE flags;
---   * the three-return shape (copper, source, age) every tab was written to;
---   * that every read is feature-gated on the METHOD, so an older ItemDB
---     degrades to its static vendor tier and a raising one takes nothing down.
---
--- Driven against the REAL library and the REAL Price/ files (env.priceDB), not
--- a stub of GetPrice: every price this addon shows is the library's answer, so
--- a stub here could only confirm the stub author's idea of the ladder. The
--- hand-made objects below appear ONLY where the real library cannot be made to
--- do the thing under test (raise, or predate the API).
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
 
 local ns, Price, DB
 
-local ORE    = 2770   -- Copper Ore
-local BOP    = 12345  -- stands in for a soulbound reagent
-local THREAD = 2320   -- Coarse Thread, a vendor staple
-local VIAL   = 3371   -- Empty Vial
+local ORE    = 2770
+local BOP    = 12345
+local THREAD = 2320
+local VIAL   = 3371
 
 setup(function()
 	ns    = env.initDb()
@@ -46,36 +17,23 @@ end)
 before_each(function()
 	env.install()
 	_G.GetCoinTextureString = nil
-	-- Both spellings -- Price.lua reads through addon.Item.GetInfo, which
-	-- prefers C_Item exactly as the client does. See env.itemAPI.
 	env.itemAPI("GetItemInfo", function() return nil end)
-	-- The real library with its price API, over an empty store, no third-party
-	-- price addon present. Fresh per example: settings AND store.
 	DB = env.priceDB()
 end)
 
 after_each(function()
-	-- `_itemDB` is cached on the addon for the session; a fresh load per example
-	-- above means nothing leaks, but a later spec file must not inherit this
-	-- one's library either.
 	ns._itemDB = nil
 end)
 
---- The library's SHIPPED vendor prices (its static tier), loaded through its
---- own `LoadVendorPrices` so its validation runs too (rejects 0, negatives,
---- non-numerics).
 local function shippedVendorPrices(prices)
 	DB.vendorPrice = {}
 	DB:LoadVendorPrices(prices or {})
 end
 
---- A hand-made object standing in for the library, used ONLY where the real
---- one cannot be made to do the thing under test.
 local function standIn(stub)
 	ns._itemDB = stub or false
 end
 
---- Auctionator present, as ItemDB's adapter sees it (API v1, callerID first).
 local function installAuctionator(live, vendor, historical)
 	_G.Auctionator = { API = { v1 = {
 		GetAuctionPriceByItemID    = function() return live end,
@@ -84,8 +42,6 @@ local function installAuctionator(live, vendor, historical)
 	} } }
 end
 
--- Mark an item Bind-on-Pickup through the real GetItemInfo contract (bindType
--- is the 14th return).
 local function bindOnPickup(itemId)
 	env.itemAPI("GetItemInfo", function(id)
 		if id == itemId then
@@ -103,11 +59,6 @@ describe("source presentation", function()
 	end)
 
 	it("carries a label and a colour for EVERY id the library can answer with", function()
-		-- ItemDB's provenance ids plus this file's own two vendor-sell ids. A
-		-- new source in the library with no entry here would render as its raw
-		-- id in a neutral grey on every tab -- loud enough, but this says so
-		-- first. The AH sources come from the library's own registry rather
-		-- than a list typed here.
 		local sources = DB:GetPriceSources()
 		assert.is_true(#sources >= 4, "the library lists its sources")
 		for _, src in ipairs(sources) do
@@ -167,8 +118,6 @@ describe("Price.Get -- what an item is WORTH, through the library's ladder", fun
 	it("walks the library's precedence: an enabled Auctionator outranks the own scan", function()
 		installAuctionator(777)
 		DB:StoreScannedPrice(ORE, 500)
-		-- Off by default in ItemDB exactly as it was here: nobody's numbers come
-		-- from someone else's addon until they opt in.
 		assert.equal("scan", select(2, Price.Get(ORE)))
 		assert.is_true(DB:SetPriceSetting("useAuctionator", true))
 		local price, source = Price.Get(ORE)
@@ -227,9 +176,6 @@ describe("Price.GetVendorBuy -- what a vendor CHARGES", function()
 	end)
 
 	it("prefers a price this account SAW at a merchant over the shipped base price", function()
-		-- The correctness argument for the tier order, now the library's: the
-		-- shipped number is the Neutral BASE price, while the merchant capture
-		-- recorded what this character was actually charged, discount included.
 		shippedVendorPrices({ [THREAD] = 999 })
 		DB:StoreVendorPrice(THREAD, 100)
 		local price, source, age = Price.GetVendorBuy(THREAD)
@@ -256,32 +202,23 @@ describe("Price.GetVendorBuy -- what a vendor CHARGES", function()
 	end)
 
 	it("answers nothing for an item with no vendor record", function()
-		-- `nil` means "no vendor RECORD", not "no vendor sells this" -- ItemDB
-		-- retracted the stronger claim on 2026-08-07 (their
-		-- docs/DEPENDENCY_CONTRACTS.md §7). Omitting the price is right;
-		-- asserting "no vendor sells this" from it would not be.
 		shippedVendorPrices({})
 		assert.is_nil(Price.GetVendorBuy(VIAL))
 	end)
 
 	it("ignores a zero price, because the library refuses to store one", function()
-		-- Driven through the real LoadVendorPrices, which rejects 0 and
-		-- negatives outright -- the two layers agree.
 		shippedVendorPrices({ [VIAL] = 0, [4306] = -5 })
 		assert.is_nil(Price.GetVendorBuy(VIAL))
 		assert.is_nil(Price.GetVendorBuy(4306))
 	end)
 
 	it("still answers the static tier against an ItemDB that predates the price API", function()
-		-- The behaviour that shipped before the move (MINOR 21's
-		-- GetVendorBasePrice), kept so an older ItemDB is a degrade, not a hole.
 		standIn({ GetVendorBasePrice = function(_, id) return id == VIAL and 25 or nil end })
 		local price, source, age = Price.GetVendorBuy(VIAL)
 		assert.equal(25, price)
 		assert.equal("vendor-static", source)
 		assert.is_nil(age)
 		assert.is_nil(Price.GetVendorBuy(ORE))
-		-- And Price.Get lands there too, with no auction tier to try first.
 		assert.equal("vendor-static", select(2, Price.Get(VIAL)))
 	end)
 
@@ -332,16 +269,12 @@ describe("sale prices", function()
 	end)
 
 	it("GetSaleLive never falls back to a vendor price", function()
-		-- The Profit Planner is asking what the AH would pay; a vendor buy price
-		-- is the wrong side of the counter.
 		shippedVendorPrices({ [THREAD] = 999 })
 		DB:StoreVendorPrice(THREAD, 100)
 		assert.is_nil(Price.GetSaleLive(THREAD))
 	end)
 
 	it("GetSaleHistorical is answered only by a source carrying a history", function()
-		-- The own scan has a minimum buyout and nothing else, so it cannot
-		-- answer; Auctionator's historical figure can, once that source is on.
 		DB:StoreScannedPrice(ORE, 400)
 		assert.is_nil(Price.GetSaleHistorical(ORE))
 		installAuctionator(nil, nil, 321)
@@ -393,8 +326,6 @@ describe("craft cost", function()
 	end)
 
 	it("leaves a soulbound reagent out of the completeness count", function()
-		-- A BoP reagent has no market or vendor price by definition; counting it
-		-- would permanently mark every recipe using one as under-priced.
 		bindOnPickup(BOP)
 		DB:StoreVendorPrice(THREAD, 10)
 		local total, priced, count = Price.CraftCostForReagents({
@@ -407,8 +338,6 @@ describe("craft cost", function()
 	end)
 
 	it("still adds a soulbound reagent's price when one exists", function()
-		-- Excluded from the COUNT, not from the SUM: a BoP reagent someone did
-		-- price (a scanned one, say) still costs what it costs.
 		bindOnPickup(BOP)
 		DB:StoreScannedPrice(BOP, 30)
 		local total, priced, count = Price.CraftCostForReagents({ { itemId = BOP, need = 2 } })
@@ -440,8 +369,6 @@ describe("craft cost", function()
 	end)
 
 	it("prices a recipe straight from LibProfessionDB", function()
-		-- Real library, real shipped Vanilla Alchemy data. Minor Healing Potion
-		-- (spell 2330) takes one Peacebloom (2447) and one Empty Vial (3371).
 		local lib = assert(env.professionDB(), "sibling ProfessionDB install required")
 		local reagents = lib:GetReagents(171, 2330)
 		assert.is_true(reagents ~= nil)
@@ -494,12 +421,6 @@ describe("craft cost", function()
 	end)
 end)
 
--- Discord 2026-08-23: "togpm uses the auction house price for easy to obtain
--- vendor items like vials". Price.Get prefers the AH because it answers "what
--- is this worth"; a reagent's COST is what you pay to get one, and nobody pays
--- the AH for a vial a vendor stocks. The operator's directive: a vendor-sold
--- reagent is costed at the vendor price even when someone has listed it. This
--- is the policy the library deliberately does not carry, so it stays here.
 describe("a vendor-sold reagent's cost", function()
 	it("REPRODUCES the report through Price.Get: a listing outranks the vendor", function()
 		DB:StoreVendorPrice(THREAD, 10)
@@ -536,9 +457,9 @@ describe("a vendor-sold reagent's cost", function()
 	end)
 
 	it("drives the crafting total: a listed vial does not inflate the cost", function()
-		DB:StoreVendorPrice(THREAD, 10)        -- the "vial": vendor 10c, listed at 5g
+		DB:StoreVendorPrice(THREAD, 10)
 		DB:StoreScannedPrice(THREAD, 50000)
-		DB:StoreScannedPrice(ORE, 100)         -- a real AH reagent
+		DB:StoreScannedPrice(ORE, 100)
 		local total, priced, count, stale = Price.CraftCostForReagents({
 			{ itemId = THREAD, need = 1 },
 			{ itemId = ORE,    need = 2 },
@@ -559,7 +480,7 @@ describe("a vendor-sold reagent's cost", function()
 
 	it("drives Price.CraftCost the same way", function()
 		local lib = assert(env.professionDB(), "sibling ProfessionDB install required")
-		local reagents = lib:GetReagents(171, 2330)     -- Minor Healing Potion
+		local reagents = lib:GetReagents(171, 2330)
 		local vendorTotal = 0
 		for itemId, need in pairs(reagents) do
 			DB:StoreVendorPrice(itemId, 7)
@@ -570,11 +491,8 @@ describe("a vendor-sold reagent's cost", function()
 	end)
 end)
 
--- Discord 2026-10-24: after an ItemDB scan, the Missing Recipes tab showed
--- nothing for a scroll that was listed, because the [AH] button only answers
--- while the Auction House is open. GetLastScanListing reads the scan STORE.
 describe("Price.GetLastScanListing -- the last scan, after the AH closes", function()
-	local SCROLL = 6271  -- Pattern: Red Linen Robe, the reported scroll
+	local SCROLL = 6271
 
 	after_each(function() ns.AH = nil end)
 
@@ -589,8 +507,6 @@ describe("Price.GetLastScanListing -- the last scan, after the AH closes", funct
 		assert.equal(600, age)
 	end)
 
-	-- No private-store fallback: an ItemDB older than MINOR 47 has no
-	-- GetScanRecord, and its internal store is not read.
 	it("is nil on an ItemDB without GetScanRecord, even when its store has the item", function()
 		env.serverTime = 5003
 		local store = { lastScanAt = 5003, ah = { [SCROLL] = { p = 225, at = 5003, n = 1 } } }

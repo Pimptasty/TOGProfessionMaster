@@ -1,21 +1,3 @@
--- GUI/Settings.lua — the options table, and the handlers that mean something.
---
--- Most of that file is a declarative AceConfig table, and most of its get/set
--- pairs are straight passthroughs not worth a test each. Two things here ARE
--- worth it:
---
---   * That the whole table passes AceConfigRegistry's OWN validator. That is
---     the same check the game runs before drawing the panel, over 908 lines of
---     options — a missing `type`, a mistyped key or a nil name anywhere in it
---     means the Settings panel throws when a player opens it, and nothing else
---     in this suite would notice.
---
---   * The handful of handlers with real semantics: the two defaults expressed
---     as `~= false` / `== true` (get those backwards and the addon changes
---     behaviour for everyone on upgrade), the scale coercion, and guild mode,
---     whose `get` must report the LIVE library state rather than the saved one
---     so the checkbox cannot lie about what the addon is actually doing.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -23,8 +5,6 @@ local ace = require("env.ace")
 
 local ns, options, savedDb
 
---- Find an option by key anywhere in the tree; the grouping is presentation
---- and a spec should not break when a toggle moves between tabs.
 local function opt(key, node)
 	node = node or options
 	for k, v in pairs(node.args or {}) do
@@ -39,25 +19,12 @@ end
 
 setup(function()
 	ns = env.initDb()
-	-- Settings.lua looks AceConfig up silently, so without this the whole
-	-- registration is skipped and the table never exists to be tested.
 	ace.load("AceConfig-3.0", "AceConfigDialog-3.0")
-	-- SharedWidgets and MainWindow before Settings, mirroring the TOC — Settings
-	-- binds addon.UI.Brand / addon.UI.Count at file scope, and the opacity
-	-- slider reads its clamp from MainWindow.
 	env.loadModule("GUI/SharedWidgets.lua")
 	env.loadModule("GUI/MainWindow.lua")
-	-- The tracker's scale and opacity sliders read their clamps from it.
 	env.loadModule("GUI/ReagentTracker.lua")
 	env.loadModule("GUI/Settings.lua")
 
-	-- Registration is hooked onto OnInitialize, which initDb has already run —
-	-- so it has to run once more for the hook to fire. That hands the addon a
-	-- second AceDB object; the original is restored in teardown so no later
-	-- spec file inherits it.
-	-- Guarded: settingsbleed_spec.lua performs the same re-init, and
-	-- AddToBlizOptions raises on a second call with the same path. Whichever
-	-- file the runner reaches first registers; the other reads what is there.
 	local registry = LibStub("AceConfigRegistry-3.0")
 	if not registry:GetOptionsTable("TOGProfessionMaster") then
 		savedDb = ns.lib.db
@@ -113,16 +80,12 @@ end)
 
 describe("the options table", function()
 	it("passes AceConfigRegistry's own validation", function()
-		-- GetOptionsTable(...)(...) validates on the way out and errors on a
-		-- malformed entry, so reaching this line at all is the assertion. This
-		-- is what the game does before drawing the panel.
 		assert.is_truthy(options)
 		assert.equal("group", options.type)
 		assert.is_truthy(next(options.args))
 	end)
 
 	it("gives every input option both a getter and a setter", function()
-		-- A toggle with no setter renders and silently does nothing.
 		local inputs = { toggle = true, range = true, select = true, input = true }
 		local checked, missing = 0, {}
 		local function walk(node, path)
@@ -140,15 +103,12 @@ describe("the options table", function()
 		end
 		walk(options, "")
 		assert.same({}, missing)
-		-- Guard against the walk silently finding nothing and passing.
 		assert.is_true(checked > 10)
 	end)
 end)
 
 describe("defaults that change behaviour on upgrade", function()
 	it("leaves crafting hands-off ON for someone who has never touched it", function()
-		-- Expressed as `~= false`, so nil means on. Inverted, the addon would
-		-- start taking over the crafting UI of every existing user.
 		ns.lib.db.profile.craftingHandsOff = nil
 		assert.is_true(opt("craftingHandsOff").get())
 	end)
@@ -159,7 +119,6 @@ describe("defaults that change behaviour on upgrade", function()
 	end)
 
 	it("keeps the Crafting tab visible for someone who has never touched it", function()
-		-- The mirror case: `== true`, so nil means "do not hide".
 		ns.lib.db.profile.hideCraftingTab = nil
 		assert.is_false(opt("hideCraftingTab").get())
 	end)
@@ -171,8 +130,6 @@ describe("defaults that change behaviour on upgrade", function()
 end)
 
 describe("item tooltip: one toggle per line", function()
-	-- The operator, 2026-10-10: "each thing that shows up on the link be it's own
-	-- on/off setting". The vendor rows had no setting at all before this.
 	local PARTS = { "tooltipShowCrafters", "tooltipShowIds",
 	                "tooltipRecipeDifficulty", "tooltipRecipeSources", "tooltipRecipeUnlearned",
 	                "tooltipVendorBuy", "tooltipVendorSell" }
@@ -209,8 +166,6 @@ describe("item tooltip: one toggle per line", function()
 	end)
 
 	it("reads a missing key as the shipped default: crafters on, IDs off", function()
-		-- Each checkbox must agree with what the tooltip does when the key is
-		-- missing. The IDs box used `~= false` and showed ticked over a hidden line.
 		ns.lib.db.profile.tooltipShowCrafters = nil
 		ns.lib.db.profile.tooltipShowIds      = nil
 		assert.is_true(opt("tooltipShowCrafters").get())
@@ -246,7 +201,6 @@ describe("item tooltip: one toggle per line", function()
 		for key in pairs(RECIPE_PARTS) do assert.is_true(opt(key).disabled(), key) end
 		ns.lib.db.profile.tooltipRecipeDetails = "always"
 		for key in pairs(RECIPE_PARTS) do assert.is_false(opt(key).disabled(), key) end
-		-- The vendor rows are not part of the recipe block.
 		assert.is_nil(opt("tooltipVendorBuy").disabled)
 		assert.is_nil(opt("tooltipVendorSell").disabled)
 	end)
@@ -275,8 +229,6 @@ describe("the old single vendor-price key migrates to the two rows", function()
 	end)
 
 	it("migrates a profile the player switches to after login", function()
-		-- OnInitialize only migrates the profile active at login; a second
-		-- profile with the old key off must not come back with both rows on.
 		local db = ns.lib.db
 		local original = db:GetCurrentProfile()
 		db.sv.profiles = db.sv.profiles or {}
@@ -306,7 +258,6 @@ describe("window scale", function()
 	end)
 
 	it("reports 1 rather than a string a stale SavedVariables left behind", function()
-		-- The value feeds arithmetic in ApplyScale; a string would error there.
 		ns.lib.db.profile.windowScale = "1.2"
 		assert.equal(1.2, opt("windowScale").get())
 		ns.lib.db.profile.windowScale = "huge"
@@ -354,7 +305,6 @@ describe("Reagent Tracker scale and background opacity", function()
 	before_each(function()
 		RT = ns.ReagentTracker
 		applied = {}
-		-- The methods live on RT itself, so put the real ones back afterwards.
 		realScale, realOpacity = RT.ApplyScale, RT.ApplyOpacity
 		RT.ApplyScale   = function() applied[#applied + 1] = "scale" end
 		RT.ApplyOpacity = function() applied[#applied + 1] = "opacity" end
@@ -421,8 +371,6 @@ describe("guild mode", function()
 	end)
 
 	it("is hidden entirely when the loaded DeltaSync has no guild mode", function()
-		-- Feature-detected: showing a toggle that cannot do anything is worse
-		-- than not showing it.
 		ns.Scanner.DS = {}
 		assert.is_true(opt("guildMode").hidden())
 	end)
@@ -433,8 +381,6 @@ describe("guild mode", function()
 	end)
 
 	it("reports the LIVE library state, not the saved one", function()
-		-- The checkbox must match what the addon is actually doing; the saved
-		-- value can disagree if a flip was rejected before init.
 		ns.lib.db.realm.guildMode = false
 		ns.Scanner.DS = { IsGuildMode = function() return true end }
 		assert.is_true(opt("guildMode").get())
@@ -447,8 +393,6 @@ describe("guild mode", function()
 	end)
 
 	it("flips the library AND writes the realm setting", function()
-		-- Belt and braces on purpose: the write is what survives if the flip is
-		-- rejected before DeltaSync has initialised.
 		local flipped
 		ns.Scanner.DS = { SetGuildMode = function(_, v) flipped = v end }
 		opt("guildMode").set(nil, true)
@@ -463,17 +407,9 @@ describe("guild mode", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- Everything below was unreached until 2026-10-16 (Peer Review F4, thread
--- bf2313d2: Settings.lua at 72%). Each block drives a handler that does
--- something a player would notice if it broke.
--- ---------------------------------------------------------------------------
-
 local wow = env.wow
 local L   = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
 
---- Swap fields on a table for one example; `restore()` puts every one back,
---- including the ones that were nil.
 local function swap(target, fields)
 	local saved = {}
 	for k, v in pairs(fields) do saved[k] = { target[k] } ; target[k] = v end
@@ -512,8 +448,6 @@ describe("display setters with side effects", function()
 		assert.same({ "hide:TOGProfessionMaster", "show:TOGProfessionMaster" }, calls)
 	end)
 
-	-- The hint was translated in every locale and never printed until v1.7.0,
-	-- so a player who hid the button had no pointer to /upm minimap.
 	it("says how to bring the minimap button back when it is hidden, and only then", function()
 		local said, savedPrint = {}, ns.Print
 		ns.Print = function(_, msg) said[#said + 1] = msg end
@@ -709,7 +643,6 @@ describe("the purge buttons", function()
 		assert.equal(1, queued)
 	end)
 
-	--- Our character in every table the purge clears, beside someone else's.
 	local function seedBoth()
 		gdb.recipes[171] = { [2330] = { crafters = { [ME] = 1, ["Bob-Testrealm"] = 1 } } }
 		for _, t in ipairs({ "skills", "guildData", "cooldowns", "syncTimes", "specializations", "factions" }) do
@@ -804,7 +737,6 @@ describe("the Cross-Guild tab", function()
 	end)
 
 	describe("the diagnostics", function()
-		--- Run /togpm xgdiag and return everything it printed, joined.
 		local function diag()
 			local out = {}
 			local undo = swap(_G, { print = function(s) out[#out + 1] = s end })
@@ -870,10 +802,6 @@ describe("opening Settings re-lays the dialog once skins have run", function()
 	local APP = "TOGProfessionMaster"
 	local AceDialog, passes, undo
 
-	--- AceConfigDialog:Close is DEFERRED: it marks the app and releases the
-	--- window on the dialog's next OnUpdate. One frame of the harness clock
-	--- runs it; until then the window is still in OpenFrames and OpenSettings
-	--- would toggle it closed instead of opening it.
 	local function closeNow()
 		if AceDialog.OpenFrames[APP] then AceDialog:Close(APP) end
 		wow.advanceTime(0.05)
@@ -881,13 +809,7 @@ describe("opening Settings re-lays the dialog once skins have run", function()
 
 	before_each(function()
 		AceDialog = LibStub("AceConfigDialog-3.0")
-		-- Another spec file can leave the dialog open.
 		closeNow()
-		-- The two deferred passes are captured and run by hand. Only timers
-		-- scheduled from GUI/Settings.lua count: Ace3's Slider constructor
-		-- schedules its own font workaround (AceGUIWidget-Slider.lua:276) for
-		-- every slider it builds new, so a run of this file alone, with no
-		-- pooled sliders yet, saw 6 timers where a whole-suite run saw 2.
 		passes = {}
 		undo = swap(_G, { C_Timer = { After = function(delay, fn)
 			local src = debug.getinfo(2, "S").short_src or ""
@@ -907,8 +829,6 @@ describe("opening Settings re-lays the dialog once skins have run", function()
 		assert.equal(0, passes[1][1])
 		assert.equal(0.2, passes[2][1])
 		local real, laid = f.DoLayout, 0
-		-- Counted per pass, not exactly: a child's layout can lay its parent out
-		-- again, so one pass may call the window's DoLayout more than once.
 		f.DoLayout = function(...) laid = laid + 1 return real(...) end
 		passes[1][2]()
 		local first = laid
@@ -929,8 +849,6 @@ describe("opening Settings re-lays the dialog once skins have run", function()
 	end)
 end)
 
--- The sync-log window is created once and kept for the session (a file-level
--- local in Settings.lua), so every example here works on the same window.
 describe("the sync-log window", function()
 	local AceGUI = LibStub("AceGUI-3.0")
 	local win, created, entries, restoreLog

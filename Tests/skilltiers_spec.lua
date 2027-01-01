@@ -1,10 +1,3 @@
--- The skill-tier column and the learn-skill used by the tier filter and the
--- "Can learn now" gate, against ProfessionDB's UNANCHORED rule (its README):
--- a recipe's difficulty tiers are placeholders -- difficulty[1] must not be
--- shown or used as a threshold -- exactly when requiredSkill is ABSENT and
--- difficulty[1] == 1. The four combinations are all pinned here because each
--- one-field version of the rule is wrong for one of them.
-
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
 
@@ -41,9 +34,6 @@ describe("IsUnanchoredDifficulty", function()
 end)
 
 describe("FormatSkillTiers", function()
-	-- Only the ORANGE tier is unknown when unanchored; yellow / green / grey are
-	-- the build's own thresholds (operator, Forever, 2026-11-13: most recipes
-	-- showed "-" while their colours were known).
 	it("shows unanchored tiers with orange unknown and the other three as data", function()
 		assert.equal("? 25 37 50", plain(ns.FormatSkillTiers({ 1, 25, 37, 50 }, nil)))
 	end)
@@ -66,9 +56,6 @@ describe("FormatSkillTiers", function()
 	end)
 end)
 
--- WoW Forever ships trainer-taught recipes unanchored (operator, 2026-12-05:
--- Dusky Bracers "? 180 190 200"). A trainer window seen teaching the recipe
--- supplies the orange tier.
 describe("trainer skill capture", function()
 	local DUSKY, GUARDIAN, TWIN_A, TWIN_B = 9201, 3779, 90001, 90002
 	local saved = {}

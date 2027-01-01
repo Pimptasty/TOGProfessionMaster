@@ -1,20 +1,3 @@
--- Retail's per-expansion skill lines.
---
--- Retail splits each profession into one skill line per expansion (2872 Khaz
--- Algar Blacksmithing under 164), and a recipe's requiredSkill is on ITS line's
--- scale. Two things follow, and this file pins both:
---
---   1. Per-line ranks must reach other clients, or "Can learn now" and the
---      Requires colouring cannot gate an alt at all. They ride the OWNER-MINTED
---      professions:<charKey> leaf as an optional `l` per profession -- and must
---      leave every non-Retail client's payload and hash exactly as they were,
---      because a mixed guild converges only while every client mints the same
---      token for the same data, and an older TOGPM must still read the leaf.
---   2. A Retail window scan may list one line's recipes, not the whole
---      profession's (GetAllRecipeIDs is unverified on live; the fallback is the
---      open line only). The merge may only re-derive the lines it was shown, or
---      opening Khaz Algar strips every Dragon Isles recipe from the character.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -23,13 +6,11 @@ local ns, S, HM, gdb, DS
 local ME     = "Testchar-Testrealm"
 local OWNER  = "Bob-Testrealm"
 local SMITH  = 164
-local KHAZ   = 2872     -- Khaz Algar Blacksmithing
-local DRAGON = 2822     -- Dragon Isles Blacksmithing
+local KHAZ   = 2872
+local DRAGON = 2822
 local NOW    = 1000000
 local savedRetail, savedTSUI
 
--- What mint() in HashManager produces for `data`, computed independently so a
--- spec can say "this is the hash of THAT literal shape".
 local function mintOf(data)
 	if DS.MakeHashEntry then
 		local e = DS:MakeHashEntry(data, nil)
@@ -61,10 +42,6 @@ end)
 after_each(function()
 	ns.isRetail, _G.C_TradeSkillUI = savedRetail, savedTSUI
 end)
-
--- ---------------------------------------------------------------------------
--- The wire: shape, hash, old readers
--- ---------------------------------------------------------------------------
 
 describe("professions leaf -- Classic is byte-identical", function()
 	local LEGACY = { ["171"] = { r = 300, m = 300 }, ["182"] = { r = 150, m = 300 } }
@@ -98,7 +75,6 @@ describe("professions leaf -- Classic is byte-identical", function()
 	end)
 
 	it("never grows a `lines` key on a Classic record from any writer", function()
-		-- Classic window scan, then a skill-up read, then a ride-along bump.
 		S:MergeRecipesIntoGdb(gdb, ME, 171, 267, 300, { [2330] = true })
 		assert.same({ skillRank = 267, skillMax = 300 }, gdb.skills[ME][171])
 		_G.GetProfessions = nil
@@ -131,8 +107,6 @@ describe("professions leaf -- Retail per-line ranks", function()
 	end)
 
 	it("an OLDER reader decodes the new entry without error and keeps r / m", function()
-		-- The released (v1.2.0) professions: decode, verbatim: it reads only r and
-		-- m, so the extra `l` is ignored rather than tripping it.
 		local function v120decode(leafData)
 			local newset = {}
 			for profIdStr, rec in pairs(leafData) do
@@ -164,7 +138,7 @@ describe("professions leaf -- receive", function()
 		deliver({ [tostring(SMITH)] = { r = 50, m = 100, l = { [tostring(KHAZ)] = { r = 40, m = 100 } } } },
 			424242, 900)
 		assert.same({ [KHAZ] = { skillRank = 40, skillMax = 100 } }, gdb.skills[OWNER][SMITH].lines)
-		assert.equal(424242, gdb.hashes["professions:" .. OWNER].hash)   -- never recomputed
+		assert.equal(424242, gdb.hashes["professions:" .. OWNER].hash)
 		_G.C_TradeSkillUI = nil
 		assert.equal(40, ns:GetRecipeSkillRank(OWNER, SMITH, { skillLine = KHAZ }))
 	end)
@@ -179,10 +153,6 @@ describe("professions leaf -- receive", function()
 	end)
 
 	it("a snapshot without `l` (an older relay) stores no lines, so nothing is gated", function()
-		-- KNOWN COST: a relay on an older TOGPM ships the owner's token with the
-		-- data it rebuilt, which has no `l`. The receiver cannot tell, and the
-		-- alt goes ungated (nil) until the owner's next re-mint -- never gated
-		-- wrongly.
 		deliver({ [tostring(SMITH)] = { r = 50, m = 100 } }, 5, 900)
 		assert.is_nil(gdb.skills[OWNER][SMITH].lines)
 		_G.C_TradeSkillUI = nil
@@ -202,12 +172,6 @@ describe("professions leaf -- receive", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- The owner: recording lines, and not losing them
--- ---------------------------------------------------------------------------
-
--- A Retail Blacksmithing window, Khaz Algar open. `list` is what the recipe-list
--- call returns; lineOf is the client's GetTradeSkillLineForRecipe.
 local function retailWindow(list, lineOf, children)
 	_G.C_TradeSkillUI = {
 		IsDataSourceChanging  = function() return false end,
@@ -253,7 +217,7 @@ describe("RecordSkillLines -- the owner records its lines", function()
 
 	it("re-mints the professions leaf, strictly newer, when a line changes", function()
 		gdb.skills[ME] = { [SMITH] = { skillRank = 40, skillMax = 100 } }
-		gdb.lastScan[ME] = { professions = NOW }        -- same second as this scan
+		gdb.lastScan[ME] = { professions = NOW }
 		HM:InvalidateCharProfessions(DS, gdb, ME)
 		local before = gdb.hashes["professions:" .. ME].hash
 		retailWindow({ 1001 }, { [1001] = KHAZ }, {
@@ -263,7 +227,6 @@ describe("RecordSkillLines -- the owner records its lines", function()
 		local entry = gdb.hashes["professions:" .. ME]
 		assert.is_true(entry.hash ~= before)
 		assert.equal(NOW + 1, entry.updatedAt)
-		-- The minted token is the owner's hash of exactly what it now ships.
 		assert.equal((mintOf(HM:GetProfessionSnapshot(gdb, ME))), entry.hash)
 		local leaf = S:BuildLeafPayload("professions:" .. ME).leaves["professions:" .. ME]
 		assert.same({ [tostring(KHAZ)] = { r = 41, m = 100 } }, leaf.data[tostring(SMITH)].l)
@@ -280,9 +243,6 @@ describe("RecordSkillLines -- the owner records its lines", function()
 		assert.equal(500, gdb.lastScan[ME].professions)
 	end)
 
-	-- One writer for the profession-level rank on Retail: the window (open
-	-- line, 40) must not overwrite what the profession registry recorded (45),
-	-- or the two would flip the record and re-mint the leaf on every pass.
 	it("keeps the registry's profession rank; the window's rank goes to lines", function()
 		gdb.skills[ME] = { [SMITH] = { skillRank = 45, skillMax = 100 } }
 		retailWindow({ 1001 }, { [1001] = KHAZ }, nil)
@@ -346,10 +306,6 @@ describe("RecordSkillLines -- the owner records its lines", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- The merge: only the lines the scan was shown
--- ---------------------------------------------------------------------------
-
 describe("ScanModernTradeSkillInto (Retail) -- a one-line list strips no other line", function()
 	local TAG
 	before_each(function()
@@ -371,8 +327,8 @@ describe("ScanModernTradeSkillInto (Retail) -- a one-line list strips no other l
 		retailWindow({ 1001 }, { [1001] = KHAZ }, nil)
 		S:ScanModernTradeSkillInto(ME)
 		assert.is_not_nil(gdb.recipes[SMITH][1001].crafters[ME])
-		assert.is_nil(gdb.recipes[SMITH][1002].crafters[ME])     -- on KHAZ, not listed: dropped
-		assert.is_not_nil(gdb.recipes[SMITH][2001].crafters[ME]) -- DRAGON was never shown
+		assert.is_nil(gdb.recipes[SMITH][1002].crafters[ME])
+		assert.is_not_nil(gdb.recipes[SMITH][2001].crafters[ME])
 	end)
 
 	it("takes a recipe's line from the client when the recipe DB has none", function()
@@ -401,8 +357,6 @@ describe("ScanModernTradeSkillInto (Retail) -- a one-line list strips no other l
 	end)
 
 	it("reports no change on an identical re-scan, even of a recipe it cannot place", function()
-		-- 3001 has no line, so it is never cleared; listing it again must not
-		-- read as a change (that would redraw on every TRADE_SKILL_UPDATE).
 		retailWindow({}, {}, nil)
 		local set = { [1001] = true, [1002] = true, [3001] = true }
 		S:MergeRecipesIntoGdb(gdb, ME, SMITH, 40, 100, set, { [KHAZ] = true })

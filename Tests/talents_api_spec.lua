@@ -1,20 +1,3 @@
--- Talent specs for every guildmate, and the public read API (TOGPM.API).
---
--- Asked for by Ultimate Guild Roster (inbox cfb23d25, 2026-11-13): it writes
--- guild notes like "[DEM/AFF] Tail/Ench" and must stop reading TOGPM_GuildDB.
---
--- What this pins:
---   1. ReadPlayerTalentSpec picks the right client family -- talent tabs (Era /
---      TBC Anniversary), specializations (MoP / Retail), trait trees (Forever)
---      -- with the call shapes read from each flavour's Blizzard UI source.
---   2. The spec rides the owner-minted professions:<charKey> snapshot as `t`;
---      with no spec recorded the snapshot and its hash are byte-identical to
---      before, and an older reader skips `t` cleanly.
---   3. The owner re-mints on a spec change only when it already holds an
---      authoritative snapshot, with a strictly newer timestamp.
---   4. A receiver adopts `t`, keeps the spec it has when `t` is absent, and the
---      API's CharacterChanged names the CHARACTER, not the sender.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -63,26 +46,18 @@ after_each(function()
 	ns.isMoP, ns.isRetail = savedFlags.isMoP, savedFlags.isRetail
 end)
 
--- Era / TBC Anniversary: three tabs, points per talent group.
 local function talentTabs(pointsByGroup, activeGroup, numGroups)
 	local names = { "Affliction", "Demonology", "Destruction" }
-	-- Stubs take the real calls' parameter counts: the LSP reads a stub as the
-	-- global's signature and flags Compat.lua's calls otherwise.
 	_G.GetNumTalentTabs   = function(_, _) return 3 end
 	_G.GetNumTalentGroups = function(_, _) return numGroups or 1 end
 	_G.C_SpecializationInfo = {
 		IsInitialized      = function() return true end,
 		GetActiveSpecGroup = function(_, _) return activeGroup or 1 end,
 		GetSpecializationInfo = function(i, _, _, _, _, group)
-			-- id, name, description, icon, role, primaryStat, pointsSpent
 			return 300 + i, names[i], "", 0, "DAMAGER", 0, pointsByGroup[group][i]
 		end,
 	}
 end
-
--- ---------------------------------------------------------------------------
--- 1. Reading the player's own spec
--- ---------------------------------------------------------------------------
 
 describe("ReadPlayerTalentSpec", function()
 	it("talent tabs: the active group's tab with the most points", function()
@@ -99,7 +74,7 @@ describe("ReadPlayerTalentSpec", function()
 		talentTabs({ [1] = { 31, 20, 0 } })
 		_G.C_SpecializationInfo.GetActiveSpecGroup = nil
 		assert.same({ a = "Affliction", ai = 301 }, ns.ReadPlayerTalentSpec())
-		talentTabs({ [1] = { 31, 20, 0 } }, 0)   -- an answer that is not 1 or 2
+		talentTabs({ [1] = { 31, 20, 0 } }, 0)
 		assert.same({ a = "Affliction", ai = 301 }, ns.ReadPlayerTalentSpec())
 	end)
 
@@ -189,10 +164,6 @@ describe("ReadPlayerTalentSpec", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- 2. The wire
--- ---------------------------------------------------------------------------
-
 describe("professions snapshot carries the spec as `t`", function()
 	local LEGACY = { ["171"] = { r = 300, m = 300 } }
 
@@ -231,10 +202,6 @@ describe("professions snapshot carries the spec as `t`", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- 3. The owner's scan
--- ---------------------------------------------------------------------------
-
 describe("Scanner:ScanTalentSpec", function()
 	before_each(function()
 		talentTabs({ [1] = { 31, 20, 0 } })
@@ -242,7 +209,7 @@ describe("Scanner:ScanTalentSpec", function()
 	end)
 
 	it("stores the spec and re-mints with a strictly newer timestamp", function()
-		gdb.lastScan[ME] = { professions = NOW }    -- minted this same second
+		gdb.lastScan[ME] = { professions = NOW }
 		S:ScanTalentSpec()
 		assert.same({ a = "Affliction", ai = 301, g = 1 }, gdb.talents[ME])
 		assert.equal(NOW + 1, gdb.lastScan[ME].professions)
@@ -289,10 +256,6 @@ describe("Scanner:ScanTalentSpec", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- 4. Receive
--- ---------------------------------------------------------------------------
-
 describe("receiving a professions leaf with `t`", function()
 	local function deliver(data, token, ts)
 		S:OnGuildDataReceived("Relay", {
@@ -332,9 +295,6 @@ describe("receiving a professions leaf with `t`", function()
 	end)
 
 	it("a snapshot without `t` (an older relay) keeps the spec already held", function()
-		-- KNOWN COST: a relay before v1.11.0 rebuilds the snapshot without `t`
-		-- under the owner's token. Keeping the held spec means it can be stale
-		-- until the owner's next re-mint, never erased by a relay.
 		gdb.talents[OWNER] = { a = "Affliction", ai = 301 }
 		deliver({ ["197"] = { r = 300, m = 300 } }, 2, 900)
 		assert.same({ a = "Affliction", ai = 301 }, gdb.talents[OWNER])
@@ -356,10 +316,6 @@ describe("receiving a professions leaf with `t`", function()
 	end)
 end)
 
--- ---------------------------------------------------------------------------
--- 5. The API
--- ---------------------------------------------------------------------------
-
 describe("TOGPM.API", function()
 	it("is published on the TOGPM global with a version", function()
 		assert.equal(API, _G.TOGPM.API)
@@ -375,9 +331,9 @@ describe("TOGPM.API", function()
 
 	it("GetProfessions: primaries first, then by id, secondaries flagged", function()
 		gdb.skills[OWNER] = {
-			[185] = { skillRank = 150, skillMax = 300 },   -- Cooking
-			[333] = { skillRank = 300, skillMax = 300 },   -- Enchanting
-			[197] = { skillRank = 280, skillMax = 300 },   -- Tailoring
+			[185] = { skillRank = 150, skillMax = 300 },
+			[333] = { skillRank = 300, skillMax = 300 },
+			[197] = { skillRank = 280, skillMax = 300 },
 		}
 		local got = API.GetProfessions(OWNER)
 		assert.same({ 197, 333, 185 }, { got[1].profId, got[2].profId, got[3].profId })

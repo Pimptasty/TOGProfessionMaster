@@ -1,7 +1,3 @@
--- Missing Recipes' [List] button: adds the row's recipe scroll to Personal
--- Shopper's shopping list through its public PersonalShopperAPI (version 1),
--- which Personal Shopper asked for when it removed its own finder.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")

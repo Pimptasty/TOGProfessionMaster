@@ -1,34 +1,14 @@
--- Ultimate Profession Master -- Filipino (filPH) locale
---
--- IMPORTANT: filPH is NOT a WoW-recognized locale code. GetLocale() will
--- never return "filPH" on any Blizzard client, so AceLocale will never
--- auto-select this file. This locale is reachable ONLY via the Settings
--- "UI Language Override" dropdown (default Auto). Filipino-speaking
--- players on enUS or zhTW WoW builds can opt into Filipino addon UI
--- while in-game item / spell / NPC names continue to render in their
--- client's actual locale (since those come from Blizzard's APIs, not
--- from this addon).
---
--- Translations are best-effort; native-speaker review welcome.
-
 local _, addon = ...
 local L = addon.NewLocale("filPH")
 
--- ---------------------------------------------------------------------------
--- Main window
--- ---------------------------------------------------------------------------
 L["WindowTitle"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r"
 L["SyncLogTitle"]       = "Ultimate Profession Master — Talaan ng Sync"
 
--- Tab labels
 L["TabProfessions"]     = "Mga Propesyon"
 L["TabCooldowns"]       = "Mga Cooldown"
 L["TabReagents"]        = "Mga Sangkap"
 L["TabMissingRecipes"]  = "Mga Kulang na Resipi"
 
--- ---------------------------------------------------------------------------
--- Browser tab
--- ---------------------------------------------------------------------------
 L["SearchPlaceholder"]  = "Maghanap ng resipi…"
 L["ViewGuild"]          = "Guild"
 L["ViewMine"]           = "Aking mga karakter"
@@ -44,7 +24,6 @@ L["NoMatchingRecipes"]  = "|cffaaaaaa(walang tumutugmang resipi)|r"
 L["AddToShoppingList"]  = "+"
 L["You"]                = "Ikaw"
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]       = "Antas ng kakayahan"
 L["BrowserSkillTierTip"]    = "Filter ng Antas ng Kakayahan"
 L["BrowserSkillTierDesc"]   = "Ipakita lamang ang mga resipi sa mga natsekang antas ng kakayahan. Alisin ang tsek sa mas mababang antas upang itago ang kanilang mga resipi mula sa listahan. Magtsek ng maraming antas; nananatiling bukas ang menu. Gamitin ang Piliin Lahat / Alisin Lahat sa ibaba. Ang mga resiping walang alam na antas ng kakayahan ay laging nananatiling nakikita."
@@ -59,7 +38,6 @@ L["TierGrandMaster"]        = "Grand Master"
 L["TierIllustrious"]        = "Illustrious"
 L["TierZenMaster"]          = "Zen Master"
 
--- Guild tab
 L["TabGuild"]               = "Guild"
 L["GuildTabChars"]          = "%d karakter na sinusubaybayan"
 L["GuildColProfession"]     = "Propesyon"
@@ -69,14 +47,10 @@ L["GuildColCountDesc"]      = "Bilang ng mga karakter sa guild na may propesyon 
 L["GuildUnspecialized"]     = "Walang espesyalisasyon"
 L["GuildTabEmpty"]          = "Wala pang data ng propesyon. Napupunan ito habang sinu-sync ng mga kasama sa guild na tumatakbo ang addon ang kanilang mga kakayahan."
 
--- Recipe detail popup
 L["PopupCrafters"]       = "Kilala ng"
 L["PopupOnList"]         = "Nasa listahan ng pamimili"
 L["PopupNotOnList"]      = "Wala sa listahan"
 
--- ---------------------------------------------------------------------------
--- Cooldowns tab
--- ---------------------------------------------------------------------------
 L["ReadyOnly"]              = "Handa lamang"
 L["ShowAll"]                = "Lahat"
 L["FilterColProfession"]    = "Propesyon"
@@ -120,13 +94,9 @@ L["MailBtnTooltipDesc"]     = "Magbukas ng mailbox, pagkatapos ay pindutin upang
 L["BankBtn"]                = "[Bangko]"
 L["CloseBtn"]               = "Isara"
 
--- Tagapagpahiwatig ng bonus output ng espesyalisasyon ng propesyon
 L["SpecBonusGuaranteedDouble"]  = "Garantisadong 2x na produksyon"
 L["SpecBonusProcChance"]        = "Tsansa na makagawa ng karagdagang produksyon"
 
--- ---------------------------------------------------------------------------
--- Shopping list tab
--- ---------------------------------------------------------------------------
 L["SectionShoppingList"]    = "Listahan ng Pamimili"
 L["SectionMissingReagents"] = "Mga Kulang na Sangkap"
 L["SectionReagentWatch"]    = "Pagsubaybay sa Sangkap"
@@ -142,9 +112,6 @@ L["ColNeed"]                = "Kailangan"
 L["ColShort"]               = "Kulang"
 L["ColItem"]                = "Item"
 
--- ---------------------------------------------------------------------------
--- Missing Recipes tab
--- ---------------------------------------------------------------------------
 L["MissingCharacterLabel"]      = "|c" .. (addon.BrandColor or "ffFF8000") .. "Karakter|r"
 L["MissingProfessionLabel"]     = "|c" .. (addon.BrandColor or "ffFF8000") .. "Propesyon|r"
 L["MissingSearchLabel"]         = "|c" .. (addon.BrandColor or "ffFF8000") .. "Maghanap ng resipi…|r"
@@ -191,14 +158,12 @@ L["MissingSrcTrainer"]          = "Trainer"
 L["MissingSrcOther"]            = "Iba pa"
 L["MissingSrcUnknown"]          = "Hindi alam"
 
--- Settings: global item tooltip lines
 L["SettingsTooltipHeader"]          = "Tooltip ng Item"
 L["SettingsTooltipShowCrafters"]    = "Ipakita ang mga tagagawa ng guild sa mga tooltip ng item"
 L["SettingsTooltipShowCraftersDesc"]= "Magdaragdag ng linyang [UPM] na naglilista ng bawat kasama sa guild na maaaring gumawa ng item na iyong ini-hover. Online sa puti, offline sa kulay abo. Ang mga item na bound-on-pickup ay nilalaktawan (hindi naman maipagpapalit)."
 L["SettingsTooltipShowIds"]         = "Ipakita ang item ID / spell ID sa mga tooltip"
 L["SettingsTooltipShowIdsDesc"]     = "Magdaragdag ng linyang [UPM] na may item ID at (kung alam) spell ID ng resipi. Higit na kapaki-pakinabang para sa pag-diagnose ng maling icon o kulang na resipi — i-paste ang mga ID sa Wowhead upang i-verify ang tugma."
 
--- Settings: TBC Anniversary phase filter
 L["SettingsTBCPhaseHeader"]     = "Phase ng TBC Anniversary"
 L["SettingsTBCPhase"]           = "Kasalukuyang phase ng nilalaman"
 L["SettingsTBCPhaseDesc"]       = "Itinatago ang mga Kulang na Resipi mula sa mas huling phase kaysa sa kasalukuyang phase ng Anniversary. Itaas ang halagang ito sa bawat oras na isulong ng Blizzard ang phase. (Ang mga resiping naa-access na sa aktibong phase ay nananatiling nakikita.)"
@@ -207,9 +172,6 @@ L["SettingsTBCPhase2"]          = "Phase 2 — Serpentshrine Cavern / Tempest Ke
 L["SettingsTBCPhase3"]          = "Phase 3 — Black Temple / Mount Hyjal"
 L["SettingsTBCPhase4"]          = "Phase 4 — Sunwell / Magisters' Terrace"
 
--- ---------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------
 L["SettingsDisplayHeader"]  = "Pagpapakita"
 L["SettingsMinimapBtn"]          = "Ipakita ang pindutan ng minimap"
 L["SettingsMinimapBtnDesc"]      = "Ipinapakita o itinatago ang launcher button sa minimap."
@@ -239,39 +201,24 @@ L["SettingsViewLogDesc"]    = "Nagbubukas ng nasusulyap na listahan ng mga kamak
 L["SettingsClearLog"]       = "Burahin ang talaan ng sync"
 L["SettingsClearLogConfirm"]= "Burahin ang lahat ng entry sa talaan ng sync?"
 
--- ---------------------------------------------------------------------------
--- Sync log
--- ---------------------------------------------------------------------------
 L["SyncLogModuleMissing"]   = "|cffaaaaaa(hindi naka-load ang module ng SyncLog)|r"
 L["SyncLogNoEntries"]       = "|cffaaaaaa(wala pang naitalang kaganapan ng sync)|r"
 
--- ---------------------------------------------------------------------------
--- Minimap
--- ---------------------------------------------------------------------------
 L["MinimapHidden"]          = "Nakatago ang pindutan ng minimap. Gamitin ang |cffFF8000/upm minimap|r upang ibalik."
 
--- ---------------------------------------------------------------------------
--- Tooltip
--- ---------------------------------------------------------------------------
 L["CraftedBy"]              = "Ginawa ni:"
 
--- ---------------------------------------------------------------------------
--- Alerts
--- ---------------------------------------------------------------------------
 L["AlertReadyFormat"]       = "|cff00ff00Handang gawin:|r %s × %d  (%s × %d sa mga bag)"
 
--- Shopping list crafter alert
 L["ShoppingAlertEnable"]               = "I-enable ang alerto ng tagagawa para sa resiping ito"
 L["ShoppingAlertDisable"]              = "I-disable ang alerto ng tagagawa para sa resiping ito"
 L["AlertCrafterOnline"]                = "|cffFFD700[UPM]|r %s ay online — maaaring gumawa: %s"
 L["AlertCrafterOnlineAlt"]             = "|cffFFD700[UPM]|r %s ay online (alt ni %s) — maaaring gumawa: %s"
 
--- Cooldown-ready alert
 L["CooldownAlertEnable"]               = "I-enable ang alerto ng handa para sa cooldown na ito"
 L["CooldownAlertDisable"]              = "I-disable ang alerto ng handa para sa cooldown na ito"
 L["AlertCooldownReady"]                = "|cff00ffff[UPM]|r Handa ang cooldown: %s — %s"
 
--- Settings
 L["SettingsAlertsHeader"]              = "Mga Alerto ng Tagagawa"
 L["SettingsCrafterAlert"]              = "I-enable ang mga alerto ng tagagawa"
 L["SettingsCrafterAlertDesc"]          = "Nagpe-play ng tunog at nagpapakislap sa screen kapag ang isang miyembro ng guild na maaaring gumawa ng inalertong item sa listahan ng pamimili ay nag-online."
@@ -294,9 +241,6 @@ L["SettingsCooldownReminderInvalid"]       = "Magpasok ng buong numero mula 0 ha
 
 L["SettingsAHHeader"]                      = "Auction House"
 
--- ---------------------------------------------------------------------------
--- Tooltips & button hover-text
--- ---------------------------------------------------------------------------
 L["TooltipRecipeTitle"]          = "Resipi"
 L["TooltipRecipeDesc"]           = "Ang pangalan ng magagawang item o spell."
 L["TooltipCraftersTitle"]        = "Mga Tagagawa"
@@ -315,9 +259,6 @@ L["TooltipClickTransmutes"]      = "Pindutin upang makita ang mga transmute"
 L["TooltipClickDetailsFormat"]   = "Pindutin upang makita ang %s"
 L["TooltipClickDetailsFallback"] = "mga detalye"
 
--- ---------------------------------------------------------------------------
--- Mail composer
--- ---------------------------------------------------------------------------
 L["MailSubjectFormat"]      = "Suplay ng cooldown: %s"
 L["MailBodyFormat"]         = "Hi %s! Mangyaring gamitin ang mga materyales na ito upang gawin ang %s. Mangyaring ipadala sa akin ang %s kapag may panahon kang gawin ito. Salamat!"
 L["MailMsgOpenMailbox"]     = "Magbukas muna ng mailbox."
@@ -325,17 +266,11 @@ L["MailMsgHasItems"]        = "May nakalakip nang mga item sa sulat — ipadala 
 L["MailMsgCannotFulfill"]   = "Hindi kayang tuparin."
 L["MailMsgCouldNotAttach"]  = "Hindi maikabit ang mga item."
 
--- ---------------------------------------------------------------------------
--- Minimap button tooltip (LDB)
--- ---------------------------------------------------------------------------
 L["MinimapTooltipLeftClick"]   = "|cffffd100Kaliwang click|r upang i-toggle ang browser ng propesyon"
 L["MinimapTooltipRightClick"]  = "|cffffd100Kanang click|r upang i-toggle ang mga sangkap"
 L["MinimapTooltipShiftLeft"]   = "|cffffd100Shift+Kaliwa|r upang buksan ang mga setting"
 L["MinimapButtonShown"]        = "Ipinakita ang pindutan ng minimap."
 
--- ---------------------------------------------------------------------------
--- Slash command help (/upm help) -- hindi isinasalin ang mga pangalan ng utos
--- ---------------------------------------------------------------------------
 L["SlashHelpHeader"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r — mga utos:"
 L["SlashHelpOpen"]          = "buksan ang browser ng propesyon"
 L["SlashHelpReagents"]      = "buksan ang mga kulang na sangkap"
@@ -352,18 +287,12 @@ L["AHScannerOpenAH"]        = "Magbukas ng auction house upang maghanap."
 L["AHOpenFirst"]            = "Magbukas muna ng auction house."
 L["AHNoItemsToScan"]        = "Walang item na isi-scan sa kasalukuyang view."
 
--- ---------------------------------------------------------------------------
--- Bank request dialog (Compat.lua)
--- ---------------------------------------------------------------------------
 L["BankDialogTitle"]        = "Humiling sa Guild Bank"
 L["BankDialogBanker"]       = "Banker:"
 L["BankDialogQty"]          = "Dami:"
 L["BankDialogSend"]         = "Ipadala ang kahilingan"
 L["BankDialogCancel"]       = "Kanselahin"
 
--- ---------------------------------------------------------------------------
--- Mga kumpirmasyon ng pagbura at iba pang slash output
--- ---------------------------------------------------------------------------
 L["MsgGuildDataPurged"]      = "Binura ang lahat ng data ng guild."
 L["MsgOwnDataPurged"]        = "Binura ang data ng iyong karakter."
 L["SlashForceBroadcastSent"] = "Ipinadala ang pwersadong broadcast."
@@ -371,9 +300,6 @@ L["SlashDebugEnabled"]       = "|cff00ff00naka-enable|r"
 L["SlashDebugDisabled"]      = "|cffff4444naka-disable|r"
 L["SlashDebugToggleFormat"]  = "Debug output %s"
 
--- ---------------------------------------------------------------------------
--- Mga pangalan ng propesyon (lahat 15 — pagsasalin ng komunidad, malugod na tinatanggap ang pagsusuri)
--- ---------------------------------------------------------------------------
 L["ProfAlchemy"]        = "Alkimya"
 L["ProfBlacksmithing"]  = "Pagpapanday"
 L["ProfCooking"]        = "Pagluluto"
@@ -390,9 +316,6 @@ L["ProfInscription"]    = "Pagsulat"
 L["ProfFishing"]        = "Pangingisda"
 L["ProfSmelting"]       = "Pagtunaw"
 
--- ---------------------------------------------------------------------------
--- Crafting tab (added in v0.8.0) -- TODO: translate (English fallback for now)
--- ---------------------------------------------------------------------------
 L["TabCrafting"]        = "Crafting"
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"

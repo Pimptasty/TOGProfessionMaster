@@ -1,17 +1,3 @@
--- Every subscriber to an addon event is heard, not just the last one.
---
--- CallbackHandler keys a registration by its `self` and a second registration
--- under the same `self` REPLACES the first (Ace3 CallbackHandler-1.0.lua:126-129).
--- `addon:RegisterCallback(event, fn)` passes the addon as `self`, so two modules
--- doing that for one event share one slot. That is how MainWindow's
--- GUILD_DATA_UPDATED handler, registered at OnEnable, silently replaced
--- BrowserTab's, registered at load: the Professions recipe cache stopped
--- re-warming on guild data changes and served the 8 s warm until /reload (Peer
--- Review H1, inbox 95fc14a4). Each module now registers as itself.
---
--- Drives the real modules and the real OnEnable, so the registrations under
--- test are the shipped ones.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -43,9 +29,6 @@ describe("GUILD_DATA_UPDATED after the real OnEnable", function()
 	before_each(function()
 		env.installFrames()
 		env.resetDb()
-		-- minimap_spec hooks the minimap button onto OnEnable in a full run, and
-		-- LibDBIcon refuses a second Register of one name; its own answer is a
-		-- fresh copy per run (sisterguild_spec does the same).
 		if env.libs.loaded["LibDBIcon-1.0"] then env.libs.fresh("LibDBIcon-1.0") end
 		warmed, queued = 0, 0
 		saved = {
@@ -57,8 +40,6 @@ describe("GUILD_DATA_UPDATED after the real OnEnable", function()
 		ns.BrowserTab.Warm = function() warmed = warmed + 1 end
 		ns.MainWindow.QueueRefresh = function() queued = queued + 1 end
 		ns.MainWindow.activeTab = "browser"
-		-- The re-warm is debounced on a timer; run it at once so the count says
-		-- whether it was scheduled at all.
 		_G.C_Timer.NewTimer = function(_, fn)
 			---@diagnostic disable-next-line: missing-parameter
 			fn()
@@ -80,8 +61,6 @@ describe("GUILD_DATA_UPDATED after the real OnEnable", function()
 		assert.equal(1, queued, "MainWindow's refresh did not run")
 	end)
 
-	-- A skill-up must redraw every tab that shows a rank, or "Cooking (22/75)"
-	-- stays on screen while crafting (operator, in game 2026-11-13).
 	for _, tab in ipairs({ "crafting", "missing", "guild" }) do
 		it("a skills change redraws the " .. tab .. " tab", function()
 			ns.MainWindow.activeTab = tab
@@ -98,8 +77,6 @@ describe("GUILD_DATA_UPDATED after the real OnEnable", function()
 end)
 
 describe("TOGPM's LibGuildRoster subscriptions are keyed by TOGPM", function()
-	-- `lib:RegisterCallback(event, fn)` keys the slot by the LIBRARY, a slot any
-	-- other addon doing the same would share and overwrite (Peer Review M1).
 	local events = { "OnMemberOnline", "OnRosterReady", "OnMemberLeft", "OnMemberJoined",
 	                 "OnSisterConfigChanged", "OnSisterRosterUpdated", "OnGuildTagsChanged" }
 
@@ -119,8 +96,6 @@ describe("TOGPM's LibGuildRoster subscriptions are keyed by TOGPM", function()
 end)
 
 describe("each module's addon-event subscription is its own", function()
-	-- One slot per subscriber: the registry's key for each event must be the
-	-- module, never the addon itself, so a second subscriber cannot evict it.
 	local cases = {
 		{ "AH_OPEN_STATE_CHANGED", function() return ns.GUI end },
 		{ "AH_SCAN_COMPLETE",      function() return ns.GUI end },

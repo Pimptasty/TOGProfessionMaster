@@ -1,12 +1,3 @@
--- Scanner's send side.
---
--- Every broadcast here is GUILD-WIDE, which is what makes the coalescing rules
--- load-bearing: a leaf many peers want gets one request per peer, and without
--- suppression the same bytes go to everyone once per requester. The rules are
--- deliberately asymmetric — a repeat of the SAME version is swallowed, a CHANGED
--- one always goes out immediately, because swallowing that is exactly the update
--- peers are waiting for (it once stalled two-client cooldown sync outright).
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -17,7 +8,6 @@ local OWNER = "Bob-Testrealm"
 local ALCHEMY = 171
 local NOW = 1000000
 
--- Records every broadcast while delegating hashing to the real library.
 local function recorder()
 	local real = env.deltaSync()
 	local r = { hashCasts = {}, dataCasts = {}, completed = {} }
@@ -80,8 +70,6 @@ describe("BroadcastHashes", function()
 	end)
 
 	it("pads a placeholder for professions we hold nothing for", function()
-		-- Without the placeholder the OFFER protocol never fires for a key absent
-		-- from our list, so a peer would never offer us that profession's data.
 		gdb.cooldowns[ME] = { [17187] = NOW + 60 }
 		ns.HashManager:InvalidateCharCooldowns(DS, gdb, ME)
 		S:BroadcastHashes()
@@ -94,12 +82,11 @@ describe("BroadcastHashes", function()
 		S:BroadcastHashes()
 
 		env.serverTime = NOW + 100
-		S._lastBroadcastAt = 0        -- past the debounce
+		S._lastBroadcastAt = 0
 		gdb.cooldowns[OWNER] = { [17187] = NOW + 999 }
 		ns.HashManager:InvalidateCharCooldowns(DS, gdb, OWNER)
 		S:BroadcastHashes()
 		assert.equal(2, #DS.hashCasts)
-		-- The second send carries the changed roll-up, not the untouched placeholders.
 		assert.is_true(DS.hashCasts[2].map["guild:cooldowns"] ~= nil)
 		assert.is_nil(DS.hashCasts[2].map["crafters:" .. ALCHEMY])
 	end)
@@ -151,8 +138,6 @@ describe("BroadcastLeafToGuild", function()
 	end)
 
 	it("always sends a CHANGED version immediately", function()
-		-- Coalescing a new hash would swallow the very update peers are waiting
-		-- for; this is what stalled two-client cooldown sync.
 		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
 		gdb.hashes["cooldown:" .. OWNER].hash = 222
 		S:BroadcastLeafToGuild("cooldown:" .. OWNER)
@@ -199,9 +184,6 @@ describe("BroadcastLeafToGuild", function()
 	end)
 
 	it("drops an orphan hash when asked for a leaf we hold no data for", function()
-		-- We advertised it (it gossiped in via subhashes) but hold nothing; left
-		-- alone, peers request it forever and our inflated stamp keeps the real
-		-- owner silent.
 		local leaf = "cooldown:Ghost-Testrealm"
 		gdb.hashes[leaf] = { hash = 9, updatedAt = 5, abs = true }
 		S:BroadcastLeafToGuild(leaf)
@@ -210,8 +192,6 @@ describe("BroadcastLeafToGuild", function()
 	end)
 
 	it("does NOT drop the hash on an empty SCOPED reply", function()
-		-- A scoped crafters reply can legitimately have nothing for the players
-		-- asked without the whole leaf being orphaned.
 		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = ns:GetCurrentGuildTag() } } }
 		gdb.hashes["crafters:" .. ALCHEMY] = { hash = 5, updatedAt = 5 }
 		S:BroadcastLeafToGuild("crafters:" .. ALCHEMY, { ["Nobody-Testrealm"] = true })
@@ -317,6 +297,115 @@ describe("ServeCrafters", function()
 	end)
 end)
 
+describe("a guild broadcast still on its way out", function()
+	local LEAF = "cooldown:" .. OWNER
+	local sync
+
+	before_each(function()
+		gdb.cooldowns[OWNER] = { [17187] = NOW + 60 }
+		gdb.hashes[LEAF] = { hash = 111, updatedAt = 50, abs = true }
+		DS.BROADCAST_DATA_ONCOMPLETE = true
+		DS.BroadcastData = function(_, payload, dist, prio, onComplete)
+			DS.dataCasts[#DS.dataCasts + 1] = { payload = payload, dist = dist, prio = prio, onComplete = onComplete }
+			if sync then onComplete(sync) end
+			return true, 200
+		end
+		sync = nil
+	end)
+
+	local function finish(n, verdict)
+		DS.dataCasts[n].onComplete({ verdict = verdict })
+	end
+
+	it("is not sent again while it is queued, long after the old hold", function()
+		S:BroadcastLeafToGuild(LEAF)
+		env.serverTime = NOW + 120
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(1, #DS.dataCasts)
+	end)
+
+	it("starts the resend hold when the send completes", function()
+		S:BroadcastLeafToGuild(LEAF)
+		env.serverTime = NOW + 50
+		finish(1, "delivered")
+		env.serverTime = NOW + 59
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(1, #DS.dataCasts)
+		env.serverTime = NOW + 60
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(2, #DS.dataCasts)
+	end)
+
+	it("may be sent again at once after the client refused it", function()
+		S:BroadcastLeafToGuild(LEAF)
+		finish(1, "refused")
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(2, #DS.dataCasts)
+	end)
+
+	it("may be sent again at once when it was never attempted", function()
+		S:BroadcastLeafToGuild(LEAF)
+		finish(1, "not-attempted")
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(2, #DS.dataCasts)
+	end)
+
+	it("is sent again when no completion ever arrives", function()
+		S:BroadcastLeafToGuild(LEAF)
+		env.serverTime = NOW + 599
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(1, #DS.dataCasts)
+		env.serverTime = NOW + 600
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(2, #DS.dataCasts)
+	end)
+
+	it("handles a completion that arrives before the send call returns", function()
+		sync = { verdict = "delivered" }
+		S:BroadcastLeafToGuild(LEAF)
+		sync = nil
+		env.serverTime = NOW + 10
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(2, #DS.dataCasts)
+	end)
+
+	it("ignores a late completion for a version it has since replaced", function()
+		S:BroadcastLeafToGuild(LEAF)
+		gdb.hashes[LEAF].hash = 222
+		S:BroadcastLeafToGuild(LEAF)
+		finish(1, "refused")
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(2, #DS.dataCasts)
+		assert.is_true(S._lastLeafBroadcast[LEAF].pending)
+	end)
+
+	it("tracks the roll-up and per-player lists the same way", function()
+		ns.HashManager:InvalidateCharCooldowns(DS, gdb, OWNER)
+		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = ns:GetCurrentGuildTag() } } }
+		S:BroadcastSubhashesToGuild("guild:cooldowns")
+		S:BroadcastPlayerSubhashes(ALCHEMY)
+		assert.equal(2, #DS.dataCasts)
+		assert.equal("function", type(DS.dataCasts[1].onComplete))
+		assert.equal("function", type(DS.dataCasts[2].onComplete))
+		env.serverTime = NOW + 120
+		S:BroadcastSubhashesToGuild("guild:cooldowns")
+		S:BroadcastPlayerSubhashes(ALCHEMY)
+		assert.equal(2, #DS.dataCasts)
+	end)
+
+	it("passes no callback to a DeltaSync that does not report completion", function()
+		DS.BROADCAST_DATA_ONCOMPLETE = nil
+		S:BroadcastLeafToGuild(LEAF)
+		local fields = {}
+		for k in pairs(DS.dataCasts[1]) do fields[#fields + 1] = k end
+		table.sort(fields)
+		assert.same({ "dist", "payload", "prio" }, fields)
+		env.serverTime = NOW + 11
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(2, #DS.dataCasts)
+	end)
+end)
+
 describe("BroadcastSubhashesToGuild with the requester's buckets", function()
 	local HM
 	before_each(function()
@@ -360,13 +449,3 @@ describe("BroadcastSubhashesToGuild with the requester's buckets", function()
 	end)
 end)
 
--- A "sister rosters" block of seven cases sat here until v1.0.10, pinning
--- Scanner:PersistSisterRoster / OnSisterRosterUpdated / RefeedSisterRosters --
--- TOGPM's own copy of the persisted sister roster in TOGPM_GuildDB.
--- That feature was removed on purpose; LibGuildRoster MINOR 18
--- persists, re-feeds and gates the sister rosters itself, in its own
--- SavedVariables, so that every addon on the account reads one store. The
--- three functions no longer exist (Tests/sisterguild_spec.lua pins their
--- absence, and pins the one-shot move of an older build's copy into the
--- library); the persist / re-feed / accept-gate behaviour is the library's and
--- is proved by GuildRoster's own suite.

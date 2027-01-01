@@ -1,12 +1,3 @@
--- External recipe data sources (Modules/ExternalSources.lua): guild members'
--- known recipes pulled from Ultimate Guild Roster Helper's UGRHelper.API.
---
--- What must hold: one guild member with the source writes the data exactly as
--- an in-game scan would, and it rides the NORMAL sync to everyone else running
--- UPM (the operator: "just add that data to the normal sync we already have").
--- A member's own UPM data still wins, and the same data is not re-written on
--- every login.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -37,8 +28,6 @@ before_each(function()
 	})
 	Scanner.DS = nil
 	HM._profQueue, HM._drainFrame = nil, nil
-	-- `recipes` are the armory's own ids (2359 is Bolt of Linen Cloth's) and
-	-- must be ignored; only `spells` is read.
 	members = {
 		[ACALY] = { { profId = TAILOR, name = "Tailoring", skillRank = 125, skillMax = 150,
 		              recipes = { 2359, 2385 }, spells = { BOLT, VEST, UNKNOWN, "x" } } },
@@ -86,9 +75,7 @@ describe("External:Import writes what a scan writes", function()
 		assert.equal(ns:GetCurrentGuildTag(), crafter(VEST, ACALY))
 		assert.same({ skillRank = 125, skillMax = 150 }, gdb().skills[ACALY][TAILOR])
 		assert.equal(FETCHED, gdb().lastScan[ACALY][TAILOR])
-		-- The armory's list is the member's authoritative profession snapshot.
 		assert.equal(FETCHED, gdb().lastScan[ACALY].professions)
-		-- A spell this client's recipe DB lacks, and a non-number: skipped.
 		assert.is_nil(gdb().recipes[TAILOR][UNKNOWN])
 	end)
 
@@ -96,7 +83,6 @@ describe("External:Import writes what a scan writes", function()
 		External:Import()
 		assert.same({ skillRank = 50, skillMax = 75 }, gdb().skills[ROWAN][TAILOR])
 		assert.is_nil(crafter(BOLT, ROWAN))
-		-- The armory id 2359 is not mistaken for a spell id either.
 		assert.is_nil(gdb().recipes[TAILOR][2359])
 	end)
 
@@ -119,7 +105,6 @@ describe("External:Import writes what a scan writes", function()
 		_G.UGRHelper = { API = { VERSION = 0 } }
 		assert.equal(0, External:Import())
 		assert.is_nil(External:GetUGRHelper())
-		-- New enough, but missing a call this reads.
 		_G.UGRHelper = { API = { VERSION = 3, GetCharacters = function() return {} end,
 		                         GetProfessions = function() return {} end } }
 		assert.is_nil(External:GetUGRHelper())
@@ -183,7 +168,6 @@ describe("a changed profession is detected on import", function()
 		assert.is_not_nil(crafter(BOLT, ACALY))
 		assert.is_not_nil(gdb().recipes[ALCHEMY][POTION].crafters[ACALY])
 
-		-- Dropped Alchemy, took up Mining.
 		members[ACALY] = {
 			{ profId = TAILOR, skillRank = 130, skillMax = 150, spells = { BOLT } },
 			{ profId = MINING, skillRank = 1, skillMax = 75 },
@@ -196,7 +180,6 @@ describe("a changed profession is detected on import", function()
 		assert.is_nil(gdb().recipes[ALCHEMY][POTION].crafters[ACALY])
 		assert.same({ skillRank = 1, skillMax = 75 }, gdb().skills[ACALY][MINING])
 		assert.is_not_nil(crafter(BOLT, ACALY))
-		-- The snapshot every guildmate adopts carries the drop, stamped with the fetch.
 		assert.equal(FETCHED + 60, gdb().hashes["professions:" .. ACALY].updatedAt)
 		assert.equal(HM:ComputeCraftersHash(DS, gdb(), ALCHEMY), gdb().hashes["crafters:" .. ALCHEMY].hash)
 	end)
@@ -313,7 +296,6 @@ describe("imported data rides the normal sync", function()
 		External:Import()
 		local payload = Scanner:BuildLeafPayload("crafters:" .. TAILOR)
 		local data = payload.leaves["crafters:" .. TAILOR].data
-		-- The receiver's view: wipe ours, then merge what the importer shipped.
 		gdb().recipes[TAILOR] = {}
 		Scanner:MergeCraftersIntoGdb(gdb(), TAILOR, data, "Importer-Realm", false)
 		assert.equal(ns:GetCurrentGuildTag(), crafter(BOLT, ACALY))

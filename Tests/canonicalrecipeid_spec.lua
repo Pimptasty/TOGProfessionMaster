@@ -1,17 +1,9 @@
--- addon:CanonicalRecipeId (TOGProfessionMaster.lua): the one place a recipe id
--- read from the client becomes the id addon.recipeDB and the gdb key on. The
--- scanner's merge and crafter-set receive, the crafting engine's metadata
--- lookup and the Crafting tab's pending select all call it; before it existed
--- each carried its own copy of the step, with different guards and nothing
--- asserting they agreed.
-
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
 
 local ns
 local savedDB, savedMap
 
--- Alchemy (171) ships data: spell 2330 makes item 118. Tailoring (197) ships none.
 local DB = {
 	[171] = {
 		[2330] = { name = "Minor Healing Potion", craftedItemId = 118 },

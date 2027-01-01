@@ -1,20 +1,3 @@
--- Scanner's wire half: what we put on the wire, and what we do with what
--- arrives.
---
--- The rules being pinned here are the ones the sync protocol lives or dies by:
---   * A cooldown leaf ships ABSOLUTE expiry plus the owner's minted token, and a
---     receiver adopts both VERBATIM. Reconstructing "now + remaining" on each hop
---     inflated the value by the transmission latency, changed the hash, and kept
---     guild:cooldowns from ever converging.
---   * Nobody may overwrite our OWN cooldowns; we mint those locally.
---   * A leaf we hold no DATA for must advertise a stamp of -1, not the timestamp
---     of a leftover orphan hash — otherwise the owner's real copy isn't "strictly
---     newer", it stays silent, and the data can never reach us.
---
--- DeltaSync is represented here by a recorder: what is under test is Scanner's
--- DECISION (which keys to request, with which stamps), not the library's
--- delivery, which has its own suite.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -25,9 +8,6 @@ local OWNER = "Bob-Testrealm"
 local ALCHEMY = 171
 local NOW = 1000000
 
--- A DeltaSync stand-in that RECORDS what Scanner asks for while delegating the
--- hashing to the REAL library — the receive path recomposes roll-ups through
--- HashManager, and faking those hashes would let a convergence bug pass.
 local function recorder()
 	local real = env.deltaSync()
 	local r = { requests = {}, completed = {}, casts = {} }
@@ -49,8 +29,6 @@ end
 setup(function()
 	ns = env.initDb()
 	env.loadModule("Data/CooldownIds.lua")
-	-- Loaded for its side effect: Scanner reaches HashManager through the addon
-	-- namespace, so it has to exist before Scanner runs.
 	env.loadModule("Modules/HashManager.lua")
 	S  = env.loadModule("Scanner.lua").Scanner
 end)
@@ -193,8 +171,8 @@ describe("OnGuildDataReceived — gates", function()
 	it("ignores a malformed payload", function()
 		S:OnGuildDataReceived("Bob", nil)
 		S:OnGuildDataReceived("Bob", "not a table")
-		S:OnGuildDataReceived("Bob", {})                    -- no charKey
-		S:OnGuildDataReceived("Bob", { charKey = 42 })      -- charKey not a string
+		S:OnGuildDataReceived("Bob", {})
+		S:OnGuildDataReceived("Bob", { charKey = 42 })
 		assert.equal(0, #DS.requests)
 	end)
 
@@ -233,7 +211,7 @@ describe("OnGuildDataReceived — gates", function()
 			leaves  = {},
 			lastScan = { [OWNER] = { cooldowns = 400, skills = 900 } },
 		})
-		assert.equal(500, gdb.lastScan[OWNER].cooldowns)   -- ours was newer
+		assert.equal(500, gdb.lastScan[OWNER].cooldowns)
 		assert.equal(900, gdb.lastScan[OWNER].skills)
 	end)
 
@@ -344,9 +322,6 @@ describe("OnGuildDataReceived — cooldown adoption", function()
 	end)
 
 	it("refuses an equally-aged different token, so two peers cannot ping-pong", function()
-		-- Mixed-version rollout: two upgraded clients can hold different drifted
-		-- tokens with the same owner timestamp. `>=` would let them adopt each
-		-- other's copy forever and churn the Cooldowns tab.
 		deliver(1234, 500, NOW + 7200)
 		deliver(9999, 500, NOW + 1)
 		assert.equal(NOW + 7200, gdb.cooldowns[OWNER][17187])
@@ -354,7 +329,7 @@ describe("OnGuildDataReceived — cooldown adoption", function()
 
 	it("upgrades a legacy copy to the authoritative absolute one", function()
 		gdb.cooldowns[OWNER] = { [17187] = NOW + 10 }
-		gdb.hashes["cooldown:" .. OWNER] = { hash = 111, updatedAt = 900 }  -- no .abs
+		gdb.hashes["cooldown:" .. OWNER] = { hash = 111, updatedAt = 900 }
 		deliver(222, 1, NOW + 7200)
 		assert.equal(NOW + 7200, gdb.cooldowns[OWNER][17187])
 	end)
@@ -422,8 +397,8 @@ describe("OnGuildDataReceived — subhashes diff", function()
 		gdb.hashes["cooldown:A"] = { hash = 1, updatedAt = 10, abs = true }
 		gdb.cooldowns.A = { [17187] = NOW }
 		subhashes({
-			["cooldown:A"] = { hash = 1, updatedAt = 10 },   -- same
-			["cooldown:B"] = { hash = 2, updatedAt = 10 },   -- new to us
+			["cooldown:A"] = { hash = 1, updatedAt = 10 },
+			["cooldown:B"] = { hash = 2, updatedAt = 10 },
 		})
 		assert.equal(1, #DS.requests)
 		assert.equal("leaf-data", DS.requests[1].req.type)
@@ -431,8 +406,6 @@ describe("OnGuildDataReceived — subhashes diff", function()
 	end)
 
 	it("stamps -1 for a cooldown we hold NO data for", function()
-		-- An orphan hash with a real timestamp would make the owner think our copy
-		-- is current, so it stays silent and we never receive the data.
 		gdb.hashes["cooldown:B"] = { hash = 7, updatedAt = 5000, abs = true }
 		subhashes({ ["cooldown:B"] = { hash = 9, updatedAt = 10 } })
 		assert.equal(-1, DS.requests[1].req.keys.stamps["cooldown:B"])
@@ -499,8 +472,8 @@ describe("OnGuildDataReceived — player subhashes", function()
 		S:OnGuildDataReceived("Bob", {
 			charKey = OWNER, type = "crafter-hashes", profId = ALCHEMY,
 			players = {
-				[OWNER]            = { h = 999999, ts = 100 },   -- differs
-				["Late-Testrealm"] = { h = 888888, ts = 900 },   -- differs, newer
+				[OWNER]            = { h = 999999, ts = 100 },
+				["Late-Testrealm"] = { h = 888888, ts = 900 },
 			},
 		})
 		assert.equal(1, #DS.requests)
@@ -592,10 +565,6 @@ describe("OnGuildDataReceived — player subhashes", function()
 	end)
 
 	it("stays silent when the peer has gone offline mid-exchange", function()
-		-- The third copy of the online gate. It had never executed: only the
-		-- leaf-data site above was asserted, and this one and onSyncAccepted
-		-- were taken on faith because they read the same. They are now ONE
-		-- function, and this is the spec that says so for this site.
 		gdb.recipes[ALCHEMY] = { [2330] = { crafters = { [OWNER] = ns:GetCurrentGuildTag() } } }
 		env.roster({ { name = "Testchar", isOnline = true } })
 		S.GuildRoster = ns.Scanner.GuildRoster
@@ -992,9 +961,6 @@ describe("requests over the real DeltaSync wire format", function()
 	end)
 end)
 
---- The gate itself, because it now has one implementation and three call sites.
---- Every outbound RequestData is behind it, so a wrong answer here is either
---- "sync stops working" or "we send to someone who left".
 describe("Scanner:PeerIsOffline", function()
 	it("is true for a guildmate the roster reports offline", function()
 		env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = false } })
@@ -1009,10 +975,6 @@ describe("Scanner:PeerIsOffline", function()
 	end)
 
 	it("is FALSE with no roster library, which is the load-bearing case", function()
-		-- Knowing nothing about who is online must not be read as "everyone is
-		-- offline": that would refuse every send and disable sync entirely,
-		-- rather than protect it. This is why the gate is a named function and
-		-- not an inline `and` -- the nil case is a decision, not an accident.
 		S.GuildRoster = nil
 		assert.is_false(S:PeerIsOffline("Bob"))
 	end)

@@ -6,6 +6,108 @@
      v1.0.8 on use -- and -> . Added 2026-08-19. -->
 # Ultimate Profession Master Changelog (formerly TOG Profession Master)
 
+## [v1.20.0] (2027-01-01) - The addon folder is now UltimateProfessionMaster, and your data comes across
+
+### Improvements
+
+- **The folder, the TOCs and the saved data are renamed, and the old data is
+  brought across.** The operator, 2027-01-01: "we need to do the work like we
+  did for Ultimate Guild Invite, by making a new folder, migrating to it, and
+  then migrating the save data so it's seamless for the users". The game names
+  a saved file after the addon folder, so a plain rename would have started
+  every player with an empty database. The release now ships two folders
+  through `.pkgmeta` `move-folders`, as Ultimate Guild Invite v2.38.1 does:
+  `UltimateProfessionMaster` (the addon; seven `UltimateProfessionMaster*.toc`,
+  saving under `UPM_Settings` / `UPM_GuildDB`) and `TOGProfessionMaster` (seven
+  TOCs and one empty file, not LoadOnDemand, declaring the old `TOGPM_Settings`
+  / `TOGPM_GuildDB` so the old saved file still loads by name). Every addon TOC
+  lists `TOGProfessionMaster` under `## OptionalDeps`, so the old data is in
+  memory before `OnInitialize`. New `Modules/LegacyImport.lua` runs first in
+  `OnInitialize`, before AceDB opens the new tables: for each old table not yet
+  stamped `importedIntoUltimateProfessionMaster`, it deep-copies it into the
+  new name, or merges into a new table that already exists (the new table's
+  values win; of two lists the longer is kept whole), and stamps both. It
+  copies rather than shares, so the old file stays as it was as a backup and
+  a player who rolls back keeps everything. `LoadAddOn` is tried only when no
+  old table is in memory and the old folder is not loaded. The outcome reaches
+  the player as one chat line at login: data brought across, or the old
+  folder would not load, with the game's reason. Locations:
+  `Modules/LegacyImport.lua`, `TOGProfessionMaster.lua`, `TOGProfessionMaster/`,
+  every TOC, `.pkgmeta`, `Locale/enUS.lua`.
+- **Names other clients and addons see are unchanged, so updated and
+  not-yet-updated guildmates keep syncing.** The AceAddon used to take the
+  folder name from `...`, which would have renamed it with the folder and
+  moved this addon to a new VersionCheck host. It is now pinned:
+  `addon.name = "TOGProfessionMaster"`. The `TOGPM` global, the sync namespace
+  `TOGPmv3`, the LibDataBroker, AceConfig and AceLocale names stay too. The
+  real folder is `addon.folder`, and that is what the version lookup, the
+  `/upm perf` profiler lines, the minimap icon path and the Crafting tab's
+  blocked-action check now use (the client names a blocked addon by its
+  folder, so the old literal would have ignored every block of our own).
+- **Developer tooling.** `wow-version-replication.ps1` reads `.pkgmeta`'s
+  `move-folders` and copies the `TOGProfessionMaster` folder beside the addon
+  in every installed flavour, this one included, as the package does; a dry
+  run shows where each moved file lands. `tools/rename-to-ultimate.ps1` does
+  the one-time rename of the working folder, removes the old dev copies from
+  the other flavours, points the test-harness submodule at the new path and
+  installs the old-settings folder everywhere. `Tests/perf/openperf.lua` reads
+  the new saved file when it exists and the old one otherwise. New
+  `Tests/legacyimport_spec.lua` covers the import and the packaging wiring.
+
+- **Every comment removed from the Lua code.** On the operator's directive
+  (no comments in code), 16,803 comments came out of 139 of the 146
+  git-tracked `.lua` files, specs included, through the
+  `strip-comments-check` / `strip-comments-apply` desk tools (the harness's
+  `Tests/wowapi/tools/strip_comments.lua`, as Ultimate Guild Invite did in
+  v2.32.3). Per file the tool proves the code tokens are unchanged and that
+  the result compiles before writing; none was refused. `---@` annotations and
+  `-- luacheck:` directives stay. The embedded `Libs/` copies of LibDataBroker
+  and LibDBIcon were excluded, as third-party code. The full suite passed
+  after the strip (2,562). The history the comments carried is in this
+  changelog, `CHANGELOG_ARCHIVE.md` and git. The TOCs are comment-free too:
+  only `UltimateProfessionMaster_Camelot.toc` had any, three lines explaining
+  that WoW Forever embeds LibDataBroker and LibDBIcon (recorded in CLAUDE.md
+  and pinned by `Tests/loadorder_spec.lua`). Its `## OptionalDeps` line also
+  gets the missing space after `TOGProfessionMaster,`.
+
+### Bug Fixes
+
+- **A guild sync message still waiting to go out is no longer queued a second
+  time.** Found by AceCommQueue (inbox thread 6e0c6fd9) after the operator's
+  capture showed up to 11 large messages queued at once on the data channel.
+  The resend hold started when the broadcast was handed to DeltaSync and
+  assumed 800 bytes a second on the wire. AceCommQueue now paces every addon
+  from one shared budget of about 500 bytes a second and sends bulk traffic
+  only when nothing normal is waiting, so a 12 KB crafter list could still be
+  queued when its 25-second hold ran out, and a second request for the same
+  version then queued an identical copy behind it. A guild broadcast is now
+  sent through `Scanner:_BroadcastTracked`, which passes DeltaSync a completion
+  callback: while the send is pending the same version is not sent again (for
+  at most 10 minutes, in case no completion ever arrives); once it is
+  delivered the normal 10-second hold starts from that moment; if the client
+  refused it or it was never attempted, the hold is dropped so the next
+  request sends it. This takes effect only with a DeltaSync that sets
+  `BROADCAST_DATA_ONCOMPLETE`, which DeltaSync v4.11.0 (MINOR 37, released
+  2027-01-01) does; with an older DeltaSync UPM behaves exactly as before.
+  Location: `Scanner.lua`. Specs: `Tests/scanner_broadcast_spec.lua`, "a guild
+  broadcast still on its way out", and `Tests/scanner_host_spec.lua`, "a guild
+  leaf send through the real host", which drives the installed DeltaSync,
+  AceCommQueue and AceComm, so it reads whatever DeltaSync is installed.
+
+KNOWN COST: the guild database is held twice, in memory and on disk, for as
+long as the old-settings folder is installed, because the old copy is kept as
+the backup. Ultimate Guild Roster's fallback read of the saved table (used
+only before UPM has started up) and PersonalShopper's load-order line name the
+old names in their released versions; both addons have made the change, and it
+reaches players with their next releases (PersonalShopper v0.9.3). Until a
+player updates them, UGR's early fallback reads the old frozen copy and
+PersonalShopper may load before UPM. Whether the CurseForge
+app removes the old full install's files when the new package ships the
+`TOGProfessionMaster` folder is not verified, and the whole migration is not
+yet tried in game.
+
+---
+
 ## [v1.19.1] (2026-12-30) - Search uses the widgets library's accent fold
 
 ### Improvements
@@ -1743,103 +1845,4 @@
 
 ---
 
-## [v1.4.0] (2026-10-11) - Item tooltips: an on/off setting for every line, no duplicate sell price, no doubled crafter names
-
-### New Features
-
-- **Every line TOGPM adds to an item tooltip has its own on/off setting.**
-  Settings > Item tooltip gains five toggles: recipe difficulty, recipe
-  sources, your characters who haven't learned the recipe, vendor buy price
-  and vendor sell price. Crafters and IDs already had one each. The vendor
-  rows had no setting at all; they were driven by one hidden key,
-  `tooltipVendorPrices`, which `addon:MigrateVendorPriceToggles` carries onto
-  both new keys once (off stays off) and then deletes -- at login and again on
-  every profile switch or copy, since a login only reaches the active profile.
-  A row switched off is not priced at all. The recipe-details
-  mode still decides whether the recipe block may appear at all, so its three
-  part toggles are greyed out under "Never". A part switched off is dropped
-  before the block's "is there anything to show" test, so a block left with
-  nothing still writes no heading. Location: `GUI/Settings.lua`,
-  `GUI/SharedWidgets.lua`, `TOGProfessionMaster.lua`, `Locale/enUS.lua`.
-
-### Bug Fixes
-
-- **The crafters line and the IDs checkbox read a missing setting the opposite
-  way from each other.** Tooltip.lua treated a missing `tooltipShowCrafters`
-  as off although crafters has shipped on since v1.0.7 and its checkbox read
-  it as on; the IDs checkbox read a missing `tooltipShowIds` as on although
-  IDs ship off. Every reader now takes the shipped default. A spec that
-  asserted the old silent default was rewritten to the shipped one. Location:
-  `Tooltip.lua`, `GUI/Settings.lua`.
-- **The Item tooltip header shared order 19.5 with the cooldown reminder
-  field**, a tie between the two. The header is now
-  19.505. Location: `GUI/Settings.lua`.
-
-- **The vendor block repeated the game's own sell price.** Classic's client
-  prints "Sell Price:" on item tooltips while a vendor window is open (its
-  `OnTooltipAddMoney` script, classic_era `GameTooltip.lua:297`), and Retail's
-  tooltip data has a `SellPrice` line type for the same thing
-  (`TooltipInfoSharedDocumentation.lua:45`; when Retail emits it was not
-  checked). Our "Vendor Sell" row then showed the same number a second time. The hooks now notice the game's line and our
-  sell row stands down; the buy row, which the game never shows, stays. Whether
-  the Classic `OnTooltipAddMoney` script fires before or after our item hook
-  on every client has not been checked in game: where it fires after, the
-  duplicate remains as before. Location: `Tooltip.lua`, `GUI/SharedWidgets.lua`.
-- **A crafter who makes an item through two professions was listed twice**
-  ("Bob, Bob"). The crafters line deduplicated per character AND profession,
-  and seven Vanilla items come from two (Gold Bar is Mining's Smelt Gold and
-  Alchemy's Transmute Iron to Gold). Deduplicated per character now. Location:
-  `Tooltip.lua`.
-- **The crafters line and the IDs line scanned every shipped recipe on every
-  item hover** (~1,565 on Vanilla, twice with the IDs line on). They read the
-  cached item-to-recipe index the recipe block already used, filtered to
-  crafted items so a teaching scroll is never credited to the recipe's crafters.
-  Each item's recipes are sorted, so "the first recipe" the recipe block and
-  the IDs line describe no longer depends on table layout; the sort falls back
-  to comparing as text, so a non-numeric key cannot make it raise. Location:
-  `Tooltip.lua`.
-- **The legacy `OnTooltipSetItem` hook skipped any item while the previous
-  item's flag was still set.** It tested the flag for truthiness instead of
-  comparing it to the hovered item, the same defect the Show fallback had
-  already fixed for itself. The vendor block's per-hover guard had the same
-  shape and now compares to the item too. Location: `Tooltip.lua`,
-  `GUI/SharedWidgets.lua`.
-- **A tooltip could carry two TOGPM labels.** The crafters and IDs lines open
-  with "[TOGPM]" and the recipe and vendor blocks with their own "TOGPM"
-  heading; the vendor block checked only whether the recipe block had written
-  one. A crafted reagent with a guild crafter and a vendor price showed both.
-  One flag now records that a label was written, and every later block
-  continues under it. Location: `Tooltip.lua`, `GUI/SharedWidgets.lua`.
-- **Per-hover flags could outlive their item** where `OnTooltipCleared` does
-  not run between two hovers, which the Show fallback's own comment says can
-  happen. The recipe block and the brand heading then stayed suppressed for the
-  rest of the session, and the new game-sell flag could hide the sell row on
-  every later item. When a different item arrives while the last one's flag is
-  still set, those flags are now reset as Cleared would have; the game-sell
-  flag holds the item it was set for, and the modern post-call assigns it per
-  item rather than only ever setting it. Raised by Peer Review on the self-audit
-  thread (245309dd). Location: `Tooltip.lua`, `GUI/SharedWidgets.lua`.
-- **The IDs line's crafter count could disagree with the crafters line.** It
-  counted the first recipe's raw crafters, including ones the visibility gate
-  hides, so it could read "crafters=1" over an empty crafters line. It now
-  counts the same list the crafters line draws. The two IDs-line builders are
-  one function. Location: `Tooltip.lua`.
-- **`Tooltip.lua` disabled every tooltip hook if AceHook-3.0 was missing**,
-  a library the file never calls (its hooks are the frames' own `HookScript`
-  and `hooksecurefunc`). The guard is gone. The crafters header's fallback
-  colour was also a stale purple rather than the brand orange.
-  Location: `Tooltip.lua`.
-
-### Improvements
-
-- **Tests:** specs for each fix above, plus the crafters sort (online first,
-  then name) and the WoW Forever `TooltipUtil` path, neither of which any spec
-  reached before. `Tooltip.lua` and `GUI/SharedWidgets.lua` are at 100% line
-  coverage. Location: `Tests/tooltip_spec.lua`, `Tests/tooltiphooks_spec.lua`,
-  `Tests/vendorprices_spec.lua`, `Tests/sharedwidgets_spec.lua`.
-
----
-
----
-
-Older versions (v0.0.1 to v1.3.1) are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
+Older versions (v0.0.1 to v1.4.0) are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).

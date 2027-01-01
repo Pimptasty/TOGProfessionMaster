@@ -1,12 +1,3 @@
--- TOG Profession Master -- AH Profit tab
--- Profit planner across your own characters' known recipes.
--- Subtabs:
---   1) Live AH: items currently priced by any ItemDB price source (Auctionator,
---      Auctioneer, TSM, the ItemDB scan) -- the "best" statistic.
---   2) Historical: only the sources that carry a "historical" statistic.
--- The source list, which of them are on and their precedence all come from
--- ItemDB (`/itemdb`); this tab reads `DB:GetPriceSources()` and never decides.
-
 local _, addon = ...
 local AceGUI = LibStub("AceGUI-3.0")
 local L = LibStub("AceLocale-3.0"):GetLocale("TOGProfessionMaster")
@@ -21,9 +12,6 @@ if ProfitTab._sortAsc == nil then ProfitTab._sortAsc = false end
 local ROW_H  = 16
 local ICON_W = 14
 
--- Column widths (scale-1.0). The recipe column has none: it is the list's one
--- auto-width column and takes whatever the fixed columns leave. The money
--- columns are wide enough to space the coin values apart.
 local COL = {
     icon       = ICON_W + 6,
     profession = 78,
@@ -37,10 +25,6 @@ local COL = {
 local BRAND = "|c" .. (addon.BrandColor or "ffFF8000")
 local RESET = "|r"
 
--- Special keys for the profession dropdown's Select All / Clear All rows.
--- They are real toggle items (so clicking them never closes the pullout),
--- but we reset them to unchecked the instant they fire so they act as
--- one-shot buttons rather than persistent checkboxes.
 local SELECT_ALL_KEY = "__togpm_select_all__"
 local CLEAR_ALL_KEY  = "__togpm_clear_all__"
 
@@ -52,10 +36,6 @@ local SUBTABS = {
 ProfitTab._subTab = ProfitTab._subTab or "live"
 ProfitTab._filters = ProfitTab._filters or {}
 
---- ItemDB's price-source registry -- `{ { id, name, detected, enabled,
---- precedence, statistics }, ... }` in the user's precedence -- or an empty
---- list against an ItemDB that predates the price API (the tab then shows
---- whatever sources its rows carry and nothing is pre-ticked).
 local function priceSources()
     local DB = addon.GetItemDB and addon:GetItemDB()
     if DB and type(DB.GetPriceSources) == "function" then
@@ -65,19 +45,12 @@ local function priceSources()
     return {}
 end
 
---- Source ids in the library's precedence -- the order the Source dropdown
---- lists them in.
 local function librarySourceOrder()
     local out = {}
     for _, src in ipairs(priceSources()) do out[#out + 1] = src.id end
     return out
 end
 
---- The sources that can answer a lookup right now (present on this machine
---- AND turned on in ItemDB), as a set. The Historical subtab is answered only
---- by sources carrying a "historical" statistic, which is exactly the rule
---- `Price.GetSaleHistorical` follows, so the filter never pre-ticks a source
---- the rows can never come from.
 local function enabledSourcesForMode(mode)
     local out = {}
     for _, src in ipairs(priceSources()) do
@@ -94,8 +67,6 @@ local function enabledSourcesForMode(mode)
     return out
 end
 
--- Resolved at call time, not captured at file scope — audit finding 6; see the
--- note in CraftingTab.lua.
 local function countKeys(t) return addon.UI.Count(t) end
 
 function ProfitTab:GetFilter(mode)
@@ -118,7 +89,6 @@ function ProfitTab:SyncProfessionSelection(filter, options)
     local valid = {}
     for _, p in ipairs(options.professions or {}) do valid[p] = true end
 
-    -- Back-compat with older single-select saved state.
     if filter.professions == nil and filter.profession ~= nil then
         if filter.profession and filter.profession ~= "all" and valid[filter.profession] then
             filter.professions = { [filter.profession] = true }
@@ -135,10 +105,6 @@ function ProfitTab:SyncProfessionSelection(filter, options)
         end
     end
 
-    -- Apply the "all except Enchanting" default ONLY the first time this filter
-    -- is built. After the user has interacted, an empty selection is intentional
-    -- (Clear All, or unticking every box) and must not be re-populated on the
-    -- next redraw.
     if not filter._professionsInitialized then
         filter._professionsInitialized = true
         local any = false
@@ -149,8 +115,6 @@ function ProfitTab:SyncProfessionSelection(filter, options)
             end
         end
         if not any then
-            -- Default to all professions EXCEPT Enchanting (profession ID 333).
-            -- Use the localized name so this works on all clients.
             local enchantingName = addon.PROF_NAMES and addon.PROF_NAMES[333]
             for _, p in ipairs(options.professions or {}) do
                 if p ~= enchantingName then
@@ -165,7 +129,6 @@ function ProfitTab:SyncCrafterSelection(filter, options)
     local valid = {}
     for _, c in ipairs(options.crafters or {}) do valid[c] = true end
 
-    -- Back-compat with older single-select saved state.
     if filter.crafters == nil and filter.crafter ~= nil then
         if filter.crafter and filter.crafter ~= "all" and valid[filter.crafter] then
             filter.crafters = { [filter.crafter] = true }
@@ -245,11 +208,6 @@ end
 function ProfitTab:SyncSourceSelection(filter, options)
     filter.sources = filter.sources or {}
 
-    -- Back-compat for SavedVariables written before v1.1.0, when this addon
-    -- keyed sources by its own per-statistic ids. ItemDB keys by PROVIDER
-    -- (one id per addon, the statistic is provenance on the row), so the old
-    -- keys fold into their provider: a provider is ticked if ANY of its old
-    -- keys was. The old keys are then dropped so they cannot re-fold.
     local FOLD = {
         ["togpm-ah"]            = "scan",
         ["auctionator-history"] = "auctionator",
@@ -311,9 +269,6 @@ function ProfitTab:ApplyFilters(rows)
     local search = addon.SearchFold(filter.search)
     for _, row in ipairs(rows or {}) do
         local ok = true
-        -- Multi-select profession filter. An explicit (non-nil) selection set
-        -- always applies; an EMPTY set means "no professions selected" and
-        -- intentionally matches no rows (do not treat empty as "show all").
         if filter.professions then
             ok = filter.professions[row.profession] and true or false
         end
@@ -364,18 +319,12 @@ function ProfitTab:RedrawCurrentTable()
     end
 end
 
--- Jump from a profit row to the Crafting tab and open that recipe there. The row
--- click is a hardware event, so the tab switch → CraftingTab:Draw →
--- Engine:OpenProfession (CastSpellByName) chain runs in the allowed protected
--- context, exactly like clicking the Crafting tab header itself.
 function ProfitTab:GoToCrafting(row)
     if not (row and row.recipeId) then return end
     local mw = addon.MainWindow
     local CT = addon.CraftingTab
     if not (mw and mw.tabs and CT and CT.RequestSelect) then return end
 
-    -- The Crafting tab can be hidden (profile.hideCraftingTab); without it there's
-    -- nowhere to navigate, so tell the user how to re-enable it.
     local profile = addon.lib and addon.lib.db and addon.lib.db.profile
     if profile and profile.hideCraftingTab then
         addon:Print(L["ProfitCraftTabHidden"])
@@ -386,15 +335,9 @@ function ProfitTab:GoToCrafting(row)
     mw:SelectTab("crafting")
 end
 
--- The row count lives in the main window's bottom-left status bar rather than
--- an in-tab label — it keeps the toolbar area clean and avoids fighting AceGUI
--- Label's fontstring re-anchoring. Only write it while the Profit Planner tab
--- is the active tab so a stray refresh can't clobber another tab's status line;
--- MainWindow:DrawTab restores the version string when you switch away.
 function ProfitTab:SetCountText(text)
     local mw = addon.MainWindow
     if mw and mw.activeTab == "ahprofit" and mw.SetStatusSuffix then
-        -- Version stays first in the status bar; the row count follows it.
         mw:SetStatusSuffix(text)
     end
 end
@@ -457,8 +400,6 @@ local function addCandidateItemId(out, seen, value)
     end
 end
 
--- Offline-test seam — the frame-free helpers. BuildRows below is already a
--- method and needs no seam. See Tests/ahprofit_spec.lua.
 ProfitTab._charShort            = charShort
 ProfitTab._moneyText            = moneyText
 ProfitTab._colorProfit          = colorProfit
@@ -485,10 +426,6 @@ function ProfitTab:BuildRows(mode)
                     local recipeItemId = tonumber(meta and meta.itemId)
                     local scannedItemId = itemIdFromLink(rd and rd.itemLink)
 
-                    -- Profit should be based on the produced item, not the recipe
-                    -- scroll item. For recipes that have a crafted output ID,
-                    -- explicitly ignore recipe-scroll IDs (for example Savory
-                    -- Deviate Delight: crafted 6657 vs recipe scroll 6661).
                     addCandidateItemId(candidateIds, seenIds, craftedItemId)
                     if scannedItemId and scannedItemId ~= recipeItemId then
                         addCandidateItemId(candidateIds, seenIds, scannedItemId)
@@ -508,16 +445,11 @@ function ProfitTab:BuildRows(mode)
                             if mode == "history" then
                                 psell, psrc = addon.Price.GetSaleHistorical(probeId)
                                 if not psell then
-                                    -- In historical view, prefer history sources,
-                                    -- but fall back to live so rows don't falsely
-                                    -- read as unpriced when only live data exists.
                                     psell, psrc, page = addon.Price.GetSaleLive(probeId)
                                 end
                             else
                                 psell, psrc, page = addon.Price.GetSaleLive(probeId)
                                 if not psell then
-                                    -- In live view, accept history fallback if
-                                    -- live sources are unavailable for this item.
                                     psell, psrc = addon.Price.GetSaleHistorical(probeId)
                                 end
                             end
@@ -580,11 +512,8 @@ function ProfitTab:BuildToolbar(parent, mode, options)
     toolbar:SetFullWidth(true)
     parent:AddChild(toolbar)
 
-    -- Each mode's toolbar keeps its own controls.
     local key = function(name) return name .. ":" .. tostring(mode) end
 
-    -- Profession multi-select: a tick-box menu that stays open while ticking,
-    -- with Select All / Clear All at the top as rows that act and close it.
     local profItems = {
         { value = SELECT_ALL_KEY, text = "Select All", action = true },
         { value = CLEAR_ALL_KEY,  text = "Clear All",  action = true },
@@ -645,8 +574,6 @@ function ProfitTab:BuildToolbar(parent, mode, options)
         tipBody  = "Pick a crafter to filter recipes.",
     })
 
-    -- Typing re-filters the rows in place; a full redraw would rebuild this
-    -- box and drop the caret after the first key.
     addon.GUI.ToolbarSearch(toolbar, {
         width     = 210,
         aligned   = true,
@@ -692,9 +619,6 @@ function ProfitTab:BuildToolbar(parent, mode, options)
     })
 end
 
--- A header click, reported by the list (onSortChanged) after it has set its
--- own key and arrow: a new column starts ascending, the same column flips.
--- The list is externalSort, so SortRows orders the rows.
 function ProfitTab:OnSortChanged(key, desc)
     self._sortCol = key or "profit"
     self._sortAsc = not desc
@@ -775,7 +699,6 @@ function ProfitTab:SortRows(rows)
     end
 end
 
---- The row icon: the crafted item's, else the recipe's, else the question mark.
 local function rowIcon(row)
     return (row.displayItemId and addon.Item.GetIcon(row.displayItemId))
         or (row.itemId and addon.Item.GetIcon(row.itemId))
@@ -791,7 +714,6 @@ local function sourceText(source)
     return source or "|cff888888No price|r"
 end
 
---- The item tooltip plus the planner's own lines, for the row under the pointer.
 function ProfitTab:ShowRowTooltip(row, owner)
     addon.Tooltip.Owner(owner)
 
@@ -802,17 +724,11 @@ function ProfitTab:ShowRowTooltip(row, owner)
     elseif row.itemId then
         GameTooltip:SetItemByID(row.itemId)
     else
-        -- Fallback if no item info available
         GameTooltip:SetText(row.recipe, 1, 1, 1, 1, true)
     end
 
-    -- Add profit planner details
-    GameTooltip:AddLine(" ")  -- Blank line separator
+    GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Profit Planner:", 1, 0.82, 0, true)
-    -- wrap = true on both. `row.crafters` is a comma-joined list of every
-    -- guildmate who can make the item, so on a popular recipe it is the
-    -- longest line on the tooltip by a wide margin — and without the flag
-    -- it cannot break, so it sets the width of the whole frame.
     GameTooltip:AddLine("Profession: " .. row.profession, 0.9, 0.9, 0.9, true)
     GameTooltip:AddLine("Crafters: " .. row.crafters, 0.9, 0.9, 0.9, true)
     GameTooltip:AddLine("Price Source: " .. sourceText(row.source), 1, 1, 1, true)
@@ -820,14 +736,8 @@ function ProfitTab:ShowRowTooltip(row, owner)
         GameTooltip:AddLine("Price is stale (>14 days old)", 1, 0.82, 0, true)
     end
 
-    -- The same recipe block every other tab shows. Explicit rather than
-    -- inherited: the global hook is OnTooltipSetItem, so the SetText
-    -- fallback above (a recipe with no resolvable item) carried nothing
-    -- at all, and the block renders once per tooltip either way.
     addon.ItemLink.AppendRecipeBlocks(GameTooltip, row.profId, row.recipeId, row.itemId)
 
-    -- Click hints (the whole tooltip in this tab is intentionally plain
-    -- English, matching the lines above).
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Click to open in the Crafting tab", 0.4, 0.8, 1, true)
     GameTooltip:AddLine("Shift-click to link in chat", 0.6, 0.6, 0.6, true)
@@ -835,11 +745,6 @@ function ProfitTab:ShowRowTooltip(row, owner)
     GameTooltip:Show()
 end
 
--- The rows: a LibAceGUIWidgets RowList (MINOR 36), built once per session on a
--- host the tab owns (addon.GUI.ParkList). It draws the header bar, sort arrow,
--- banding, hover highlight and scrollbar. The list is externalSort: a header
--- click comes back through onSortChanged, and SortRows orders the rows by the
--- same rule it always did (source by its label, ties by recipe name).
 local function headerTip(text) return text .. " Click to sort." end
 
 function ProfitTab:BuildList(host)
@@ -876,9 +781,7 @@ function ProfitTab:BuildList(host)
         onRowLeave = function() GameTooltip:Hide() end,
         onRowClick = function(row, _, _, button)
             if button ~= "LeftButton" then return end
-            -- Shift-click keeps the standard "link item in chat" behaviour.
             if addon.ItemLink.Click(row.itemLink) then return end
-            -- Plain click jumps to the Crafting tab and opens this recipe there.
             ProfitTab:GoToCrafting(row)
         end,
     })
@@ -895,7 +798,6 @@ function ProfitTab:DrawTable(container, mode)
     local filterOptions = self:BuildFilterOptions(baseRows)
     self:BuildToolbar(container, mode, filterOptions)
 
-    -- Row count is shown in the window status bar (see SetCountText), not here.
     self:SetCountText(BRAND .. "Loading..." .. RESET)
 
     self._rows = self:ApplyFilters(baseRows)
@@ -907,8 +809,6 @@ function ProfitTab:DrawTable(container, mode)
         group:SetFullHeight(true)
         group:SetLayout("Fill")
         container:AddChild(group)
-        -- Released on a subtab or tab switch: the rows belong to that draw,
-        -- and the list's host goes back to UIParent through ParkList.
         addon.W:OnWidgetRelease(group, "togpm:profitList", function()
             GameTooltip:Hide()
             self._rows, self._baseRows = nil, nil
@@ -917,9 +817,6 @@ function ProfitTab:DrawTable(container, mode)
         local list = addon.GUI.ParkList(self, "_list", group, function(host)
             return self:BuildList(host)
         end)
-        -- Each subtab keeps its own scroll position across redraws and
-        -- /reload. The key is set before SetData so the scroll-to-top that
-        -- SetData reports lands on this subtab, then the saved row goes back.
         local key = (mode == "history") and "ahprofit_history" or "ahprofit_live"
         local saved = addon.GUI.ListScroll.Get(key)
         self._scrollKey = key
@@ -934,8 +831,6 @@ end
 function ProfitTab:Draw(container)
     container:SetLayout("Fill")
 
-    -- Load saved subtab selection from persistent storage. The settings DB is
-    -- addon.lib.db (there is no addon.db), so the old reference silently failed.
     local db = addon.lib and addon.lib.db and addon.lib.db.char
     local savedSubTab = db and db.profitSubTab or "live"
     self._subTab = savedSubTab
@@ -947,7 +842,6 @@ function ProfitTab:Draw(container)
     tabs:SetTabs(SUBTABS)
     tabs:SetCallback("OnGroupSelected", function(widget, _, group)
         self._subTab = group
-        -- Save subtab selection to persist across reloads
         if db then
             db.profitSubTab = group
         end

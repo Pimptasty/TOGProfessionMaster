@@ -1,8 +1,3 @@
--- TOG Profession Master — Settings
--- AceConfig-3.0 option table.  Registered with AceConfigRegistry so it
--- appears under ESC → Options → Addons → TOG Profession Master.
--- Also opened directly by /togpm settings and Shift+Left-click on minimap.
-
 local _, addon = ...
 local Ace         = addon.lib
 local AceConfig   = LibStub("AceConfig-3.0",       true)
@@ -16,30 +11,8 @@ if not AceConfig or not AceDialog then
     return
 end
 
--- ---------------------------------------------------------------------------
--- Cross-guild diagnostics
--- A live, read-only snapshot rendered as a "description" on the Cross-Guild
--- tab so testers can see cross-guild state at a glance instead of running /run
--- probes: dependency status, known rosters (home + sisters) with counts, the
--- configured allied guilds, crafter counts per guild, and persisted sister
--- rosters. The description's `name` is a function, so AceConfig re-evaluates it
--- every render — the Refresh button just forces a re-render via NotifyChange.
--- ---------------------------------------------------------------------------
-
--- Shared, not a private copy — same function as addon.UI.Brand, which also
--- guards nil. Kept under the short local name this file's 6 call sites use.
--- Resolved at call time, not captured at file scope — audit finding 6; see the
--- note in CraftingTab.lua.
 local function og(s) return addon.UI.Brand(s) end
 
--- ---------------------------------------------------------------------------
--- Crafter-alert sound / visual options — the two dropdowns in the Alerts section.
--- ---------------------------------------------------------------------------
--- Sounds: raw numeric SoundKit IDs, the same style the alert already used
--- (PlaySound(878)). All are core kits present on every supported Classic flavor
--- (verified IDs). Selecting one in the dropdown previews it. Option labels are
--- kept in English deliberately — they're short game terms most addons don't
--- translate; the dropdown's own name/desc ARE localized.
 local ALERT_SOUNDS = {
     [878]  = "Chime (default)",
     [8960] = "Ready Check",
@@ -50,10 +23,6 @@ local ALERT_SOUNDS = {
 }
 local ALERT_SOUND_SORTING = { 878, 8960, 8959, 5274, 3081, 3175 }
 
--- Visuals: a style key the alert renderer (addon:FireCrafterAlertVisual) maps to
--- a canned WoW effect — a full-screen flash in one of three tints, or a taskbar/
--- window flash (FlashClientIcon, which flashes the game in the OS taskbar — handy
--- when you're alt-tabbed).
 local ALERT_VISUALS = {
     flashGold   = "Screen flash \226\128\148 gold",
     flashRed    = "Screen flash \226\128\148 red",
@@ -66,10 +35,6 @@ local ALERT_VISUAL_SORTING = { "flashGold", "flashRed", "flashBlue", "raidWarnin
 
 local function countPairs(t) return addon.UI.Count(t) end
 
--- A full-width on/off toggle for one line of the item tooltip. `key` is the
--- profile key and `label` the locale key (its "Desc" twin is the tooltip).
--- Shipped on, so nil reads as on. `recipePart` greys the toggle out while the
--- recipe-details mode is "never", which hides that whole block regardless.
 local function ToolTipToggle(key, label, order, recipePart)
     return {
         name     = L[label],
@@ -91,10 +56,6 @@ local function BuildCrossGuildDiagnostics()
     local DS  = addon.Scanner and addon.Scanner.DS
     local gdb = addon:GetGuildDb()
 
-    -- Dependencies -----------------------------------------------------------
-    -- DeltaSync carries the profession DATA exchange; LibGuildRoster carries
-    -- the list, the roster pull and the relay (MINOR 18). "sister sync" is the
-    -- library's own answer to whether its pull path is up right now.
     lines[#lines + 1] = og("Dependencies")
     if DS then
         lines[#lines + 1] = "  DeltaSync: loaded"
@@ -111,7 +72,6 @@ local function BuildCrossGuildDiagnostics()
         lines[#lines + 1] = "  LibGuildRoster: |cffff4040not loaded|r"
     end
 
-    -- Known rosters ----------------------------------------------------------
     lines[#lines + 1] = " "
     lines[#lines + 1] = og("Known rosters")
     if GR and GR.GetKnownRosters then
@@ -130,7 +90,6 @@ local function BuildCrossGuildDiagnostics()
         lines[#lines + 1] = "  |cffaaaaaa(roster library unavailable)|r"
     end
 
-    -- Configured allied guilds ----------------------------------------------
     lines[#lines + 1] = " "
     lines[#lines + 1] = og("Configured allied guilds")
     local sisters = addon:GetSisterGuilds() or {}
@@ -142,11 +101,10 @@ local function BuildCrossGuildDiagnostics()
         end
     end
 
-    -- Crafter data by guild --------------------------------------------------
     lines[#lines + 1] = " "
     lines[#lines + 1] = og("Crafter data by guild")
     if gdb then
-        local byTag = {}   -- tag -> set of distinct charKeys
+        local byTag = {}
         for _, profRecipes in pairs(gdb.recipes or {}) do
             for _, rd in pairs(profRecipes) do
                 if rd.crafters then
@@ -168,10 +126,6 @@ local function BuildCrossGuildDiagnostics()
             if tag == myTag or tag == addon.PersonalTag or not (GR and GR.IsInAnyRoster) then
                 lines[#lines + 1] = string.format("  %s  \226\128\148  %d crafters", nm, total)
             else
-                -- Sister/foreign tag: the gate keeps only crafters whose key is
-                -- found in a known roster; the rest get purged. Break it down so
-                -- we can see whether the misses are alts (recognizable mains'
-                -- alts) or a key-normalization issue (e.g. all on one realm).
                 local inRoster, orphans = 0, {}
                 for ck in pairs(cks) do
                     if GR:IsInAnyRoster(ck) then
@@ -191,9 +145,6 @@ local function BuildCrossGuildDiagnostics()
         if not any then lines[#lines + 1] = "  |cffaaaaaa(no crafter data)|r" end
     end
 
-    -- Persisted sister rosters ----------------------------------------------
-    -- The library's SavedVariables (LibGuildRosterDB), not TOGPM's: since
-    -- v1.0.10 nothing of the roster is kept here.
     local sdb = GR and GR.GetSisterDb and GR:GetSisterDb()
     if sdb and type(sdb.sisterRosters) == "table" and next(sdb.sisterRosters) then
         lines[#lines + 1] = " "
@@ -208,18 +159,12 @@ local function BuildCrossGuildDiagnostics()
     return table.concat(lines, "\n")
 end
 
--- /togpm xgdiag — dump the same cross-guild diagnostics to chat (raw print, no
--- addon prefix) so it's easy to copy-paste for troubleshooting.
 function addon:PrintCrossGuildDiagnostics()
     print("|c" .. (addon.BrandColor or "ffFF8000") .. "UPM cross-guild diagnostics|r")
     for line in (BuildCrossGuildDiagnostics() .. "\n"):gmatch("(.-)\n") do
         print(line)
     end
 end
-
--- ---------------------------------------------------------------------------
--- Option table
--- ---------------------------------------------------------------------------
 
 local OPTIONS = {
     name    = "Ultimate Profession Master",
@@ -234,7 +179,6 @@ local OPTIONS = {
             order = 1,
             args = {
 
-        -- ---- Display -------------------------------------------------------
         displayHeader = {
             name  = L["SettingsDisplayHeader"],
             type  = "header",
@@ -254,8 +198,6 @@ local OPTIONS = {
                     if val then icon:Show("TOGProfessionMaster")
                     else        icon:Hide("TOGProfessionMaster") end
                 end
-                -- Say how to get it back: the string was translated in every
-                -- locale and never printed until v1.7.0.
                 if not val then addon:Print(L["MinimapHidden"]) end
             end,
         },
@@ -269,7 +211,6 @@ local OPTIONS = {
             set   = function(_, val)
                 Ace.db.profile.persistProfFilter = val
                 if not val then
-                    -- Clear the saved filter (shared helper — same key BrowserTab persists).
                     local _, setProfFilter = addon.GUI.PersistentChoice("profile", "savedProfFilter")
                     setProfFilter(0)
                 end
@@ -300,20 +241,6 @@ local OPTIONS = {
             hidden = function() return addon:UGRNicknameAPI() ~= nil end,
         },
 
-        -- UI Language Override. "auto" follows the WoW client's GetLocale();
-        -- any other value forces TOGPM's own UI strings into that locale even
-        -- on a different client (in-game item / spell / NPC names still come
-        -- from Blizzard's APIs and render in the client's actual language —
-        -- this only overrides strings the addon itself ships). The
-        -- ApplyLocaleOverride function in TOGProfessionMaster.lua mutates the
-        -- AceLocale L table in place at OnInitialize and on each set here,
-        -- so already-open windows pick up the change on next refresh; a
-        -- /reload is recommended to be safe (some captured strings may have
-        -- been formatted into widgets already).
-        --
-        -- Dropdown labels are intentionally NOT localized — they always
-        -- show in each language's native script so users can recognize
-        -- their language regardless of the current UI language.
         uiLanguageOverride = {
             name   = L["SettingsUILangOverride"],
             desc   = L["SettingsUILangOverrideDesc"],
@@ -334,8 +261,6 @@ local OPTIONS = {
                 koKR  = "한국어",
                 zhCN  = "简体中文",
                 zhTW  = "繁體中文",
-                -- WoW's default fonts ship no Thai glyphs, so the native script
-                -- would render as boxes. English label on purpose.
                 thTH  = "Thai",
                 filPH = "Filipino",
             },
@@ -349,9 +274,6 @@ local OPTIONS = {
             end,
         },
 
-        -- Whole-window UI scale. Lets the window (Crafting tab included) take
-        -- less screen space than the resize floor allows, by scaling every
-        -- element proportionally rather than shrinking the layout.
         windowScale = {
             name      = L["SettingsWindowScale"],
             desc      = L["SettingsWindowScaleDesc"],
@@ -370,8 +292,6 @@ local OPTIONS = {
             end,
         },
 
-        -- Background opacity: the window's fills only, so the contents stay
-        -- readable over the world. Applied live when the window is open.
         windowOpacity = {
             name      = L["SettingsWindowOpacity"],
             desc      = L["SettingsWindowOpacityDesc"],
@@ -381,8 +301,6 @@ local OPTIONS = {
             max       = 1,
             step      = 0.05,
             isPercent = true,
-            -- MainWindow owns the clamp (it loads before this file in every
-            -- TOC), so the slider shows exactly what the window applies.
             get       = function() return addon.MainWindow:GetOpacity() end,
             set       = function(_, val)
                 Ace.db.profile.windowOpacity = val
@@ -390,9 +308,6 @@ local OPTIONS = {
             end,
         },
 
-        -- Rows one mouse-wheel notch moves in every list (operator, 2026-12-05:
-        -- "can we have a setting to increase the scroll speed on the crafting
-        -- tab?"). Applied live to every list already built.
         listScrollRows = {
             name  = L["SettingsListScrollRows"],
             desc  = L["SettingsListScrollRowsDesc"],
@@ -408,8 +323,6 @@ local OPTIONS = {
             end,
         },
 
-        -- The same two controls for the Reagent Tracker (minimap right-click).
-        -- ReagentTracker owns both clamps, as MainWindow does for its pair.
         trackerScale = {
             name      = L["SettingsTrackerScale"],
             desc      = L["SettingsTrackerScaleDesc"],
@@ -441,23 +354,12 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Sync ----------------------------------------------------------
         syncHeader = {
             name  = L["SettingsSyncHeader"],
             type  = "header",
             order = 5,
         },
 
-        -- Guild-only sync mode. For private/emulated servers (e.g. Whitemane)
-        -- that don't deliver addon messages over WHISPER, which breaks normal
-        -- peer sync. Reroutes DeltaSync's directed channels onto the guild
-        -- channel. Realm-scoped (Ace.db.realm) — set once per server, applies
-        -- to all your alts there. Feature-detected: the toggle is hidden unless
-        -- the loaded DeltaSync exposes guild-mode (MINOR >= 13). `get` reads the
-        -- live library state when available so the box always matches reality;
-        -- `set` flips DeltaSync (which persists via the onChanged wired in
-        -- Scanner) and also writes the realm DB directly as a belt-and-suspenders
-        -- guard for the rare case the flip is rejected before init.
         guildMode = {
             name  = L["SettingsGuildMode"],
             desc  = L["SettingsGuildModeDesc"],
@@ -481,7 +383,6 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Cooldowns -----------------------------------------------------
         cooldownsHeader = {
             name  = L["SettingsCooldownsHeader"],
             type  = "header",
@@ -497,32 +398,25 @@ local OPTIONS = {
             set   = function(_, val) Ace.db.profile.mailReadyOnly = val end,
         },
 
-        -- ---- Crafting ------------------------------------------------------
         craftingHeader = {
             name  = L["SettingsCraftingHeader"],
             type  = "header",
             order = 12,
         },
 
-        -- ON by default: TOGPM stays out of the crafting window when you open a
-        -- profession — Blizzard's UI (or TSM/Skillet) owns it, and no second
-        -- window appears beside it. The Crafting tab is still usable from the
-        -- main window. Untick to let TOGPM manage the window (legacy takeover
-        -- behavior below applies). Needs /reload.
         craftingHandsOff = {
             name  = L["SettingsCraftingHandsOff"],
             desc  = L["SettingsCraftingHandsOffDesc"],
             type  = "toggle",
             width = "full",
             order = 12.01,
-            get   = function() return Ace.db.profile.craftingHandsOff ~= false end,  -- default ON
+            get   = function() return Ace.db.profile.craftingHandsOff ~= false end,
             set   = function(_, val)
                 Ace.db.profile.craftingHandsOff = val and true or false
                 addon:Print(L["SettingsCraftingReloadHint"])
             end,
         },
 
-        -- Off by default. Remove the Crafting tab from the main window entirely.
         hideCraftingTab = {
             name  = L["SettingsHideCraftingTab"],
             desc  = L["SettingsHideCraftingTabDesc"],
@@ -536,10 +430,6 @@ local OPTIONS = {
             end,
         },
 
-        -- Off by default: opening a profession opens Blizzard's own crafting
-        -- window (with the TOGPM button on it to switch). Tick to open straight
-        -- into the TOGPM Crafting tab instead. Only applies when "Don't take
-        -- over the crafting window" is OFF.
         craftingTakeover = {
             name  = L["SettingsCraftingTakeover"],
             desc  = L["SettingsCraftingTakeoverDesc"],
@@ -551,8 +441,6 @@ local OPTIONS = {
             set   = function(_, val) Ace.db.profile.craftingTakeover = val and true or false end,
         },
 
-        -- Off by default. Reopen whichever crafting UI you used last (Blizzard
-        -- or TOGPM); when a choice is saved it overrides the toggle above.
         craftingRememberLast = {
             name  = L["SettingsCraftingRememberLast"],
             desc  = L["SettingsCraftingRememberLastDesc"],
@@ -564,10 +452,6 @@ local OPTIONS = {
             set   = function(_, val) Ace.db.profile.craftingRememberLast = val and true or false end,
         },
 
-        -- The craft queue is deliberately KEPT when you switch the Crafting-tab
-        -- profession dropdown (so you can bounce between professions toward one
-        -- goal). This opt-in flips that to "clear on switch" for players who
-        -- want a clean queue per profession. Off by default.
         clearQueueOnProfSwitch = {
             name  = L["SettingsClearQueueOnProfSwitch"],
             desc  = L["SettingsClearQueueOnProfSwitchDesc"],
@@ -578,7 +462,6 @@ local OPTIONS = {
             set   = function(_, val) Ace.db.profile.clearQueueOnProfSwitch = val and true or false end,
         },
 
-        -- ---- Crafter Alerts ------------------------------------------------
         alertsHeader = {
             name  = L["SettingsAlertsHeader"],
             type  = "header",
@@ -619,12 +502,11 @@ local OPTIONS = {
             order    = 17.25,
             values   = ALERT_SOUNDS,
             sorting  = ALERT_SOUND_SORTING,
-            -- Greyed out while alert audio is muted above — the pick has no effect then.
             disabled = function() return Ace.db.profile.crafterAlertSuppressAudio end,
             get      = function() return Ace.db.profile.crafterAlertSound or 878 end,
             set      = function(_, val)
                 Ace.db.profile.crafterAlertSound = val
-                PlaySound(val)   -- preview the chosen sound
+                PlaySound(val)
             end,
         },
 
@@ -640,7 +522,7 @@ local OPTIONS = {
             set      = function(_, val)
                 Ace.db.profile.crafterAlertVisual = val
                 if addon.FireCrafterAlertVisual then
-                    addon:FireCrafterAlertVisual(val, L["AlertCrafterOnlineBanner"])  -- preview
+                    addon:FireCrafterAlertVisual(val, L["AlertCrafterOnlineBanner"])
                 end
             end,
         },
@@ -668,19 +550,11 @@ local OPTIONS = {
             desc  = L["SettingsCooldownReminderIntervalDesc"],
             type  = "input",
             order = 19.5,
-            -- Stored value is an integer; display layer shows it as a string
-            -- and renders 0 as empty so "off" looks like an empty field
-            -- (avoids the visual "0" that users tend to interpret as a
-            -- placeholder rather than a real setting).
             get   = function()
                 local m = tonumber(Ace.db.profile.cooldownAlertReminderMinutes) or 0
                 if m <= 0 then return "" end
                 return tostring(m)
             end,
-            -- Validate-first / set-second: validate runs on Enter and gates
-            -- the set call, so any bad input never reaches the saved
-            -- variable. Both functions share the same "empty | off | 0..1440"
-            -- parse so the rules can't drift.
             validate = function(_, val)
                 local trimmed = strtrim(val or "")
                 if trimmed == "" or trimmed:lower() == "off" then return true end
@@ -709,18 +583,12 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Auction House -------------------------------------------------
         ahHeader = {
             name  = L["SettingsAHHeader"],
             type  = "header",
             order = 19.7,
         },
 
-        -- The nine price-source toggles that sat here until v1.1.0 (own scan,
-        -- auto-scan, scan delay, Auctionator / Auctioneer / TSM and their
-        -- fallbacks) are ItemDB's now, with the ladder they controlled, and are
-        -- set in ItemDB's own window for every TOG addon at once. This button
-        -- opens it; a player's earlier choices were carried over on first login.
         ahPriceSources = {
             name  = L["SettingsAHPriceSources"],
             desc  = L["SettingsAHPriceSourcesDesc"],
@@ -737,25 +605,9 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Global item tooltip lines ------------------------------------
-        -- The addon hooks the global item tooltip (bags, AH, chat links,
-        -- vendor, etc.) and appends: a crafters list (who in your guild can
-        -- make this), an IDs line (itemId / spellId — for troubleshooting icon
-        -- or link issues), the recipe block's difficulty, sources and unlearned
-        -- characters, and vendor buy and sell prices. Every one of those has its
-        -- own toggle below.
-        -- Defaults (the AceDB defaults in TOGProfessionMaster.lua): crafters ON
-        -- (since v1.0.7), IDs OFF (a diagnostic footer), every recipe part and
-        -- both vendor rows ON. Each checkbox reads a missing key as that default,
-        -- the same way the tooltip code does. (This comment used to say crafters
-        -- defaulted off, a stale belief that hid a reader disagreeing with its
-        -- own checkbox.)
         tooltipHeader = {
             name  = L["SettingsTooltipHeader"],
             type  = "header",
-            -- Not 19.50: cooldownAlertReminderMinutes is 19.5, the same number,
-            -- and a tie left the cooldown section's last field to AceConfig's
-            -- tie-break, which could place it under this header.
             order = 19.505,
         },
         tooltipShowCrafters = {
@@ -786,15 +638,9 @@ local OPTIONS = {
             type  = "toggle",
             order = 19.52,
             width = "full",
-            -- `== true`, not `~= false`: IDs ship OFF, so a missing key is off.
-            -- The old spelling showed the box ticked over a hidden line.
             get   = function() return Ace.db.profile.tooltipShowIds == true end,
             set   = function(_, val) Ace.db.profile.tooltipShowIds = val and true or false end,
         },
-        -- No width slider here, and there will not be one. Tooltip width is an
-        -- engine-side preset: a line opts into it by passing the `wrap` flag to
-        -- AddLine/SetText, and there is nothing to configure. See the note at the
-        -- top of GUI/SharedWidgets.lua.
         tooltipRecipeDetails = {
             name   = L["SettingsTooltipRecipeDetails"],
             desc   = L["SettingsTooltipRecipeDetailsDesc"],
@@ -812,21 +658,12 @@ local OPTIONS = {
             get   = function() return Ace.db.profile.tooltipRecipeDetails or "auto" end,
             set   = function(_, val) Ace.db.profile.tooltipRecipeDetails = val end,
         },
-        -- One toggle per line the tooltip can carry (the operator, 2026-10-10:
-        -- "each thing that shows up on the link be it's own on/off setting").
-        -- The three recipe parts grey out under "Never", which hides them all.
         tooltipRecipeDifficulty = ToolTipToggle("tooltipRecipeDifficulty", "SettingsTooltipDifficulty", 19.531, true),
         tooltipRecipeSources    = ToolTipToggle("tooltipRecipeSources",    "SettingsTooltipSources",    19.532, true),
         tooltipRecipeUnlearned  = ToolTipToggle("tooltipRecipeUnlearned",  "SettingsTooltipUnlearned",  19.533, true),
         tooltipVendorBuy        = ToolTipToggle("tooltipVendorBuy",        "SettingsTooltipVendorBuy",  19.54),
         tooltipVendorSell       = ToolTipToggle("tooltipVendorSell",       "SettingsTooltipVendorSell", 19.55),
 
-        -- ---- Phase filtering (TBC Anniversary only) ------------------------
-        -- Only meaningful on TBC clients; hidden on Vanilla / Wrath / Cata /
-        -- MoP where there's nothing to filter. The recipe DB ships with a
-        -- `phase` field on Phase 2+ TBC recipes (sourced at build time from
-        -- ATT — see tools/att_extract_phase.py). GUI/MissingRecipesTab.lua
-        -- skips any recipe with phase > tbcAnniversaryPhase on TBC clients.
         phaseHeader = {
             name   = L["SettingsTBCPhaseHeader"],
             type   = "header",
@@ -846,21 +683,10 @@ local OPTIONS = {
                 [3] = L["SettingsTBCPhase3"],
                 [4] = L["SettingsTBCPhase4"],
             },
-            -- Explicit order so the dropdown lists Phase 1 → 4 instead of
-            -- AceConfig's default alphabetical-by-label sort (which would
-            -- put "Phase 2 (SSC / Tempest Keep)" before "Phase 1 (...)"
-            -- depending on the localised label text).
             sorting = { 1, 2, 3, 4 },
-            -- `or 4` matches the DB default and RecipeGate's fallback; see the
-            -- note on tbcAnniversaryPhase in TOGProfessionMaster.lua. A getter
-            -- that answered 2 here would show the user a filter they are not
-            -- actually running.
             get = function() return Ace.db.profile.tbcAnniversaryPhase or 4 end,
             set = function(_, val)
                 Ace.db.profile.tbcAnniversaryPhase = val
-                -- Re-render Missing Recipes if it's the active tab so the
-                -- filter change takes effect immediately rather than on
-                -- next refresh.
                 if addon.MainWindow and addon.MainWindow.activeTab == "missing"
                    and addon.MissingRecipesTab and addon.MissingRecipesTab.RefreshList then
                     addon.MissingRecipesTab:RefreshList()
@@ -868,7 +694,6 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Debug ---------------------------------------------------------
         debugHeader = {
             name  = L["SettingsDevHeader"],
             type  = "header",
@@ -887,7 +712,6 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Data management -----------------------------------------------
         dataHeader = {
             name  = L["SettingsDataHeader"],
             type  = "header",
@@ -935,12 +759,6 @@ local OPTIONS = {
                 end
                 addon:DebugPrint("Purge(guild): cleared gdb + invalidated browser cache; activeTab=",
                     addon.MainWindow and addon.MainWindow.activeTab or "?")
-                -- QueueRefresh, NOT Refresh: this func runs inside the AceConfig
-                -- execute-button handler. A synchronous Refresh() lays out the
-                -- main window's AceGUI tab mid-callback, which silently fails to
-                -- apply — the purged rows stay on screen until a clean redraw
-                -- (e.g. a tab switch). QueueRefresh defers the redraw one tick out
-                -- of this handler — exactly what it exists for.
                 if addon.MainWindow then addon.MainWindow:QueueRefresh() end
             end,
         },
@@ -956,7 +774,6 @@ local OPTIONS = {
                 local charKey = addon:GetCharacterKey()
                 local gdb     = addon:GetGuildDb()
                 if gdb then
-                    -- Remove charKey from all recipe crafters lists.
                     if gdb.recipes then
                         for _, profRecipes in pairs(gdb.recipes) do
                             for _, rd in pairs(profRecipes) do
@@ -974,9 +791,6 @@ local OPTIONS = {
                     addon.HashManager:DropCharacterLeaves(addon.Scanner and addon.Scanner.DS, gdb, { charKey })
                 end
                 addon:Print(L["MsgOwnDataPurged"])
-                -- See purgeGuildData: clear the Browser's recipe cache, and use
-                -- QueueRefresh (not Refresh) to defer the redraw out of this
-                -- button-click handler so AceGUI lays the tab out correctly.
                 if addon.BrowserTab and addon.BrowserTab.InvalidateCache then
                     addon.BrowserTab:InvalidateCache()
                 end
@@ -984,7 +798,6 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Sync Log ------------------------------------------------------
         syncLogHeader = {
             name  = L["SettingsSyncLogHeader"],
             type  = "header",
@@ -1010,8 +823,8 @@ local OPTIONS = {
             end,
         },
 
-            },  -- general.args
-        },      -- general tab
+            },
+        },
 
         crossguild = {
             name  = L["SettingsTabCrossGuild"],
@@ -1026,8 +839,6 @@ local OPTIONS = {
             order    = 44,
         },
 
-        -- A read-only notice shown to non-officers (the input below is disabled
-        -- for them). Officers don't see it (hidden).
         sisterGuildsReadOnly = {
             name     = L["SettingsSisterGuildsReadOnly"],
             type     = "description",
@@ -1042,8 +853,6 @@ local OPTIONS = {
             multiline = 5,
             width     = "full",
             order     = 45,
-            -- Guild-wide list: officer/GM only may edit (it federates to every
-            -- member). Members see it greyed/read-only.
             disabled  = function() return not addon:CanEditSisterGuilds() end,
             get = function() return table.concat(addon:GetSisterGuilds(), "\n") end,
             set = function(_, val)
@@ -1057,8 +866,6 @@ local OPTIONS = {
             desc  = L["SettingsCrossGuildSyncNowDesc"],
             type  = "execute",
             order = 46,
-            -- The library gossips the list and relays the held rosters; both
-            -- are no-ops while guildless or holding nothing, same as before.
             func  = function()
                 local GR = addon.Scanner and addon.Scanner.GuildRoster
                 if GR and GR.BroadcastSisterConfig then GR:BroadcastSisterConfig() end
@@ -1066,10 +873,6 @@ local OPTIONS = {
             end,
         },
 
-        -- The tag drawn after an allied guild member's name. Stored by
-        -- LibGuildRoster (MINOR 35) account-wide, shared with every TOG addon;
-        -- a player preference, not guild config, so anyone may edit it.
-        -- Greyed out under a library without tags.
         guildAbbrevs = {
             name      = L["SettingsGuildAbbrevs"],
             desc      = L["SettingsGuildAbbrevsDesc"],
@@ -1082,8 +885,6 @@ local OPTIONS = {
                 return not (GR and GR.GetGuildTag)
             end,
             get = function() return addon:GetGuildAbbrevOverridesText() end,
-            -- The library fires OnGuildTagsChanged for each guild it changes,
-            -- and addon:OnGuildTagsChanged repaints the window and this panel.
             set = function(_, val) addon:SetGuildAbbrevOverrides(val) end,
         },
 
@@ -1100,7 +901,6 @@ local OPTIONS = {
             order = 48,
         },
 
-        -- ---- Diagnostics ---------------------------------------------------
         diagHeader = {
             name  = L["SettingsCrossGuildDiagHeader"],
             type  = "header",
@@ -1124,7 +924,6 @@ local OPTIONS = {
             end,
         },
 
-        -- ---- Manual pull (testing) -----------------------------------------
         pullHeader = {
             name  = L["SettingsCrossGuildPullHeader"],
             type  = "header",
@@ -1145,24 +944,15 @@ local OPTIONS = {
             end,
         },
 
-            },  -- crossguild.args
-        },      -- crossguild tab
+            },
+        },
     },
 }
-
--- ---------------------------------------------------------------------------
--- Registration
--- ---------------------------------------------------------------------------
 
 hooksecurefunc(Ace, "OnInitialize", function(_self)
     AceConfig:RegisterOptionsTable("TOGProfessionMaster", OPTIONS)
     AceDialog:AddToBlizOptions("TOGProfessionMaster", "Ultimate Profession Master")
 
-    -- Persist the standalone settings window's position/size and selected tab
-    -- across /reload. AceConfigDialog keeps per-app status (Status[appName] =
-    -- { status = window geometry, groups = selected tab }) in a runtime-only
-    -- table, so it resets on reload. Back it with a SavedVariables table —
-    -- Ace.db.char.frames.settings — mirroring the main window's persistence.
     Ace.db.char.frames = Ace.db.char.frames or {}
     local frames = Ace.db.char.frames
     if type(frames.settings) ~= "table" then frames.settings = {} end
@@ -1173,26 +963,6 @@ hooksecurefunc(Ace, "OnInitialize", function(_self)
     AceDialog.Status["TOGProfessionMaster"] = frames.settings
 end)
 
--- ---------------------------------------------------------------------------
--- Direct open (Shift+left-click on minimap, or /togpm settings)
--- ---------------------------------------------------------------------------
-
--- Re-run the AceGUI layout over the whole widget tree, deepest first.
---
--- Why: AceGUI's ScrollFrame decides whether to SHOW its scrollbar by comparing
--- the scroll frame's height against a content height it CACHED during layout
--- (`LayoutFinished` → `content:SetHeight(height)` → `FixScroll`), not against
--- what the widgets actually measure now. Ace3 skinners — ElvUI in the report —
--- restyle AceGUI widgets AFTER AceConfigDialog has laid the options out, which
--- changes their real heights. The cached height stays at the pre-skin value, so
--- the ScrollFrame believes everything fits: no scrollbar appears, the options
--- past the bottom edge are clipped, and the mouse wheel doesn't help either
--- (`MoveScroll` is a no-op while `scrollBarShown` is false) — the bottom of the
--- Settings window becomes unreachable. Laying out again once the frame has
--- settled re-measures the skinned widgets and lets FixScroll put the bar up.
---
--- Deepest-first so inner content heights are final before each parent measures
--- them. Harmless when nothing skinned anything: the numbers come out the same.
 local function RelayoutTree(widget)
     if type(widget) ~= "table" then return end
     if type(widget.children) == "table" then
@@ -1207,8 +977,6 @@ function addon:OpenSettings()
         AceDialog:Close("TOGProfessionMaster")
     else
         AceDialog:Open("TOGProfessionMaster")
-        -- Twice: next frame for skins that restyle synchronously on show, and a
-        -- beat later for the ones that defer their own work to a timer.
         if C_Timer and C_Timer.After then
             for _, delay in ipairs({ 0, 0.2 }) do
                 C_Timer.After(delay, function()
@@ -1220,24 +988,13 @@ function addon:OpenSettings()
     end
 end
 
--- ---------------------------------------------------------------------------
--- Sync Log window
--- ---------------------------------------------------------------------------
-
 local syncLogWin
 local syncLogRefreshTimer
 local syncLogLiveHooked
--- The key the live refresh registers SYNC_LOG_UPDATED under. Its own table,
--- never the addon: CallbackHandler keeps one handler per (event, self).
 local syncLogListener = {}
--- Pause state: when true the live view is frozen so a text selection survives
--- long enough to copy. Entries keep landing in the ring buffer (SyncLog:Record is
--- untouched); syncLogPausedCount tracks how many arrived while frozen for the
--- title note, and unpausing calls RefreshSyncLog to catch the view up.
 local syncLogPaused = false
 local syncLogPausedCount = 0
 
--- Title bar: base title, plus a "(paused — N buffered)" note while frozen.
 function addon:UpdateSyncLogTitle()
     if not syncLogWin then return end
     local title = L["SyncLogTitle"]
@@ -1247,8 +1004,6 @@ function addon:UpdateSyncLogTitle()
     syncLogWin:SetTitle(title)
 end
 
--- Toggle the freeze. Unpausing resets the buffered counter and immediately
--- catches the view up to the current ring buffer.
 function addon:SetSyncLogPaused(paused)
     syncLogPaused = paused and true or false
     if not syncLogPaused then
@@ -1269,7 +1024,6 @@ function addon:OpenSyncLog()
         return
     end
 
-    -- Persist position + size across /reload, like the main window / settings.
     Ace.db.char.frames = Ace.db.char.frames or {}
     local st = Ace.db.char.frames.syncLog or {}
     Ace.db.char.frames.syncLog = st
@@ -1279,31 +1033,19 @@ function addon:OpenSyncLog()
     local win = AceGUI:Create("Frame")
     win:SetTitle(L["SyncLogTitle"])
     win:SetLayout("Fill")
-    win:SetStatusTable(st)                 -- AceGUI reads/writes pos+size here
+    win:SetStatusTable(st)
     win:SetCallback("OnClose", function(w) w:Hide() end)
     syncLogWin = win
 
-    -- Read-only, COPYABLE multiline box. Plain text (no |c colour codes) so it
-    -- pastes cleanly. Created ONCE and reused — RefreshSyncLog just calls SetText,
-    -- so it's never released/recreated (cheap, keeps scroll position).
     local eb = AceGUI:Create("MultiLineEditBox")
     if eb then
-        eb:SetLabel(" ")   -- reserve the header-row height above the edit area
+        eb:SetLabel(" ")
         eb:DisableButton(true)
         eb:SetFullWidth(true)
         eb:SetFullHeight(true)
         win:AddChild(eb)
         win._editbox = eb
 
-        -- Column headers, positioned to line up with the DATA columns. A single
-        -- space-padded header string can't align in WoW's proportional font — the
-        -- short header words ("Time"/"Event"…) are far narrower than the digit-heavy
-        -- rows, so everything downstream drifts left (what the user saw). Instead we
-        -- MEASURE where each column starts — in the box's own font, on a
-        -- representative "send …" row — and anchor a separate header label at that x
-        -- just above the text. Left-anchored so it holds on resize. Exact for "send"
-        -- rows, within a couple px for "recv". Raw-frame use is safe: this box is
-        -- created once for the persistent window and never recycled.
         if eb.editBox and eb.frame then
             local fp, fsz, ff = eb.editBox:GetFont()
             local li = 0
@@ -1311,12 +1053,7 @@ function addon:OpenSyncLog()
             local meas = eb.frame:CreateFontString(nil, "OVERLAY")
             meas:SetFont(fp, fsz, ff); meas:Hide()
             local function wof(s) meas:SetText(s); return meas:GetStringWidth() end
-            local TS = "2026-07-01 10:27:50"   -- 19-char stand-in for the timestamp
-            -- Column start offsets = width of the row prefix up to each column, in
-            -- the box font; must mirror RefreshSyncLog's "%s  %-7s  %9s  %-18s  %s".
-            -- Peer/Detail get a +10px nudge: the measured offsets assume a tiny "0 B"
-            -- size, but real sizes are wider (more digits), which pushes those two
-            -- data columns right — so the headers need to shift right to match.
+            local TS = "2026-07-01 10:27:50"
             local cols = {
                 { "Time",   0 },
                 { "Event",  wof(("%s  "):format(TS)) },
@@ -1335,8 +1072,6 @@ function addon:OpenSyncLog()
             end
         end
 
-        -- Read-only without losing copyability: select + Ctrl+C don't fire
-        -- OnTextChanged(userInput); typing / paste / delete do — revert those.
         local edit = eb.editBox
         if edit then
             edit:HookScript("OnTextChanged", function(box, userInput)
@@ -1348,12 +1083,6 @@ function addon:OpenSyncLog()
         end
     end
 
-    -- Pause button: freezes the live view so a text selection survives long
-    -- enough to copy. Entries keep accumulating in the ring buffer while paused;
-    -- unpausing catches the view up (see SetSyncLogPaused). Raw button on the
-    -- persistent, never-recycled window frame — same rationale as the column-
-    -- header fontstrings above: AceGUI's Fill layout hosts only the editbox, and
-    -- this frame is created once and never returned to the widget pool.
     if not win._pauseBtn and win.frame then
         local btn = CreateFrame("Button", nil, win.frame, "UIPanelButtonTemplate")
         btn:SetSize(72, 20)
@@ -1361,9 +1090,6 @@ function addon:OpenSyncLog()
         btn:SetScript("OnClick", function()
             addon:SetSyncLogPaused(not syncLogPaused)
         end)
-        -- Sit in the reserved label-row gap at the top-right, above the text and
-        -- clear of the left-aligned column headers. Bump the frame level so the
-        -- click lands on the button, not the editbox behind it.
         local anchor = (win._editbox and win._editbox.frame) or win.frame
         btn:ClearAllPoints()
         btn:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", -2, 4)
@@ -1371,16 +1097,11 @@ function addon:OpenSyncLog()
         win._pauseBtn = btn
     end
 
-    -- Live refresh while open. SyncLog:Record / :Clear fire SYNC_LOG_UPDATED;
-    -- debounce it (sync bursts fire many times a second) and skip when closed.
-    -- Registered once for the addon's lifetime.
     if not syncLogLiveHooked then
         syncLogLiveHooked = true
         addon.RegisterCallback(syncLogListener, "SYNC_LOG_UPDATED", function()
             if not (syncLogWin and syncLogWin.frame and syncLogWin.frame:IsShown()) then return end
             if syncLogPaused then
-                -- Frozen: leave the view (and the user's selection) alone. The
-                -- entry is already in the ring buffer; just tally it for the note.
                 syncLogPausedCount = syncLogPausedCount + 1
                 addon:UpdateSyncLogTitle()
                 return
@@ -1393,7 +1114,7 @@ function addon:OpenSyncLog()
         end)
     end
 
-    addon:SetSyncLogPaused(syncLogPaused)   -- sync button label + title to state
+    addon:SetSyncLogPaused(syncLogPaused)
     addon:RefreshSyncLog()
 end
 
@@ -1405,22 +1126,15 @@ function addon:RefreshSyncLog()
     if not SL then
         text = L["SyncLogModuleMissing"]
     else
-        local entries = SL:GetEntries()   -- newest first
+        local entries = SL:GetEntries()
         if #entries == 0 then
             text = L["SyncLogNoEntries"]
         else
             local lines = {}
             for _, e in ipairs(entries) do
-                -- tonumber guard: pre-enrichment persisted entries stored the itemKey
-                -- string in the bytes slot, so coerce before formatting to avoid a
-                -- string-vs-number error on old logs.
                 local nbytes  = tonumber(e.bytes) or 0
                 local sizeStr = nbytes > 0 and (nbytes .. " B") or "-"
-                -- Detail prefers the explicit field; falls back to a legacy string
-                -- bytes slot (old entries stored the itemKey there) so they still read.
                 local detail  = e.detail or (type(e.bytes) == "string" and e.bytes) or ""
-                -- Columns: time | event | SIZE | peer | detail — fixed widths so the
-                -- copyable text stays aligned; size right-justified for every row.
                 lines[#lines + 1] = string.format("%s  %-7s  %9s  %-18s  %s",
                     date("%Y-%m-%d %H:%M:%S", e.ts), e.event, sizeStr, e.peer, detail)
             end
@@ -1428,9 +1142,6 @@ function addon:RefreshSyncLog()
         end
     end
 
-    -- Skip the SetText when unchanged so we never disturb an active selection
-    -- (e.g. the user mid-copy while a live update fires). Store the canonical
-    -- text so the read-only hook reverts edits to it.
     if syncLogWin._syncLogText ~= text then
         syncLogWin._syncLogText = text
         syncLogWin._editbox:SetText(text)

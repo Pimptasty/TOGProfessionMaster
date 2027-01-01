@@ -1,17 +1,3 @@
--- The recipe-list pipeline behind the Professions tab.
---
--- This is the expensive, search-independent build (DB lookups + the per-crafter
--- visibility gate + tooltip search text), plus the cheap per-keystroke filters
--- layered over its cache. It lives in GUI/BrowserTab.lua but touches no frame —
--- the first CreateFrame in that file is 300 lines below the last function tested
--- here — so it is exercised in place through the file's test seam rather than
--- being relocated.
---
--- The gate is the part that has bitten repeatedly: this build BAKES each
--- crafter's visibility verdict into the cached row, so a list warmed during the
--- roster's cold-start window keeps serving ex-members for the rest of the
--- session. The roster is therefore driven to ready for real here.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -33,11 +19,6 @@ end)
 
 before_each(function()
 	env.install()
-	-- These recipes exist on the simulated client. Without this the Vanilla
-	-- "spell not on this client" filter in BuildFullList drops every one of
-	-- them — that filter had never actually run offline until the harness
-	-- installed GetSpellInfo, because its `GetSpellInfo and …` guard
-	-- short-circuited on a missing global.
 	env.spellsExist(POTION_SPELL, ELIXIR_SPELL, BOLT_SPELL)
 	gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = true } })
@@ -54,9 +35,6 @@ before_each(function()
 			                  requiredSkill = 1, difficulty = { 1, 30, 55, 80 } },
 		},
 	})
-	-- Nothing here needs a real item; keep the tooltip scraper quiet.
-	-- Both spellings -- the code reads through addon.Item.*, which prefers
-	-- C_Item exactly as the client does. See env.itemAPI.
 	env.itemAPI("GetItemInfo", function() return nil end)
 	env.itemAPI("GetItemIcon", function() return nil end)
 	_G.GetSpellTexture = function(_spell) return nil end
@@ -80,13 +58,8 @@ describe("BuildFullList", function()
 	end)
 
 	it("drops a recipe whose spell does not exist on this client", function()
-		-- Vanilla-only filter: a synced recipe from a later expansion (or a
-		-- bogus id) has no spell here, and listing it would offer the player a
-		-- craft that cannot exist. Reachable offline only since the harness
-		-- installed GetSpellInfo — before that the guard short-circuited on the
-		-- missing global and this branch never ran.
 		knows("Bob-Testrealm", ALCHEMY, POTION_SPELL)
-		knows("Bob-Testrealm", ALCHEMY, 999999)      -- deliberately not declared
+		knows("Bob-Testrealm", ALCHEMY, 999999)
 		local list = B._BuildFullList(ALCHEMY, "guild", {})
 		assert.equal(1, #list)
 		assert.equal(POTION_SPELL, list[1].id)
@@ -102,16 +75,6 @@ describe("BuildFullList", function()
 	end)
 
 	it("stamps profId on every row", function()
-		-- Rows are built per profession and consumers only ever read profName, so
-		-- this field went unrecorded for a long time and cost three things
-		-- silently: ScrollHeader could not look the recipe up and dropped its
-		-- "Requires Alchemy (100)" line, TeachingItem's meta.itemId fallback --
-		-- the ONLY teaching-item source on Wrath/Cata/Mists -- became
-		-- unreachable, and the recipe-detail tooltip block has nothing to key on.
-		--
-		-- browservirtual_spec cannot catch this: its `entryFor` fixture writes
-		-- profId itself, so it asserts a field production never emitted.
-		-- Fabricating the input is how a spec ends up testing only itself.
 		knows("Bob-Testrealm", ALCHEMY, POTION_SPELL)
 		knows("Bob-Testrealm", ALCHEMY, ELIXIR_SPELL)
 		local list = B._BuildFullList(ALCHEMY, "guild", {})
@@ -122,12 +85,6 @@ describe("BuildFullList", function()
 	end)
 
 	it("stamps each row's OWN profession in an all-professions build", function()
-		-- The assertion above passes even if the builder stamped the profId it
-		-- was ASKED for rather than the one it is currently iterating -- they are
-		-- the same number in a single-profession build. Here they cannot be: the
-		-- request is 0 ("all"), so a row carrying 0 would prove the wrong
-		-- variable was read, and every consumer would then look the recipe up
-		-- under a profession that does not exist.
 		knows("Bob-Testrealm", ALCHEMY,   POTION_SPELL)
 		knows("Bob-Testrealm", TAILORING, BOLT_SPELL)
 		local byId = {}
@@ -144,8 +101,6 @@ describe("BuildFullList", function()
 	end)
 
 	it("shows the local player as 'You' rather than by name", function()
-		-- The login path records the current character in accountChars; the
-		-- "You" label is gated on that, not on the character key alone.
 		gdb.accountChars[ns:GetCharacterKey()] = true
 		knows(ns:GetCharacterKey(), ALCHEMY, POTION_SPELL)
 		local row = B._BuildFullList(ALCHEMY, "guild", {})[1]
@@ -187,9 +142,6 @@ describe("BuildFullList", function()
 	end)
 
 	it("shows own alts in the mine view even from another guild", function()
-		-- The Mine view is deliberately account-scoped, not guild-scoped: a
-		-- cross-guild alt is hidden from the guild views but must still appear
-		-- to its own owner here.
 		knows("Away-Testrealm", ALCHEMY, POTION_SPELL, "ffffff")
 		gdb.accountChars["Away-Testrealm"] = true
 		assert.equal(1, #B._BuildFullList(ALCHEMY, "mine", {}))
@@ -267,8 +219,6 @@ describe("BuildFullList", function()
 	end)
 
 	it("marks every row as spell-keyed with its crafted item recorded separately", function()
-		-- The v1.0.5 tooltip bug in one assertion: an id is a SPELL id, and the
-		-- item it makes is a different field.
 		knows("Bob-Testrealm", ALCHEMY, POTION_SPELL)
 		local row = B._BuildFullList(ALCHEMY, "guild", {})[1]
 		assert.is_true(row.isSpell)
@@ -304,8 +254,6 @@ describe("FilterList", function()
 	end)
 
 	it("requires EVERY term, in any order", function()
-		-- Effect text ships stat-first ("Agility +5"), so "5 agi" has to match by
-		-- tokens; a single-substring match returned nothing and looked broken.
 		assert.equal(1, #B._FilterList(full, "5 agi"))
 		assert.equal(1, #B._FilterList(full, "agi 5"))
 		assert.equal(0, #B._FilterList(full, "agility potion"))
@@ -389,8 +337,6 @@ describe("listCacheKey", function()
 	end)
 
 	it("gives the same key for the same multi-select, whatever the table", function()
-		-- Two different tables holding the same selection must hit one cache
-		-- entry, or every dropdown toggle rebuilds the whole list.
 		assert.equal(B._listCacheKey({ [171] = true, [197] = true }, "guild", false),
 		             B._listCacheKey({ [197] = true, [171] = true }, "guild", false))
 	end)

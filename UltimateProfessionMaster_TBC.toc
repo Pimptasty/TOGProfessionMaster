@@ -1,20 +1,15 @@
-## Interface: 16001
-## Title: |cffFF8000Ultimate Profession Master|r |cff999999Forever|r
+## Interface: 20506
+## X-Min-Interface: 20506
+## Title: |cffFF8000Ultimate Profession Master|r |cff999999TBC|r
 ## Version: @project-version@
 ## Author: Pimptasty
 ## Category: Professions
-## IconTexture: Interface\AddOns\TOGProfessionMaster\icons\UPM_MMB_Icon
-## SavedVariables: TOGPM_Settings TOGPM_GuildDB
+## IconTexture: Interface\AddOns\UltimateProfessionMaster\icons\UPM_MMB_Icon
+## SavedVariables: UPM_Settings UPM_GuildDB
 ## SavedVariablesPerCharacter:
 ## X-Curse-Project-ID: 1513588
-## Dependencies: Ace3, AceCommQueue-1.0, VersionCheck-1.0, DeltaSync, GuildRoster, ProfessionDB, ItemDB, LibAceGUIWidgets
-## OptionalDeps: LibDBIcon-1.0, TOGBankClassic, GreenWall, Auctionator, Auc-Advanced, TradeSkillMaster, TradeSkillMaster_AppHelper, Questbook
-
-# TEMPORARY, WoW Forever only: LibDBIcon-1.0 is not yet published for Forever,
-# so this TOC embeds it. LibStub keeps whichever copy has the higher MINOR.
-# LibDataBroker first: LibDBIcon errors at load if it is not registered.
-Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
-Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+## Dependencies: Ace3, AceCommQueue-1.0, VersionCheck-1.0, DeltaSync, GuildRoster, ProfessionDB, ItemDB, LibDBIcon-1.0, LibAceGUIWidgets
+## OptionalDeps: TOGProfessionMaster,TOGBankClassic, GreenWall, Auctionator, Auc-Advanced, TradeSkillMaster, TradeSkillMaster_AppHelper, Questbook
 
 Locale\_init.lua
 Locale\enUS.lua
@@ -35,6 +30,7 @@ Locale\filPH.lua
 
 TOGProfessionMaster.lua
 Compat.lua
+Modules\LegacyImport.lua
 Data\ProfessionIcons.lua
 Data\CooldownIds.lua
 Data\RecipeDB.lua

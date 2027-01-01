@@ -1,14 +1,3 @@
--- WoW Forever character keys.
---
--- Discord report, 2026-11-08: on Forever no guildmate's professions ever
--- showed, on anyone's client, though every client was sending and receiving
--- (the status output read sends=24 rcvs=176). Forever names are regionally
--- unique "First Last" and carry no realm; UnitName's second return there is the
--- SURNAME. This addon keyed a character "First-Realm", which matches no roster
--- entry (LibGuildRoster keys Forever members "First Last"), and the receive
--- path's NormalizeName cut it to "First" -- so every guildmate's data was filed
--- under a name the roster gate rejects.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -53,8 +42,6 @@ describe("GetCharacterKey", function()
 	it("spells the player exactly as the roster library keys them", function()
 		onForever()
 		assert.equal(GR:GetNormalizedPlayer(), ns:GetCharacterKey())
-		-- And survives the receive path's normalisation unchanged, so an
-		-- incoming payload's key and the roster agree.
 		assert.equal(ns:GetCharacterKey(), GR:NormalizeName(ns:GetCharacterKey()))
 	end)
 

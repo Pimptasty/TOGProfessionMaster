@@ -1,27 +1,3 @@
--- addon.ItemLink — the one implementation of clicking and hovering an item.
---
--- This exists because there were THREE, and they were not equivalent:
---
---   HandleModifiedItemClick(link)   Cooldowns, Crafting, AH Profit
---   ChatEdit_InsertLink(link)       Browser x3, Reagent Tracker, Compat
---   editBox:Insert(link)            Missing Recipes, Shopping List
---
--- They are not equivalent, and that is the point. `HandleModifiedItemClick` is
--- Blizzard's own router: it asks `IsModifiedClick("CHATLINK")` and
--- `IsModifiedClick("DRESSUP")` rather than hard-coding shift and ctrl, and it
--- routes to the social frame, the auction-house search box or an open macro when
--- one of those has focus. The other two check shift directly, so a rebound link
--- modifier did nothing on seven of the ten surfaces.
---
--- CORRECTION: an earlier version of this header claimed `ChatEdit_InsertLink`
--- does not exist on Classic Era. It does -- `CVars.lua:912` documents
--- `loadDeprecationFallbacks` defaulting to "1", so the fallback globals load on
--- a stock client. The unification is a behaviour fix, not a crash fix.
---
--- These specs stub the Blizzard routers deliberately rather than asking the
--- harness for them: what is under test is WHICH router this addon reaches for,
--- and that can only be asserted by watching them.
-
 ---@diagnostic disable: duplicate-set-field, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -54,11 +30,6 @@ before_each(function()
 		IsShiftKeyDown               = _G.IsShiftKeyDown,
 	}
 
-	-- Baseline: the router present and the older paths cleared, so a test that
-	-- cares which one we reach for starts from a clean slate. This is a FIXTURE
-	-- choice, not a claim about the client — Classic Era does ship
-	-- `ChatEdit_InsertLink` (see the correction in the header). Tests that need
-	-- it re-install it themselves.
 	_G.HandleModifiedItemClick = function(link)
 		calls.handled[#calls.handled + 1] = link
 		return true
@@ -66,9 +37,6 @@ before_each(function()
 	_G.ChatFrameUtil       = nil
 	_G.ChatEdit_InsertLink = nil
 	_G.ChatEdit_GetActiveWindow = function() return nil end
-	-- The CHATLINK modifier is held: Click only consults the router for a
-	-- modified click, and these specs are about what happens when it does.
-	-- The plain-click describe below releases it.
 	_G.IsModifiedClick     = function(what) return what == "CHATLINK" end
 	_G.IsShiftKeyDown      = function() return false end
 	_G.GameTooltip_ShowCompareItem      = function() calls.compareShown  = calls.compareShown  + 1 end
@@ -80,8 +48,6 @@ end)
 after_each(function()
 	for k, v in pairs(saved) do _G[k] = v end
 end)
-
--- ---------------------------------------------------------------------------
 
 describe("Click — which router it reaches for", function()
 	it("uses Blizzard's own HandleModifiedItemClick", function()
@@ -105,18 +71,6 @@ describe("Click — which router it reaches for", function()
 	end)
 
 	it("prefers the router even when the deprecated global is available", function()
-		-- CORRECTED. This spec used to assert `ChatEdit_InsertLink` is nil on
-		-- Classic Era, on my reading that it lives behind
-		-- `GetCVarBool("loadDeprecationFallbacks")`. It does live there — but
-		-- `CVars.lua:912` gives that CVar a documented default of "1", so the
-		-- fallback globals load on a stock client and the global EXISTS. This
-		-- addon has 14 unguarded calls to it that have always worked in game.
-		--
-		-- So the property worth pinning is not absence, it is PREFERENCE: the
-		-- two are not equivalent, and we must reach for the router.
-		-- `ChatEdit_InsertLink` is a straight alias for ChatFrameUtil.InsertLink:
-		-- it ignores the player's CHATLINK/DRESSUP bindings and offers no
-		-- ctrl-click dressing room.
 		_G.ChatEdit_InsertLink = function(l)
 			calls.deprecated[#calls.deprecated + 1] = l; return true
 		end
@@ -126,9 +80,6 @@ describe("Click — which router it reaches for", function()
 	end)
 
 	it("does not consult the shift key itself", function()
-		-- HandleModifiedItemClick honours the player's CHATLINK binding, which
-		-- is not necessarily shift. Testing the key here would re-break it for
-		-- anyone who has rebound it.
 		local asked = false
 		_G.IsShiftKeyDown = function() asked = true; return false end
 		IL.Click(LINK)
@@ -138,15 +89,11 @@ describe("Click — which router it reaches for", function()
 end)
 
 describe("Click — a plain click is never routed", function()
-	-- TradeSkillMaster replaces HandleModifiedItemClick with
-	-- `orig(link) or hookFunc(link)`, and its hook answers true whenever its
-	-- Crafting search box takes the link -- on ANY click. A plain left click on
-	-- a Professions row went into TSM's search and the detail panel never drew.
 	before_each(function()
 		_G.IsModifiedClick = function() return false end
 		_G.HandleModifiedItemClick = function(link)
 			calls.handled[#calls.handled + 1] = link
-			return true   -- what TSM's hook answers with its crafting window open
+			return true
 		end
 	end)
 
@@ -199,8 +146,6 @@ describe("Click — the fallback chain on a client without the router", function
 	end)
 
 	it("respects the shift key on the fallback path, where nothing else can", function()
-		-- Without the router there is no binding to consult, so this branch is
-		-- the one place a raw modifier check is correct.
 		_G.IsShiftKeyDown = function() return false end
 		_G.ChatFrameUtil = { InsertLink = function(l)
 			calls.chatFrameUtil[#calls.chatFrameUtil + 1] = l; return true
@@ -256,10 +201,6 @@ describe("SyncCompare", function()
 end)
 
 describe("hold-to-compare", function()
-	-- The behaviour the request actually asked for: press the modifier while
-	-- ALREADY hovering. Blizzard's own frames evaluate the modifier once, when
-	-- the tooltip is built, so without a modifier watcher the comparison only
-	-- appears if the key was down before the mouse arrived.
 	local tip
 
 	before_each(function()
@@ -294,8 +235,6 @@ describe("hold-to-compare", function()
 	end)
 
 	it("ignores a modifier press for a tooltip that is no longer showing", function()
-		-- A row can be released without OnLeave firing (tab switch, window
-		-- close). Updating a hidden tooltip would pop a stray comparison.
 		IL.BeginHover(tip)
 		tip._shown = false
 		_G.IsModifiedClick = function() return true end
@@ -313,37 +252,17 @@ describe("hold-to-compare", function()
 end)
 
 describe("one tooltip frame, everywhere", function()
-	-- `IL.Tooltip(privateTip)` used to pick between a caller's private tooltip
-	-- frame and the global one, and the two cases here asserted both branches.
-	-- v1.0.7 deleted the private frame Missing Recipes owned, which left the
-	-- function with one caller passing nothing and a body reading
-	-- `return GameTooltip`. Both are gone.
-	--
-	-- These replace them with the invariant that actually matters now: every
-	-- surface draws on `_G.GameTooltip`, so no tab's tooltip can drift from the
-	-- game's in width or appearance. A second frame is exactly how that drift
-	-- happened, and a whitelist is the only thing that stops a third one
-	-- appearing quietly.
 
 	it("has no frame-picking seam left to get wrong", function()
-		-- The module is the real one (its live entry point is there), and the
-		-- retired seam, named once, is not.
 		local RETIRED = "Tooltip"
 		assert.is_function(IL.SetItem)
 		assert.is_nil(IL[RETIRED])
 	end)
 
 	it("creates no DISPLAYED tooltip frame of its own", function()
-		-- The three permitted frames are invisible TEXT SCRAPERS: they are never
-		-- shown, they exist to read tooltip text the API will not hand over
-		-- directly. Anything else named here is a second visible tooltip and
-		-- needs a much better reason than the last one had.
 		local ALLOWED = {
-			TOGPMSearchScraper  = true,   -- TOGProfessionMaster.lua
-			TOGPMItemScraper    = true,   -- GUI/BrowserTab.lua
-			-- TOGPMReagentScraper is GONE, deleted 2026-08-19: its builder had no
-			-- caller at all. An allow-list entry for a frame nothing creates is
-			-- permission for it to come back unnoticed, so it goes with the code.
+			TOGPMSearchScraper  = true,
+			TOGPMItemScraper    = true,
 		}
 		local offenders, scanned = {}, 0
 		for _, path in ipairs({
@@ -362,7 +281,6 @@ describe("one tooltip frame, everywhere", function()
 				end
 			end
 		end
-		-- Guards the guard: an empty file list would pass vacuously.
 		assert.equal(11, scanned)
 		table.sort(offenders)
 		assert.equal("", table.concat(offenders, " | "),
@@ -377,8 +295,6 @@ describe("RecipeTooltipSource — which branch a recipe takes", function()
 	local function profDB(t) ns._profDB = t end
 
 	before_each(function() ns._profDB = nil end)
-	-- and after: the cache is session-long, so a leftover stub reaches later
-	-- spec FILES, not just later tests.
 	after_each(function() ns._profDB = nil end)
 
 	it("says item when a real teaching scroll exists", function()
@@ -406,9 +322,6 @@ describe("RecipeTooltipSource — which branch a recipe takes", function()
 	end)
 
 	it("never hands back an item id on the synthetic branch", function()
-		-- The upstream constraint, mirrored here so OUR side cannot start
-		-- inventing one either. A fabricated id is what eventually reaches
-		-- GetItemInfo or an auction search and fails silently.
 		profDB({
 			GetRecipeItem = function() return nil, false end,
 			GetSyntheticRecipeScroll = function()
@@ -422,9 +335,6 @@ describe("RecipeTooltipSource — which branch a recipe takes", function()
 	end)
 
 	it("takes exactly one branch — the two sources are complements", function()
-		-- ItemDB's builder asserts the partition on every run. If both ever
-		-- answered for one recipe, the real item must win: it is the only one
-		-- that produces a genuine tooltip.
 		profDB({
 			GetRecipeItem = function() return SCROLL, false end,
 			GetSyntheticRecipeScroll = function() error("must not be consulted") end,
@@ -447,7 +357,7 @@ describe("RecipeTooltipSource — which branch a recipe takes", function()
 	end)
 
 	it("survives an ItemDB too old for the synthetic table", function()
-		profDB({ GetRecipeItem = function() return nil, false end })   -- MINOR < 18
+		profDB({ GetRecipeItem = function() return nil, false end })
 		assert.is_nil((IL.RecipeTooltipSource(ALCHEMY, SPELL)))
 	end)
 

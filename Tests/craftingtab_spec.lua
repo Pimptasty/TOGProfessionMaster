@@ -1,7 +1,3 @@
--- The Crafting tab's list filter and sort, and the Profit Planner's row builder
--- and money formatting. Both tabs' frame-free halves, exercised through their
--- test seams.
-
 ---@diagnostic disable: duplicate-set-field, redundant-return-value, redundant-parameter
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -15,8 +11,6 @@ setup(function()
 	env.loadModule("Scanner.lua")
 	env.loadModule("Modules/Price.lua")
 	env.loadModule("Modules/Crafting/CraftingEngine.lua")
-	-- SharedWidgets creates addon.GUI, which CraftingTab reaches for at file
-	-- scope (PersistentChoice). It loads before the tabs in every .toc.
 	env.loadModule("GUI/SharedWidgets.lua")
 	CT = env.loadModule("GUI/CraftingTab.lua").CraftingTab
 	PT = env.loadModule("GUI/AHProfitTab.lua").AHProfitTab
@@ -28,11 +22,8 @@ before_each(function()
 	gdb = env.resetDb()
 	env.roster({ { name = "Testchar", isOnline = true }, { name = "Bob", isOnline = true } })
 	env.setRecipeDB({})
-	-- Both spellings -- the code reads through addon.Item.*, which prefers
-	-- C_Item exactly as the client does. See env.itemAPI.
 	env.itemAPI("GetItemInfo", function() return nil end)
 	_G.GetCoinTextureString = nil
-	-- Prices come from the real ItemDB price API over an empty store.
 	DB = env.priceDB()
 end)
 
@@ -58,8 +49,6 @@ describe("CraftingTab filter", function()
 	end)
 
 	it("matches the effect text term by term, in any order", function()
-		-- Effect text ships stat-first ("Agility +5"), so a whole-string match
-		-- missed the natural "5 agi".
 		local e = { name = "Enchant Boots", effect = "Agility +5" }
 		assert.is_true(CT._passesFilter(tab("5 agi"), e))
 		assert.is_true(CT._passesFilter(tab("agi 5"), e))
@@ -152,9 +141,6 @@ describe("price-source tag", function()
 	end)
 
 	it("has a short tag for every id the library can answer with", function()
-		-- An id with no abbreviation falls back to the raw id, which is
-		-- "auctionator-vendor" in a 12px cost cell. Checked against the
-		-- library's own registry plus the vendor ids, not a list typed here.
 		for _, src in ipairs(DB:GetPriceSources()) do
 			assert.is_nil(CT._PriceSourceTag(src.id):find(src.id, 1, true), "raw id for " .. src.id)
 		end
@@ -216,7 +202,7 @@ describe("Profit Planner helpers", function()
 	it("collects candidate item ids without duplicates or junk", function()
 		local out, seen = {}, {}
 		PT._addCandidateItemId(out, seen, 118)
-		PT._addCandidateItemId(out, seen, "118")   -- same id, other type
+		PT._addCandidateItemId(out, seen, "118")
 		PT._addCandidateItemId(out, seen, 0)
 		PT._addCandidateItemId(out, seen, nil)
 		PT._addCandidateItemId(out, seen, "abc")
@@ -235,8 +221,6 @@ describe("Profit Planner rows", function()
 		assert.same({}, PT:BuildRows("live"))
 	end)
 
-	-- The planner only ever costs a craft through LibProfessionDB, so the real
-	-- library and one of MY characters knowing the recipe are both required.
 	local function myAlchemist()
 		local lib = assert(env.professionDB(), "sibling ProfessionDB install required")
 		env.setRecipeDB({ [171] = { [2330] = { name = "Minor Healing Potion", craftedItemId = 118 } } })
@@ -249,7 +233,7 @@ describe("Profit Planner rows", function()
 
 	it("builds a row for a craftable with a price on both sides", function()
 		myAlchemist()
-		DB:StoreScannedPrice(118, 100000)     -- sells for far more than it costs
+		DB:StoreScannedPrice(118, 100000)
 		local rows = PT:BuildRows("live")
 		assert.equal(1, #rows)
 		assert.equal(118, rows[1].itemId)

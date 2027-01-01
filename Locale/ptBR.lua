@@ -1,25 +1,14 @@
--- Ultimate Profession Master -- Portuguese (Brazil) locale
--- Any missing key falls back to enUS automatically via AceLocale.
--- Translations are best-effort; native-speaker review welcome.
-
 local _, addon = ...
 local L = addon.NewLocale("ptBR")
 
--- ---------------------------------------------------------------------------
--- Main window
--- ---------------------------------------------------------------------------
 L["WindowTitle"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r"
 L["SyncLogTitle"]       = "Ultimate Profession Master — Registro de sincronização"
 
--- Tab labels
 L["TabProfessions"]     = "Profissões"
 L["TabCooldowns"]       = "Tempos de recarga"
 L["TabReagents"]        = "Reagentes"
 L["TabMissingRecipes"]  = "Receitas faltantes"
 
--- ---------------------------------------------------------------------------
--- Browser tab
--- ---------------------------------------------------------------------------
 L["SearchPlaceholder"]  = "Buscar receitas…"
 L["ViewGuild"]          = "Guilda"
 L["ViewMine"]           = "Meus personagens"
@@ -35,7 +24,6 @@ L["NoMatchingRecipes"]  = "|cffaaaaaa(nenhuma receita correspondente)|r"
 L["AddToShoppingList"]  = "+"
 L["You"]                = "Você"
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]      = "N\195\173vel de per\195\173cia"
 L["BrowserSkillTierTip"]   = "Filtro de n\195\173vel de per\195\173cia"
 L["BrowserSkillTierDesc"]  = "Mostra apenas as receitas dos n\195\173veis de per\195\173cia marcados. Desmarque n\195\173veis inferiores para ocultar suas receitas da lista. Marque v\195\161rios n\195\173veis; o menu permanece aberto. Use Selecionar tudo / Limpar tudo na parte inferior. Receitas sem n\195\173vel de habilidade conhecido permanecem sempre vis\195\173veis."
@@ -50,7 +38,6 @@ L["TierGrandMaster"]       = "Gr\195\163o-Mestre"
 L["TierIllustrious"]       = "Ilustre"
 L["TierZenMaster"]         = "Mestre Zen"
 
--- Guild tab
 L["TabGuild"]               = "Guilda"
 L["GuildTabChars"]          = "%d personagens rastreados"
 L["GuildColProfession"]     = "Profiss\195\163o"
@@ -60,14 +47,10 @@ L["GuildColCountDesc"]      = "N\195\186mero de personagens da guilda com a prof
 L["GuildUnspecialized"]     = "Sem especializa\195\167\195\163o"
 L["GuildTabEmpty"]          = "Ainda sem dados de profiss\195\163o. Preenche-se \195\160 medida que os companheiros de guilda que usam o addon sincronizam suas habilidades."
 
--- Recipe detail popup
 L["PopupCrafters"]       = "Conhecida por"
 L["PopupOnList"]         = "Na lista de compras"
 L["PopupNotOnList"]      = "Não está na lista"
 
--- ---------------------------------------------------------------------------
--- Cooldowns tab
--- ---------------------------------------------------------------------------
 L["ReadyOnly"]              = "Só prontos"
 L["ShowAll"]                = "Todos"
 L["FilterColProfession"]    = "Profissão"
@@ -77,7 +60,6 @@ L["FilterProfessionDesc"]   = "Filtra a lista de recargas por uma única profiss
 L["FilterCooldownDesc"]     = "Dentro da profissão selecionada, filtra por uma única recarga compartilhada (ex.: Transmutação, Tecido Lunar)."
 L["FilterViewDesc"]         = "Alterna entre as recargas de todos os membros da guilda e apenas seus personagens."
 L["AllCooldowns"]           = "Todas as recargas"
--- Cooldown filter entry labels
 L["FilterTransmute"]            = "Transmutação"
 L["FilterAlchResearch"]         = "Pesquisa de Alquimia"
 L["FilterMooncloth"]            = "Tecido Lunar"
@@ -112,13 +94,9 @@ L["MailBtnTooltipDesc"]     = "Abra uma caixa de correio, depois clique para ane
 L["BankBtn"]                = "[Banco]"
 L["CloseBtn"]               = "Fechar"
 
--- Indicador de bônus de especialização de profissão
 L["SpecBonusGuaranteedDouble"]  = "Produção 2x garantida"
 L["SpecBonusProcChance"]        = "Chance de produção extra"
 
--- ---------------------------------------------------------------------------
--- Shopping list tab
--- ---------------------------------------------------------------------------
 L["SectionShoppingList"]    = "Lista de compras"
 L["SectionMissingReagents"] = "Reagentes faltantes"
 L["SectionReagentWatch"]    = "Vigilância de reagentes"
@@ -134,9 +112,6 @@ L["ColNeed"]                = "Precisa"
 L["ColShort"]               = "Falta"
 L["ColItem"]                = "Item"
 
--- ---------------------------------------------------------------------------
--- Missing Recipes tab
--- ---------------------------------------------------------------------------
 L["MissingCharacterLabel"]      = "|c" .. (addon.BrandColor or "ffFF8000") .. "Personagem|r"
 L["MissingProfessionLabel"]     = "|c" .. (addon.BrandColor or "ffFF8000") .. "Profissão|r"
 L["MissingSearchLabel"]         = "|c" .. (addon.BrandColor or "ffFF8000") .. "Buscar receitas…|r"
@@ -183,14 +158,12 @@ L["MissingSrcTrainer"]          = "Treinador"
 L["MissingSrcOther"]            = "Outros"
 L["MissingSrcUnknown"]          = "Desconhecida"
 
--- Settings: global item tooltip lines
 L["SettingsTooltipHeader"]          = "Dica de item"
 L["SettingsTooltipShowCrafters"]    = "Mostrar artesãos da guilda nas dicas de itens"
 L["SettingsTooltipShowCraftersDesc"]= "Adiciona uma linha [UPM] listando cada companheiro de guilda que pode fabricar o item sob o cursor. Online em branco, offline em cinza. Itens vinculados ao pegar são ignorados (não negociáveis de qualquer forma)."
 L["SettingsTooltipShowIds"]         = "Mostrar ID de item / ID de feitiço nas dicas"
 L["SettingsTooltipShowIdsDesc"]     = "Adiciona uma linha [UPM] com o ID de item e (se conhecido) o ID de feitiço da receita. Útil principalmente para diagnosticar ícones errados ou receitas faltantes — cole os IDs no Wowhead para verificar a correspondência."
 
--- Settings: TBC Anniversary phase filter
 L["SettingsTBCPhaseHeader"]     = "Fase de TBC Anniversary"
 L["SettingsTBCPhase"]           = "Fase de conteúdo atual"
 L["SettingsTBCPhaseDesc"]       = "Oculta as Receitas faltantes vindas de fases posteriores à fase atual de Anniversary. Aumente o valor cada vez que a Blizzard avançar a fase. (Receitas já acessíveis na fase ativa permanecem visíveis.)"
@@ -199,9 +172,6 @@ L["SettingsTBCPhase2"]          = "Fase 2 — Caverna do Santuário da Serpente 
 L["SettingsTBCPhase3"]          = "Fase 3 — Templo Negro / Monte Hyjal"
 L["SettingsTBCPhase4"]          = "Fase 4 — Poço do Sol / Terraço dos Magistros"
 
--- ---------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------
 L["SettingsDisplayHeader"]  = "Exibição"
 L["SettingsMinimapBtn"]          = "Mostrar botão do minimapa"
 L["SettingsMinimapBtnDesc"]      = "Mostra ou oculta o botão de inicialização no minimapa."
@@ -231,39 +201,24 @@ L["SettingsViewLogDesc"]    = "Abre uma lista rolável de eventos recentes de si
 L["SettingsClearLog"]       = "Limpar registro de sincronização"
 L["SettingsClearLogConfirm"]= "Limpar todas as entradas do registro de sincronização?"
 
--- ---------------------------------------------------------------------------
--- Sync log
--- ---------------------------------------------------------------------------
 L["SyncLogModuleMissing"]   = "|cffaaaaaa(módulo SyncLog não carregado)|r"
 L["SyncLogNoEntries"]       = "|cffaaaaaa(ainda sem eventos de sincronização registrados)|r"
 
--- ---------------------------------------------------------------------------
--- Minimap
--- ---------------------------------------------------------------------------
 L["MinimapHidden"]          = "Botão do minimapa oculto. Use |cffFF8000/upm minimap|r para restaurar."
 
--- ---------------------------------------------------------------------------
--- Tooltip
--- ---------------------------------------------------------------------------
 L["CraftedBy"]              = "Fabricado por:"
 
--- ---------------------------------------------------------------------------
--- Alerts
--- ---------------------------------------------------------------------------
 L["AlertReadyFormat"]       = "|cff00ff00Pronto para fabricar:|r %s × %d  (%s × %d nas mochilas)"
 
--- Shopping list crafter alert
 L["ShoppingAlertEnable"]               = "Ativar alerta de artesão para esta receita"
 L["ShoppingAlertDisable"]              = "Desativar alerta de artesão para esta receita"
 L["AlertCrafterOnline"]                = "|cffFFD700[UPM]|r %s está online — pode fabricar: %s"
 L["AlertCrafterOnlineAlt"]             = "|cffFFD700[UPM]|r %s está online (alt de %s) — pode fabricar: %s"
 
--- Cooldown-ready alert
 L["CooldownAlertEnable"]               = "Ativar alerta de pronto para esta recarga"
 L["CooldownAlertDisable"]              = "Desativar alerta de pronto para esta recarga"
 L["AlertCooldownReady"]                = "|cff00ffff[UPM]|r Recarga pronta: %s — %s"
 
--- Settings
 L["SettingsAlertsHeader"]              = "Alertas de artesão"
 L["SettingsCrafterAlert"]              = "Ativar alertas de artesão"
 L["SettingsCrafterAlertDesc"]          = "Toca um som e faz a tela piscar quando um membro da guilda que pode fabricar um item da lista de compras com alerta entra online."
@@ -286,9 +241,6 @@ L["SettingsCooldownReminderInvalid"]       = "Digite um número inteiro de 0 a 1
 
 L["SettingsAHHeader"]                      = "Casa de leilões"
 
--- ---------------------------------------------------------------------------
--- Tooltips & button hover-text
--- ---------------------------------------------------------------------------
 L["TooltipRecipeTitle"]          = "Receita"
 L["TooltipRecipeDesc"]           = "O nome do item fabricável ou do feitiço."
 L["TooltipCraftersTitle"]        = "Artesãos"
@@ -307,9 +259,6 @@ L["TooltipClickTransmutes"]      = "Clique para ver as transmutações"
 L["TooltipClickDetailsFormat"]   = "Clique para ver %s"
 L["TooltipClickDetailsFallback"] = "detalhes"
 
--- ---------------------------------------------------------------------------
--- Mail composer
--- ---------------------------------------------------------------------------
 L["MailSubjectFormat"]      = "Suprimentos de recarga: %s"
 L["MailBodyFormat"]         = "Olá %s! Use estes materiais para fazer %s. Mande-me o %s quando tiver tempo de fabricar. Obrigado!"
 L["MailMsgOpenMailbox"]     = "Abra uma caixa de correio primeiro."
@@ -317,17 +266,11 @@ L["MailMsgHasItems"]        = "O correio já tem itens anexados — envie ou rem
 L["MailMsgCannotFulfill"]   = "Não é possível completar."
 L["MailMsgCouldNotAttach"]  = "Não foi possível anexar os itens."
 
--- ---------------------------------------------------------------------------
--- Minimap button tooltip (LDB)
--- ---------------------------------------------------------------------------
 L["MinimapTooltipLeftClick"]   = "|cffffd100Clique esquerdo|r para mostrar/ocultar o navegador de profissões"
 L["MinimapTooltipRightClick"]  = "|cffffd100Clique direito|r para mostrar/ocultar reagentes"
 L["MinimapTooltipShiftLeft"]   = "|cffffd100Shift+esquerdo|r abre as configurações"
 L["MinimapButtonShown"]        = "Botão do minimapa mostrado."
 
--- ---------------------------------------------------------------------------
--- Slash command help (/upm help) -- nomes dos comandos não são traduzidos
--- ---------------------------------------------------------------------------
 L["SlashHelpHeader"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r — comandos:"
 L["SlashHelpOpen"]          = "abre o navegador de profissões"
 L["SlashHelpReagents"]      = "abre os reagentes faltantes"
@@ -344,18 +287,12 @@ L["AHScannerOpenAH"]        = "Abra a casa de leilões para buscar."
 L["AHOpenFirst"]            = "Abra a casa de leilões primeiro."
 L["AHNoItemsToScan"]        = "Sem itens para escanear na visão atual."
 
--- ---------------------------------------------------------------------------
--- Bank request dialog (Compat.lua)
--- ---------------------------------------------------------------------------
 L["BankDialogTitle"]        = "Solicitação ao banco da guilda"
 L["BankDialogBanker"]       = "Banqueiro:"
 L["BankDialogQty"]          = "Qtd:"
 L["BankDialogSend"]         = "Enviar solicitação"
 L["BankDialogCancel"]       = "Cancelar"
 
--- ---------------------------------------------------------------------------
--- Confirmações de limpeza e outras saídas de comandos
--- ---------------------------------------------------------------------------
 L["MsgGuildDataPurged"]      = "Todos os dados da guilda removidos."
 L["MsgOwnDataPurged"]        = "Dados do seu personagem removidos."
 L["SlashForceBroadcastSent"] = "Transmissão forçada enviada."
@@ -363,9 +300,6 @@ L["SlashDebugEnabled"]       = "|cff00ff00ativada|r"
 L["SlashDebugDisabled"]      = "|cffff4444desativada|r"
 L["SlashDebugToggleFormat"]  = "Saída de depuração %s"
 
--- ---------------------------------------------------------------------------
--- Nomes das profissões (oficial Blizzard ptBR, todas 15)
--- ---------------------------------------------------------------------------
 L["ProfAlchemy"]        = "Alquimia"
 L["ProfBlacksmithing"]  = "Ferraria"
 L["ProfCooking"]        = "Culinária"
@@ -382,9 +316,6 @@ L["ProfInscription"]    = "Escrituração"
 L["ProfFishing"]        = "Pesca"
 L["ProfSmelting"]       = "Fundição"
 
--- ---------------------------------------------------------------------------
--- Crafting tab (added in v0.8.0) -- TODO: translate (English fallback for now)
--- ---------------------------------------------------------------------------
 L["TabCrafting"]        = "Crafting"
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"

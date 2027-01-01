@@ -7,8 +7,13 @@ param(
     [switch]$DryRun
 )
 
-$AddonName   = "TOGProfessionMaster"
+$AddonName   = "UltimateProfessionMaster"
 $WowBase     = "${env:ProgramFiles(x86)}\World of Warcraft"
+
+if ((Split-Path -Leaf $Source) -ne $AddonName) {
+    Write-Host "This repo's folder is '$(Split-Path -Leaf $Source)', not '$AddonName'. Run tools\rename-to-ultimate.ps1 first. Exiting." -ForegroundColor Red
+    exit 1
+}
 
 # -----------------------------------------------------------------------------
 # Single-instance guard -- PER REPO, not per-script-name.
@@ -83,7 +88,7 @@ if (-not $Destinations) {
 }
 
 Write-Host ""
-Write-Host "=== TOG Profession Master Dev Sync ===" -ForegroundColor Magenta
+Write-Host "=== Ultimate Profession Master Dev Sync ===" -ForegroundColor Magenta
 Write-Host "Source : $Source"                        -ForegroundColor White
 foreach ($d in $Destinations) {
     Write-Host "Target : $d" -ForegroundColor Green
@@ -237,9 +242,41 @@ $AlwaysSkip = @(
     '(^|\\)wow-version-replication\.ps1$'
 )
 
+function Get-PkgmetaMoves([string]$pkgmetaPath) {
+    $moves = @()
+    if (-not (Test-Path $pkgmetaPath)) { return $moves }
+    $package = $null
+    $inMoves = $false
+    foreach ($raw in Get-Content $pkgmetaPath) {
+        if ($raw -match '^package-as:\s*(\S+)') { $package = $matches[1]; continue }
+        if ($raw -match '^move-folders:\s*$') { $inMoves = $true; continue }
+        if (-not $inMoves) { continue }
+        if ($raw -match '^\S') { $inMoves = $false; continue }
+        if ($raw -match '^\s+(\S+?):\s*(\S+)\s*$') {
+            $from = $matches[1]
+            $to = $matches[2]
+            if ($package -and $from.StartsWith("$package/")) { $from = $from.Substring($package.Length + 1) }
+            $moves += [pscustomobject]@{ From = ($from -replace '/', '\'); To = $to }
+        }
+    }
+    return $moves
+}
+
 $pkgmetaPath = Join-Path $Source ".pkgmeta"
 $pkgIgnores  = Get-PkgmetaIgnores $pkgmetaPath
 $pkgPatterns = $pkgIgnores | ForEach-Object { Convert-GlobToRegex $_ }
+$Moves       = @(Get-PkgmetaMoves $pkgmetaPath)
+$AddonsRoots = @(foreach ($ver in $WowVersions) {
+    $root = Join-Path $WowBase "$ver\Interface\AddOns"
+    if (Test-Path $root) { $root }
+})
+
+function Find-Move([string]$rel) {
+    foreach ($m in $Moves) {
+        if ($rel -eq $m.From -or $rel.StartsWith($m.From + '\')) { return $m }
+    }
+    return $null
+}
 
 $SkipPatterns = $AlwaysSkip + $pkgPatterns
 
@@ -284,8 +321,15 @@ function Sync-File([string]$fullPath, [string]$verb) {
     $ts  = Get-Date -Format "HH:mm:ss"
     $tag = if ($DryRun) { "WOULD" } else { $verb }
 
-    foreach ($dest in $Destinations) {
-        $target = Join-Path $dest $rel
+    $move = Find-Move $rel
+    $targets = if ($move) {
+        $inner = $rel.Substring($move.From.Length).TrimStart('\')
+        foreach ($root in $AddonsRoots) { Join-Path (Join-Path $root $move.To) $inner }
+    } else {
+        foreach ($dest in $Destinations) { Join-Path $dest $rel }
+    }
+
+    foreach ($target in $targets) {
         if ($verb -eq "Deleted") {
             if (Test-Path $target) {
                 if (-not $DryRun) {
@@ -299,7 +343,8 @@ function Sync-File([string]$fullPath, [string]$verb) {
                 New-Item -ItemType Directory -Path $dir -Force -ErrorAction SilentlyContinue | Out-Null
             }
             if ($DryRun) {
-                Write-Host "[$ts] $($tag.PadRight(7)) $rel" -ForegroundColor Cyan
+                $shown = if ($move) { "$rel -> $target" } else { $rel }
+                Write-Host "[$ts] $($tag.PadRight(7)) $shown" -ForegroundColor Cyan
             } else {
                 # A locked target (WoW open + reading the file, AV scan, editor
                 # write-replace in flight) makes Copy-Item throw. Don't let one

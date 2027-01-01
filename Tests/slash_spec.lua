@@ -1,15 +1,3 @@
--- /togpm — every slash command, actually run.
---
--- Twenty-five commands route through one dispatcher, and most of them are
--- diagnostics a user is asked to run when something is already wrong. A
--- diagnostic that errors is worse than useless: it turns "my sync is broken"
--- into "my sync is broken AND the addon threw at me", and it is the one moment
--- the user is paying close attention.
---
--- None of them had ever been executed outside the game. They are driven through
--- the real dispatcher rather than by calling handlers directly, so the routing,
--- the argument split and the unknown-command fallback are covered too.
-
 ---@diagnostic disable: duplicate-set-field
 package.path = "./Tests/?.lua;" .. package.path
 local env = require("env_togpm")
@@ -19,7 +7,6 @@ local ALCHEMY = 171
 local ME, MATE = "Testchar-Testrealm", "Bob-Testrealm"
 local POTION = 2330
 
--- Every command the dispatcher knows, with an argument where one is expected.
 local COMMANDS = {
 	"", "reagents", "minimap", "purge", "sync", "status", "dsstatus",
 	"versioncheck", "debug", "craft", "spellcache", "itemgaps",
@@ -27,7 +14,6 @@ local COMMANDS = {
 	"dumpprice 12359", "forcebroadcast", "backfill", "myalts",
 	"pullroster Bob", "xgdiag", "whyvisible Bob", "commtest", "perf", "opendebug", "settings", "help",
 }
-
 
 setup(function()
 	ns = env.initDb()
@@ -70,8 +56,6 @@ before_each(function()
 	end
 	ns.Print = Ace.Print
 
-	-- Real data, so the diagnostics walk populated tables rather than reporting
-	-- "nothing to show" — which is the empty-state trap these specs exist past.
 	env.spellsExist(POTION)
 	env.setRecipeDB({
 		[ALCHEMY] = { [POTION] = { name = "Healing Potion", icon = 1,
@@ -107,11 +91,6 @@ end)
 
 describe("the dispatcher itself", function()
 	it("has every one of its commands covered by the list above", function()
-		-- The list is a hand-maintained mirror of a table in another file, and it
-		-- had ALREADY fallen one behind: `commtest` was missing, so the single
-		-- command that opens a live listen window was the only one never driven
-		-- through the dispatcher. Checking it here means the next command added
-		-- cannot arrive untested and silent.
 		local covered = {}
 		for _, input in ipairs(COMMANDS) do
 			covered[(input:match("^(%S*)") or "")] = true
@@ -124,8 +103,6 @@ describe("the dispatcher itself", function()
 		assert.equal("", table.concat(missing, ", "))
 	end)
 
-	-- The settings tooltip in every locale names "/upm settings"; until v1.7.0
-	-- the command was not registered and printed the help list instead.
 	it("opens the settings panel for settings, and prints no help", function()
 		local saved, opened = ns.OpenSettings, 0
 		ns.OpenSettings = function() opened = opened + 1 end
@@ -148,11 +125,6 @@ describe("the dispatcher itself", function()
 	end)
 
 	it("splits a multi-word argument off the command intact", function()
-		-- "dumprecipe Healing Potion" must reach the handler as ONE argument
-		-- with the space in it, not as "Healing". The evidence is that the
-		-- lookup matched: DumpRecipe reports the recipe's fields and never
-		-- echoes the name, so finding the recipe id is what proves the whole
-		-- name arrived. Split wrongly, nothing matches and it says so instead.
 		printed = {}
 		Ace:OnSlashCommand("dumprecipe Healing Potion")
 		local joined = table.concat(printed, "\n")
@@ -171,7 +143,6 @@ describe("the dispatcher itself", function()
 	end)
 
 	it("says something for a command needing an argument it did not get", function()
-		-- Usage text, not silence and not a stack trace.
 		printed = {}
 		Ace:OnSlashCommand("pullroster")
 		assert.is_true(#printed > 0)
@@ -203,9 +174,6 @@ describe("the diagnostics say something useful", function()
 	end)
 
 	it("perf reports the tab draw the open just cost, and whether altGroups is written to disk", function()
-		-- The instrument behind the 2026-09-11 "lag on open" report: a mark per
-		-- tab draw, and the SavedVariables composition. Opening the window is
-		-- what produces the mark, so open first, then ask.
 		Ace:OnSlashCommand("")
 		printed = {}
 		Ace:OnSlashCommand("perf")
@@ -213,7 +181,6 @@ describe("the diagnostics say something useful", function()
 		assert.is_truthy(joined:find("Tab draw: browser", 1, true))
 		assert.is_truthy(joined:find("recipe-crafter pairs", 1, true))
 		assert.is_truthy(joined:find("altGroups", 1, true))
-		-- The derived view must not be a raw field once a rebuild has run.
 		ns.Scanner:RebuildAltGroups(ns:GetGuildDb())
 		printed = {}
 		Ace:OnSlashCommand("perf")
@@ -222,8 +189,6 @@ describe("the diagnostics say something useful", function()
 end)
 
 describe("commands with an empty database", function()
-	-- A brand-new install running a diagnostic before any data exists: the
-	-- state where an unguarded `#list` or a nil bucket bites.
 	before_each(function()
 		env.resetDb()
 		env.setRecipeDB({})

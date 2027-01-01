@@ -1,33 +1,14 @@
--- Ultimate Profession Master -- Thai (thTH) locale
---
--- IMPORTANT: thTH is NOT a WoW-recognized locale code. GetLocale() will
--- never return "thTH" on any Blizzard client, so AceLocale will never
--- auto-select this file. This locale is reachable ONLY via the Settings
--- "UI Language Override" dropdown (default Auto). Thai-speaking players
--- on enUS or zhTW WoW builds can opt into Thai addon UI while in-game
--- item / spell / NPC names continue to render in their client's actual
--- locale (since those come from Blizzard's APIs, not from this addon).
---
--- Translations are best-effort; native-speaker review welcome.
-
 local _, addon = ...
 local L = addon.NewLocale("thTH")
 
--- ---------------------------------------------------------------------------
--- Main window
--- ---------------------------------------------------------------------------
 L["WindowTitle"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r"
 L["SyncLogTitle"]       = "Ultimate Profession Master — บันทึกการซิงค์"
 
--- Tab labels
 L["TabProfessions"]     = "วิชาชีพ"
 L["TabCooldowns"]       = "เวลาคูลดาวน์"
 L["TabReagents"]        = "ส่วนผสม"
 L["TabMissingRecipes"]  = "สูตรที่ขาดหายไป"
 
--- ---------------------------------------------------------------------------
--- Browser tab
--- ---------------------------------------------------------------------------
 L["SearchPlaceholder"]  = "ค้นหาสูตร…"
 L["ViewGuild"]          = "กิลด์"
 L["ViewMine"]           = "ตัวละครของฉัน"
@@ -43,7 +24,6 @@ L["NoMatchingRecipes"]  = "|cffaaaaaa(ไม่พบสูตรที่ตร
 L["AddToShoppingList"]  = "+"
 L["You"]                = "คุณ"
 
--- Skill-tier filter (Browser toolbar)
 L["BrowserSkillTier"]       = "ระดับทักษะ"
 L["BrowserSkillTierTip"]    = "ตัวกรองระดับทักษะ"
 L["BrowserSkillTierDesc"]   = "แสดงเฉพาะสูตรในระดับทักษะที่ทำเครื่องหมายไว้ ยกเลิกเครื่องหมายระดับที่ต่ำกว่าเพื่อซ่อนสูตรของระดับนั้นจากรายการ ทำเครื่องหมายได้หลายระดับ; เมนูจะยังคงเปิดอยู่ ใช้ เลือกทั้งหมด / ล้างทั้งหมด ที่ด้านล่าง สูตรที่ไม่ทราบระดับทักษะจะยังคงมองเห็นเสมอ"
@@ -58,7 +38,6 @@ L["TierGrandMaster"]        = "ปรมาจารย์"
 L["TierIllustrious"]        = "ผู้เกริกไกร"
 L["TierZenMaster"]          = "อาจารย์เซน"
 
--- Guild tab
 L["TabGuild"]               = "กิลด์"
 L["GuildTabChars"]          = "ติดตามตัวละคร %d ตัว"
 L["GuildColProfession"]     = "วิชาชีพ"
@@ -68,14 +47,10 @@ L["GuildColCountDesc"]      = "จำนวนตัวละครในกิ�
 L["GuildUnspecialized"]     = "ไม่มีความเชี่ยวชาญเฉพาะทาง"
 L["GuildTabEmpty"]          = "ยังไม่มีข้อมูลวิชาชีพ ข้อมูลจะปรากฏขึ้นเมื่อเพื่อนร่วมกิลด์ที่ใช้แอดออนซิงค์ทักษะของพวกเขา"
 
--- Recipe detail popup
 L["PopupCrafters"]       = "ผู้รู้สูตร"
 L["PopupOnList"]         = "อยู่ในรายการซื้อ"
 L["PopupNotOnList"]      = "ไม่อยู่ในรายการซื้อ"
 
--- ---------------------------------------------------------------------------
--- Cooldowns tab
--- ---------------------------------------------------------------------------
 L["ReadyOnly"]              = "พร้อมเท่านั้น"
 L["ShowAll"]                = "ทั้งหมด"
 L["FilterColProfession"]    = "วิชาชีพ"
@@ -119,13 +94,9 @@ L["MailBtnTooltipDesc"]     = "เปิดกล่องจดหมาย จ
 L["BankBtn"]                = "[ธนาคาร]"
 L["CloseBtn"]               = "ปิด"
 
--- ตัวบ่งชี้โบนัสจากความเชี่ยวชาญวิชาชีพ
 L["SpecBonusGuaranteedDouble"]  = "ผลผลิต 2 เท่ารับประกัน"
 L["SpecBonusProcChance"]        = "โอกาสได้ผลผลิตพิเศษ"
 
--- ---------------------------------------------------------------------------
--- Shopping list tab
--- ---------------------------------------------------------------------------
 L["SectionShoppingList"]    = "รายการซื้อ"
 L["SectionMissingReagents"] = "ส่วนผสมที่ขาด"
 L["SectionReagentWatch"]    = "ติดตามส่วนผสม"
@@ -141,9 +112,6 @@ L["ColNeed"]                = "ต้องการ"
 L["ColShort"]               = "ขาด"
 L["ColItem"]                = "ไอเทม"
 
--- ---------------------------------------------------------------------------
--- Missing Recipes tab
--- ---------------------------------------------------------------------------
 L["MissingCharacterLabel"]      = "|c" .. (addon.BrandColor or "ffFF8000") .. "ตัวละคร|r"
 L["MissingProfessionLabel"]     = "|c" .. (addon.BrandColor or "ffFF8000") .. "วิชาชีพ|r"
 L["MissingSearchLabel"]         = "|c" .. (addon.BrandColor or "ffFF8000") .. "ค้นหาสูตร…|r"
@@ -190,14 +158,12 @@ L["MissingSrcTrainer"]          = "ครูฝึก"
 L["MissingSrcOther"]            = "อื่นๆ"
 L["MissingSrcUnknown"]          = "ไม่ทราบ"
 
--- Settings: global item tooltip lines
 L["SettingsTooltipHeader"]          = "คำแนะนำไอเทม"
 L["SettingsTooltipShowCrafters"]    = "แสดงผู้ผลิตในกิลด์บนคำแนะนำไอเทม"
 L["SettingsTooltipShowCraftersDesc"]= "เพิ่มบรรทัด [UPM] ที่แสดงรายชื่อสมาชิกกิลด์ทุกคนที่สามารถผลิตไอเทมที่คุณกำลังชี้อยู่ ออนไลน์เป็นสีขาว ออฟไลน์เป็นสีเทา ไอเทมผูกเมื่อหยิบจะถูกข้าม (ไม่สามารถซื้อขายได้อยู่แล้ว)"
 L["SettingsTooltipShowIds"]         = "แสดง ID ไอเทม / ID คาถาบนคำแนะนำไอเทม"
 L["SettingsTooltipShowIdsDesc"]     = "เพิ่มบรรทัด [UPM] พร้อม ID ไอเทมและ (ถ้าทราบ) ID คาถาของสูตร มีประโยชน์ส่วนใหญ่สำหรับการวินิจฉัยไอคอนผิดหรือสูตรที่ขาด — วาง ID ใน Wowhead เพื่อตรวจสอบการจับคู่"
 
--- Settings: TBC Anniversary phase filter
 L["SettingsTBCPhaseHeader"]     = "เฟส TBC Anniversary"
 L["SettingsTBCPhase"]           = "เฟสเนื้อหาปัจจุบัน"
 L["SettingsTBCPhaseDesc"]       = "ซ่อนสูตรที่ขาดจากเฟสที่หลังกว่าเฟสปัจจุบันของ Anniversary เพิ่มค่านี้ทุกครั้งที่ Blizzard ขยับเฟสไปข้างหน้า (สูตรที่เข้าถึงได้ในเฟสที่ใช้งานอยู่จะยังคงมองเห็น)"
@@ -206,9 +172,6 @@ L["SettingsTBCPhase2"]          = "เฟส 2 — Serpentshrine Cavern / Tempes
 L["SettingsTBCPhase3"]          = "เฟส 3 — Black Temple / Mount Hyjal"
 L["SettingsTBCPhase4"]          = "เฟส 4 — Sunwell / Magisters' Terrace"
 
--- ---------------------------------------------------------------------------
--- Settings
--- ---------------------------------------------------------------------------
 L["SettingsDisplayHeader"]  = "การแสดงผล"
 L["SettingsMinimapBtn"]          = "แสดงปุ่มมินิแมป"
 L["SettingsMinimapBtnDesc"]      = "แสดงหรือซ่อนปุ่มเปิดที่มินิแมป"
@@ -238,39 +201,24 @@ L["SettingsViewLogDesc"]    = "เปิดรายการเลื่อน�
 L["SettingsClearLog"]       = "ล้างบันทึกการซิงค์"
 L["SettingsClearLogConfirm"]= "ล้างรายการบันทึกการซิงค์ทั้งหมด?"
 
--- ---------------------------------------------------------------------------
--- Sync log
--- ---------------------------------------------------------------------------
 L["SyncLogModuleMissing"]   = "|cffaaaaaa(โมดูล SyncLog ไม่ได้โหลด)|r"
 L["SyncLogNoEntries"]       = "|cffaaaaaa(ยังไม่มีกิจกรรมการซิงค์ที่บันทึก)|r"
 
--- ---------------------------------------------------------------------------
--- Minimap
--- ---------------------------------------------------------------------------
 L["MinimapHidden"]          = "ซ่อนปุ่มมินิแมปแล้ว ใช้ |cffFF8000/upm minimap|r เพื่อกู้คืน"
 
--- ---------------------------------------------------------------------------
--- Tooltip
--- ---------------------------------------------------------------------------
 L["CraftedBy"]              = "ผลิตโดย:"
 
--- ---------------------------------------------------------------------------
--- Alerts
--- ---------------------------------------------------------------------------
 L["AlertReadyFormat"]       = "|cff00ff00พร้อมผลิต:|r %s × %d  (%s × %d ในกระเป๋า)"
 
--- Shopping list crafter alert
 L["ShoppingAlertEnable"]               = "เปิดใช้งานการแจ้งเตือนผู้ผลิตสำหรับสูตรนี้"
 L["ShoppingAlertDisable"]              = "ปิดการแจ้งเตือนผู้ผลิตสำหรับสูตรนี้"
 L["AlertCrafterOnline"]                = "|cffFFD700[UPM]|r %s ออนไลน์ — สามารถผลิต: %s"
 L["AlertCrafterOnlineAlt"]             = "|cffFFD700[UPM]|r %s ออนไลน์ (ตัวรองของ %s) — สามารถผลิต: %s"
 
--- Cooldown-ready alert
 L["CooldownAlertEnable"]               = "เปิดใช้งานการแจ้งเตือนพร้อมสำหรับคูลดาวน์นี้"
 L["CooldownAlertDisable"]              = "ปิดการแจ้งเตือนพร้อมสำหรับคูลดาวน์นี้"
 L["AlertCooldownReady"]                = "|cff00ffff[UPM]|r คูลดาวน์พร้อม: %s — %s"
 
--- Settings
 L["SettingsAlertsHeader"]              = "การแจ้งเตือนผู้ผลิต"
 L["SettingsCrafterAlert"]              = "เปิดใช้งานการแจ้งเตือนผู้ผลิต"
 L["SettingsCrafterAlertDesc"]          = "เล่นเสียงและทำให้หน้าจอกะพริบเมื่อสมาชิกกิลด์ที่สามารถผลิตไอเทมในรายการซื้อที่ตั้งแจ้งเตือนได้เข้าสู่ระบบ"
@@ -293,9 +241,6 @@ L["SettingsCooldownReminderInvalid"]       = "ป้อนตัวเลขเ�
 
 L["SettingsAHHeader"]                      = "ตลาดประมูล"
 
--- ---------------------------------------------------------------------------
--- Tooltips & button hover-text
--- ---------------------------------------------------------------------------
 L["TooltipRecipeTitle"]          = "สูตร"
 L["TooltipRecipeDesc"]           = "ชื่อของไอเทมที่ผลิตได้หรือคาถา"
 L["TooltipCraftersTitle"]        = "ผู้ผลิต"
@@ -314,9 +259,6 @@ L["TooltipClickTransmutes"]      = "คลิกเพื่อดูการ�
 L["TooltipClickDetailsFormat"]   = "คลิกเพื่อดู %s"
 L["TooltipClickDetailsFallback"] = "รายละเอียด"
 
--- ---------------------------------------------------------------------------
--- Mail composer
--- ---------------------------------------------------------------------------
 L["MailSubjectFormat"]      = "เสบียงคูลดาวน์: %s"
 L["MailBodyFormat"]         = "สวัสดี %s! โปรดใช้วัสดุเหล่านี้เพื่อทำ %s ส่ง %s กลับมาให้ฉันเมื่อมีเวลาผลิต ขอบคุณ!"
 L["MailMsgOpenMailbox"]     = "เปิดกล่องจดหมายก่อน"
@@ -324,17 +266,11 @@ L["MailMsgHasItems"]        = "จดหมายมีไอเทมแนบ�
 L["MailMsgCannotFulfill"]   = "ไม่สามารถดำเนินการได้"
 L["MailMsgCouldNotAttach"]  = "ไม่สามารถแนบไอเทมได้"
 
--- ---------------------------------------------------------------------------
--- Minimap button tooltip (LDB)
--- ---------------------------------------------------------------------------
 L["MinimapTooltipLeftClick"]   = "|cffffd100คลิกซ้าย|r เพื่อสลับเบราว์เซอร์วิชาชีพ"
 L["MinimapTooltipRightClick"]  = "|cffffd100คลิกขวา|r เพื่อสลับส่วนผสม"
 L["MinimapTooltipShiftLeft"]   = "|cffffd100Shift+ซ้าย|r เพื่อเปิดการตั้งค่า"
 L["MinimapButtonShown"]        = "แสดงปุ่มมินิแมปแล้ว"
 
--- ---------------------------------------------------------------------------
--- Slash command help (/upm help) -- ชื่อคำสั่งไม่แปล
--- ---------------------------------------------------------------------------
 L["SlashHelpHeader"]        = "|c" .. (addon.BrandColor or "ffFF8000") .. "Ultimate Profession Master|r — คำสั่ง:"
 L["SlashHelpOpen"]          = "เปิดเบราว์เซอร์วิชาชีพ"
 L["SlashHelpReagents"]      = "เปิดส่วนผสมที่ขาด"
@@ -351,18 +287,12 @@ L["AHScannerOpenAH"]        = "เปิดตลาดประมูลเพ�
 L["AHOpenFirst"]            = "เปิดตลาดประมูลก่อน"
 L["AHNoItemsToScan"]        = "ไม่มีไอเทมที่จะสแกนในมุมมองปัจจุบัน"
 
--- ---------------------------------------------------------------------------
--- Bank request dialog (Compat.lua)
--- ---------------------------------------------------------------------------
 L["BankDialogTitle"]        = "ขอจากธนาคารกิลด์"
 L["BankDialogBanker"]       = "พนักงานธนาคาร:"
 L["BankDialogQty"]          = "จำนวน:"
 L["BankDialogSend"]         = "ส่งคำขอ"
 L["BankDialogCancel"]       = "ยกเลิก"
 
--- ---------------------------------------------------------------------------
--- การยืนยันการล้างและผลผลิตคำสั่งอื่นๆ
--- ---------------------------------------------------------------------------
 L["MsgGuildDataPurged"]      = "ล้างข้อมูลกิลด์ทั้งหมดแล้ว"
 L["MsgOwnDataPurged"]        = "ล้างข้อมูลตัวละครของคุณแล้ว"
 L["SlashForceBroadcastSent"] = "ส่งบรอดคาสต์บังคับแล้ว"
@@ -370,9 +300,6 @@ L["SlashDebugEnabled"]       = "|cff00ff00เปิดใช้งานแล�
 L["SlashDebugDisabled"]      = "|cffff4444ปิดใช้งานแล้ว|r"
 L["SlashDebugToggleFormat"]  = "ผลผลิตดีบัก %s"
 
--- ---------------------------------------------------------------------------
--- ชื่อวิชาชีพ (ทั้ง 15 — การแปลโดยชุมชน, ตรวจสอบโดยเจ้าของภาษาที่ยินดี)
--- ---------------------------------------------------------------------------
 L["ProfAlchemy"]        = "การเล่นแร่แปรธาตุ"
 L["ProfBlacksmithing"]  = "การตีเหล็ก"
 L["ProfCooking"]        = "การปรุงอาหาร"
@@ -389,9 +316,6 @@ L["ProfInscription"]    = "การจารึก"
 L["ProfFishing"]        = "การตกปลา"
 L["ProfSmelting"]       = "การหลอม"
 
--- ---------------------------------------------------------------------------
--- Crafting tab (added in v0.8.0) -- TODO: translate (English fallback for now)
--- ---------------------------------------------------------------------------
 L["TabCrafting"]        = "Crafting"
 L["CraftOpenAProfession"] = "Open a profession to craft."
 L["CraftBlizzardUI"]      = "WoW UI"

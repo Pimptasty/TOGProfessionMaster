@@ -398,6 +398,31 @@ describe("the status readouts", function()
 	end)
 end)
 
+describe("a guild leaf send through the real host", function()
+	local LEAF = "cooldown:" .. OWNER
+
+	before_each(function()
+		gdb.cooldowns[OWNER] = { [17187] = NOW + 60 }
+		gdb.hashes[LEAF] = { hash = 111, updatedAt = 50, abs = true }
+		S._lastLeafBroadcast = nil
+	end)
+
+	it("starts the normal hold from the moment DeltaSync reports it delivered", function()
+		assert.is_true(S.DS.BROADCAST_DATA_ONCOMPLETE)
+		S:BroadcastLeafToGuild(LEAF)
+		local record = S._lastLeafBroadcast[LEAF]
+		assert.equal(111, record.hash)
+		assert.equal(10, record.hold)
+		assert.is_false(record.pending == true)
+		env.serverTime = NOW + 9
+		S:BroadcastLeafToGuild(LEAF)
+		assert.equal(record, S._lastLeafBroadcast[LEAF])
+		env.serverTime = NOW + 10
+		S:BroadcastLeafToGuild(LEAF)
+		assert.is_false(record == S._lastLeafBroadcast[LEAF])
+	end)
+end)
+
 describe("the ten-minute catch-up broadcast", function()
 	it("recounts the addon's users and sends the whole hash list, ignoring the last send", function()
 		local recounts, sent = 0, {}

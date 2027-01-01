@@ -1,6 +1,9 @@
-package-as: TOGProfessionMaster
+package-as: UltimateProfessionMaster
 
 curseforge-project-id: 1513588
+
+move-folders:
+  UltimateProfessionMaster/TOGProfessionMaster: TOGProfessionMaster
 
 enable-toc-creation: no
 enable-nolib-creation: yes
